@@ -1,0 +1,20 @@
+FluidR3_GM Instrument Samples — Attribution & License
+=====================================================
+
+Source: gleitz/midi-js-soundfonts (FluidR3_GM)
+https://github.com/gleitz/midi-js-soundfonts
+
+Original SoundFont: Fluid (R3) General MIDI SoundFont (FluidR3_GM) by Frank Wen
+License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+
+Included instrument subsets (for offline local playback in penguin orchestra):
+- flute (GM 73 Flute)
+- clarinet (GM 71 Clarinet)
+- trombone (GM 57 Trombone)
+- french-horn (GM 60 French Horn)
+- oboe (GM 68 Oboe)
+- violin (GM 40 Violin)
+- cello (GM 42 Cello)
+- piano (GM 0 Acoustic Grand Piano)
+- timpani, taiko_drum, woodblock (GM orchestral percussion accents)

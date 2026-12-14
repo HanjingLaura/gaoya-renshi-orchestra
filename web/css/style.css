@@ -1,0 +1,5344 @@
+/* ============================================================================
+   penguin orchestra — Warm Wooden Concert Hall Stylesheet
+   ============================================================================ */
+
+@font-face {
+  font-family: "LXGW WenKai";
+  src: url("../assets/fonts/LXGWWenKai-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "LXGW WenKai";
+  src: url("../assets/fonts/LXGWWenKai-Medium.ttf") format("truetype");
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cinzel";
+  src: url("../assets/fonts/Cinzel-VariableFont_wght.ttf") format("truetype");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("../assets/fonts/CormorantGaramond-VariableFont_wght.ttf") format("truetype");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("../assets/fonts/CormorantGaramond-Italic-VariableFont_wght.ttf") format("truetype");
+  font-weight: 300 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  --wood-dark: #221006;
+  --wood-mid: #4a2610;
+  --wood-warm: #723d1a;
+  --wood-border: #b87e34;
+  --gold-bright: #ffea9e;
+  --gold-mid: #e6b44e;
+  --gold-deep: #9c5f12;
+  --parchment-light: #fcf3de;
+  --parchment-mid: #f1dca9;
+  --parchment-deep: #d9b574;
+  --ink-dark: #160802;
+  --ink-mid: #452208;
+  --ink-crimson: #6e1015;
+  --crimson: #8f1b20;
+  --font-serif: "LXGW WenKai", "Noto Serif CJK SC", "Songti SC", Georgia, serif;
+  --font-display: "Cinzel", "Cormorant Garamond", "Palatino Linotype", Georgia, serif;
+  --font-editorial: "Cormorant Garamond", "LXGW WenKai", Georgia, serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, #24130a 0%, #0d0603 100%);
+  font-family: var(--font-serif);
+  color: var(--parchment-light);
+}
+
+#viewport-shell {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#stage-frame {
+  position: relative;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  max-width: 100vw;
+  max-height: 100vh;
+  overflow: hidden;
+  background: #140904;
+  box-shadow: 0 24px 90px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(230, 180, 80, 0.18);
+}
+
+/* ============================================================================
+   SCREENS & SHARED BACKGROUNDS
+   ============================================================================ */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  overflow: hidden;
+}
+
+.screen.active {
+  display: block;
+  animation: sceneFadeIn 0.32s ease-out;
+}
+
+@keyframes sceneFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.scene-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.bg-hall-stage {
+  background-image: url("../assets/scene/hall-stage.jpg");
+}
+
+.bg-hall-stage.hall-luminous {
+  filter: brightness(1.14) contrast(1.04) saturate(1.08);
+}
+
+.bg-hall-stage.dimmed {
+  filter: brightness(0.76) saturate(1.02);
+}
+
+.bg-start-stage {
+  background-image: url("../assets/scene/start-stage.jpg");
+  filter: brightness(1.05) saturate(1.04);
+}
+
+.bg-backstage-lounge {
+  background-image: url("../assets/scene/backstage-lounge.jpg");
+}
+
+.bg-backstage-lounge.lounge-luminous {
+  filter: brightness(1.16) contrast(1.03) saturate(1.07);
+}
+
+.stage-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 72% 68% at 50% 48%, rgba(255, 224, 148, 0.08) 0%, transparent 48%, rgba(12, 5, 2, 0.46) 100%);
+}
+
+.stage-vignette.soft {
+  background: radial-gradient(ellipse 74% 70% at 50% 46%, rgba(255, 232, 162, 0.14) 0%, transparent 52%, rgba(12, 5, 2, 0.38) 100%);
+}
+
+.stage-spotlight-cone {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  background:
+    radial-gradient(ellipse 48% 58% at 50% 34%, rgba(255, 228, 152, 0.24) 0%, rgba(255, 198, 92, 0.08) 52%, transparent 78%),
+    radial-gradient(ellipse 64% 36% at 50% 72%, rgba(255, 214, 120, 0.22) 0%, transparent 72%);
+}
+
+.stage-spotlight-cone.result-cone {
+  background:
+    radial-gradient(ellipse 52% 48% at 50% 24%, rgba(255, 236, 168, 0.30) 0%, rgba(255, 202, 92, 0.10) 54%, transparent 80%),
+    radial-gradient(ellipse 70% 38% at 50% 70%, rgba(255, 214, 120, 0.22) 0%, transparent 74%);
+}
+
+.lounge-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 78% 76% at 50% 46%, rgba(255, 224, 148, 0.07) 0%, transparent 52%, rgba(10, 4, 2, 0.36) 100%);
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ============================================================================
+   SHARED CONCERT MEDALLIONS, PLAQUES & PARCHMENT RIBBONS
+   ============================================================================ */
+.hall-medallion-right {
+  position: absolute;
+  top: 2.8%;
+  right: 2.4%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.coin-medallion {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 16px 6px 8px;
+  background: linear-gradient(180deg, rgba(60, 31, 13, 0.92), rgba(33, 16, 7, 0.95));
+  border: 1.5px solid rgba(230, 180, 80, 0.72);
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 232, 160, 0.35);
+}
+
+.coin-disc {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1.15px solid rgba(242, 206, 128, 0.78);
+  outline: 0.7px solid rgba(242, 206, 128, 0.34);
+  outline-offset: -3.5px;
+  color: #f4d282;
+  font-family: var(--font-editorial);
+  font-weight: 600;
+  font-size: 14px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+}
+
+.coin-disc.small {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: #741518;
+  font-family: var(--font-editorial);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.coin-num {
+  font-family: var(--font-display);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: 600;
+  font-size: clamp(15px, 1.45vw, 19px);
+  color: #f6e2b2;
+  letter-spacing: 0.14em;
+  min-width: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.brass-mute-seal {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  cursor: pointer;
+  background: rgba(20, 8, 3, 0.56);
+  border: 1px solid rgba(242, 206, 128, 0.72);
+  outline: 0.7px solid rgba(242, 206, 128, 0.32);
+  outline-offset: -4px;
+  color: #f4d68c;
+  font-family: var(--font-editorial);
+  font-size: 14px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.62);
+  transition: transform 0.16s ease, border-color 0.2s ease, opacity 0.2s ease;
+}
+
+.brass-mute-seal:hover {
+  transform: scale(1.05);
+  border-color: #ffe8a6;
+}
+
+.brass-mute-seal.muted {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.hall-medallion-left {
+  position: absolute;
+  top: 2.8%;
+  left: 2.2%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 15px 5px 6px;
+  cursor: pointer;
+  background: linear-gradient(180deg, rgba(58, 30, 13, 0.88), rgba(29, 14, 6, 0.94));
+  border: 1.5px solid rgba(230, 180, 80, 0.58);
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.52);
+  transition: border-color 0.2s ease, transform 0.16s ease;
+}
+
+.hall-medallion-left:hover {
+  border-color: var(--gold-bright);
+  transform: translateY(-1px);
+}
+
+.mini-penguin-avatar {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, #8a5325 0%, #2c1509 100%);
+  border: 1.5px solid rgba(255, 224, 145, 0.72);
+  flex-shrink: 0;
+}
+
+.medallion-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.medallion-nick {
+  font-size: clamp(13px, 1.25vw, 16px);
+  font-weight: 700;
+  color: #fce8ba;
+}
+
+.medallion-sub {
+  font-size: 11px;
+  color: rgba(232, 198, 135, 0.72);
+}
+
+.inner-header-left {
+  position: absolute;
+  top: 3%;
+  left: 2.5%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.parchment-ribbon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 20px;
+  background: linear-gradient(180deg, #f3deb4 0%, #dfc088 100%);
+  color: var(--ink-dark);
+  border: 1.5px solid #8a5824;
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 250, 232, 0.8);
+  font-weight: 700;
+  font-size: clamp(15px, 1.45vw, 20px);
+  letter-spacing: 0.12em;
+}
+
+.piece-ribbon {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 6px 18px;
+}
+
+.piece-ribbon-title {
+  font-size: clamp(20px, 1.85vw, 26px);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #fff6d6;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.92);
+}
+
+.piece-ribbon-sub {
+  font-size: 13px;
+  color: #f6d898;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
+}
+
+.wood-plaque {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: clamp(14px, 1.35vw, 18px);
+  letter-spacing: 0.14em;
+  color: #fce9bc;
+  padding: 10px 26px;
+  border-radius: 7px;
+  cursor: pointer;
+  background: linear-gradient(180deg, #633417 0%, #3d1d0b 65%, #2a1206 100%);
+  border: 2px solid #c58f3c;
+  box-shadow: 0 7px 20px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 230, 165, 0.35);
+  transition: transform 0.15s ease, filter 0.18s ease, box-shadow 0.2s ease;
+}
+
+.wood-plaque.primary {
+  background: linear-gradient(180deg, #8b4c1c 0%, #592b0e 65%, #3c1b07 100%);
+  border-color: #f0c264;
+  color: #fff3cf;
+}
+
+.wood-plaque.compact {
+  padding: 8px 20px;
+  font-size: 15px;
+}
+
+.wood-plaque:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.12);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65), 0 0 16px rgba(245, 195, 92, 0.35);
+}
+
+.wood-plaque:active {
+  transform: translateY(0);
+}
+
+.wood-plaque:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.stage-return-plaque {
+  position: absolute;
+  z-index: 30;
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: clamp(13px, 1.25vw, 16px);
+  letter-spacing: 0.1em;
+  color: #f8e2b2;
+  padding: 9px 22px;
+  border-radius: 6px;
+  cursor: pointer;
+  background: linear-gradient(180deg, rgba(78, 42, 18, 0.94), rgba(40, 19, 8, 0.96));
+  border: 1.5px solid rgba(212, 161, 76, 0.78);
+  box-shadow: 0 7px 20px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 232, 165, 0.28);
+  transition: transform 0.15s ease, border-color 0.18s ease;
+}
+
+.stage-return-plaque:hover {
+  transform: translateY(-2px);
+  border-color: var(--gold-bright);
+}
+
+.stage-return-plaque.compact {
+  position: static;
+  padding: 7px 16px;
+}
+
+.stage-return-plaque.bottom-center {
+  bottom: 3.8%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.stage-return-plaque.bottom-center:hover {
+  transform: translateX(-50%) translateY(-2px);
+}
+
+.stage-return-plaque.bottom-right {
+  bottom: 3.8%;
+  right: 3%;
+}
+
+/* ============================================================================
+   DRESSED PENGUIN COMPOSITOR (Avatar + Stage + Costumes + Result + Friends)
+   Uses a tight aspect-ratio sprite box so calibrated costume anchors match 1:1
+   ============================================================================ */
+.dressed-penguin {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.penguin-sprite-box {
+  position: relative;
+  height: 100%;
+  max-width: 100%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.dressed-penguin .penguin-base-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 8px 16px rgba(15, 6, 1, 0.55));
+}
+
+.dressed-penguin .costume-layer {
+  position: absolute;
+  pointer-events: none;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
+}
+
+/* Tight head-crop variant inside circular mini avatar (transform set dynamically per penguin) */
+.mini-penguin-avatar .dressed-penguin {
+  transform-origin: center center;
+}
+
+.stage-toast {
+  position: absolute;
+  top: 4.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  padding: 8px 22px;
+  border-radius: 6px;
+  background: rgba(44, 20, 8, 0.95);
+  border: 1.5px solid var(--gold-mid);
+  color: #ffe9ab;
+  font-size: 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+}
+
+.ribbon-music-mark {
+  font-size: 22px;
+  line-height: 1;
+  color: #5b3112;
+}
+
+/* ============================================================================
+   1. LOGIN SCREEN (Grand Concert Hall + Center-Stage Open Guestbook Lectern)
+   ============================================================================ */
+.curtain-left, .curtain-right {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 11%;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.curtain-left {
+  left: 0;
+  background: linear-gradient(90deg, #520e14 0%, #7a1820 44%, rgba(88, 16, 22, 0.65) 76%, transparent 100%);
+  box-shadow: inset -18px 0 32px rgba(0, 0, 0, 0.35);
+}
+
+.curtain-right {
+  right: 0;
+  background: linear-gradient(270deg, #520e14 0%, #7a1820 44%, rgba(88, 16, 22, 0.65) 76%, transparent 100%);
+  box-shadow: inset 18px 0 32px rgba(0, 0, 0, 0.35);
+}
+
+/* Grand luminous title over the illuminated golden organ pipes */
+.login-stage-masthead {
+  position: absolute;
+  top: 4.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  text-align: center;
+  width: 72%;
+  pointer-events: none;
+}
+
+.login-masthead-title {
+  font-family: var(--font-serif);
+  font-size: clamp(46px, 4.9vw, 66px);
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  padding-left: 0.24em;
+  color: #fff6d4;
+  text-shadow:
+    0 2px 0 #703904,
+    0 4px 18px rgba(0, 0, 0, 0.86),
+    0 0 36px rgba(255, 206, 86, 0.56);
+  line-height: 1.06;
+}
+
+.login-masthead-ornament {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #ffe294;
+}
+
+.login-masthead-ornament span {
+  width: 78px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(255, 224, 134, 0.92), transparent);
+}
+
+.login-masthead-ornament i {
+  font-style: normal;
+  font-size: 16px;
+  color: #ffd872;
+  text-shadow: 0 0 10px rgba(255, 198, 72, 0.7);
+}
+
+.masthead-kicker {
+  font-style: normal;
+  font-family: var(--font-serif);
+  font-size: clamp(17px, 1.65vw, 22px);
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  padding-left: 0.28em;
+  color: #fff2c4;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+
+/* Flanking elegant 3D penguins welcoming players on BOTH sides of the bright wooden stage */
+.login-ensemble-stage {
+  position: absolute;
+  left: 4.5%;
+  right: 4.5%;
+  bottom: 15.5%;
+  height: 55%;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.login-wing {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  width: 24%;
+  justify-content: center;
+}
+
+.login-wing.wing-left {
+  justify-content: center;
+  padding-left: 1.5%;
+}
+
+.login-wing.wing-right {
+  justify-content: center;
+  padding-right: 1.5%;
+}
+
+.login-penguin {
+  position: relative;
+  height: 88%;
+  flex: 0 0 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: gentleSway 3.6s ease-in-out infinite;
+}
+
+.login-penguin.p-outer {
+  height: 90%;
+  z-index: 2;
+}
+
+.login-wing.wing-right .login-penguin.p-outer {
+  animation-delay: -1.8s;
+}
+
+.login-penguin img {
+  height: 100%;
+  width: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 12px 18px rgba(15, 6, 2, 0.58));
+}
+
+.floor-shadow {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 72%;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(18, 7, 2, 0.62) 0%, transparent 72%);
+  pointer-events: none;
+}
+
+@keyframes gentleSway {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-4px) rotate(1.2deg); }
+}
+
+/* Center-front grounded open Concert Guestbook resting on a carved wooden & brass lectern */
+.login-lectern-mount {
+  position: absolute;
+  left: 50%;
+  bottom: 2.2%;
+  transform: translateX(-50%);
+  width: min(690px, 56%);
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.guestbook-spread {
+  position: relative;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 0.96fr) 16px minmax(0, 1.04fr);
+  padding: 11px 13px;
+  border-radius: 9px 9px 4px 4px;
+  background: linear-gradient(180deg, #743e1b 0%, #48220c 54%, #2a1205 100%);
+  border: 2.5px solid #e2ac4d;
+  box-shadow:
+    0 24px 62px rgba(0, 0, 0, 0.76),
+    0 0 38px rgba(255, 206, 94, 0.24),
+    inset 0 1px 0 rgba(255, 240, 186, 0.62);
+  transform: perspective(920px) rotateX(4.5deg);
+  transform-origin: center bottom;
+}
+
+.gb-page {
+  position: relative;
+  min-width: 0;
+  padding: 20px 22px 16px;
+  color: var(--ink-dark);
+  border: 1.5px solid #b57e32;
+  outline: 2.5px double rgba(138, 82, 22, 0.50);
+  outline-offset: -7px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.gb-page-left {
+  border-radius: 4px 2px 2px 4px;
+  border-right: none;
+  align-items: center;
+  text-align: center;
+  justify-content: center;
+  background:
+    linear-gradient(90deg, rgba(128, 76, 26, 0.09) 0%, transparent 7%, transparent 88%, rgba(86, 48, 16, 0.22) 100%),
+    radial-gradient(ellipse at 48% 36%, rgba(255, 254, 246, 0.90), transparent 68%),
+    linear-gradient(176deg, #fffaf0 0%, #f7e6c0 58%, #edd39a 100%);
+}
+
+.gb-page-right {
+  border-radius: 2px 4px 4px 2px;
+  border-left: none;
+  background:
+    linear-gradient(270deg, rgba(128, 76, 26, 0.09) 0%, transparent 7%, transparent 88%, rgba(86, 48, 16, 0.22) 100%),
+    radial-gradient(ellipse at 55% 24%, rgba(255, 254, 246, 0.88), transparent 66%),
+    linear-gradient(184deg, #fffaf0 0%, #f7e6c0 58%, #edd39a 100%);
+  align-items: stretch;
+  text-align: center;
+}
+
+.gb-spine {
+  background: linear-gradient(90deg, #c69550 0%, #6d3f18 34%, #2d1406 50%, #6d3f18 66%, #c69550 100%);
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.42);
+}
+
+.gb-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 3px double rgba(114, 60, 14, 0.68);
+}
+
+.gb-clef-svg {
+  width: 20px;
+  height: 32px;
+  color: #7c3f0c;
+  flex-shrink: 0;
+}
+
+.gb-printed-head {
+  align-items: center;
+  justify-content: center;
+  border-bottom: 3px double rgba(110, 56, 14, 0.72);
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+}
+
+.gb-leaf-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.gb-leaf-titles.centered {
+  align-items: center;
+  text-align: center;
+  width: 100%;
+}
+
+.gb-leaf-kicker {
+  font-family: var(--font-display), var(--font-serif);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.34em;
+  padding-left: 0.34em;
+  color: #7c181b;
+}
+
+.gb-leaf-title {
+  font-family: var(--font-serif);
+  font-size: 38px;
+  font-weight: 800;
+  letter-spacing: 0.40em;
+  padding-left: 0.40em;
+  color: #100501;
+  line-height: 1.06;
+  margin-top: 2px;
+  text-shadow: 0 1px 0 rgba(255, 248, 224, 0.88);
+}
+
+.gb-leaf-epigraph {
+  font-size: 12px;
+  font-weight: 400;
+  color: #542d0d;
+  letter-spacing: 0.14em;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.login-mode-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+
+.mode-sep {
+  color: rgba(124, 66, 18, 0.55);
+  font-weight: 700;
+}
+
+.mode-tab {
+  background: transparent;
+  border: none;
+  font-family: var(--font-serif);
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #6b411b;
+  padding: 2px 4px 4px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.mode-tab.active {
+  color: #1f0c03;
+  border-bottom-color: #9e1e22;
+}
+
+.field-group {
+  margin-bottom: 12px;
+  width: 100%;
+  text-align: left;
+}
+
+.field-group label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #291204;
+  margin-bottom: 3px;
+}
+
+.field-group label::before {
+  content: "✦";
+  font-size: 9.5px;
+  color: #a65c14;
+}
+
+/* Handwritten ink signature baseline directly on parchment (NO boxy form borders!) */
+.field-group input {
+  width: 100%;
+  padding: 6px 4px 5px;
+  border: none;
+  border-bottom: 1.8px solid #8f5016;
+  background: transparent;
+  color: #1c0b03;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 700;
+  outline: none;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.field-group input::placeholder {
+  color: rgba(96, 54, 18, 0.64);
+  font-weight: 400;
+  font-size: 15px;
+}
+
+.field-group input:focus {
+  border-bottom-color: #9e1e22;
+  background: rgba(255, 250, 232, 0.55);
+}
+
+.gb-login-emblem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  width: 100%;
+  padding: 6px 4px;
+}
+
+.gb-emblem-ornament-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 92%;
+  margin-bottom: 12px;
+}
+
+.gb-emblem-ornament-top span {
+  flex: 1;
+  height: 3.5px;
+  border-top: 1px solid rgba(126, 70, 18, 0.72);
+  border-bottom: 1px solid rgba(126, 70, 18, 0.32);
+  background: transparent;
+}
+
+.gb-emblem-ornament-top em {
+  font-style: normal;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  padding-left: 0.32em;
+  color: #6b2c0a;
+  white-space: nowrap;
+}
+
+/* Pure engraved treble-clef ornament printed directly in ink on ivory paper (NO glossy button circle!) */
+.gb-engraved-clef-crest {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 80%;
+  margin-bottom: 12px;
+}
+
+.gb-engraved-clef-crest .crest-rule {
+  flex: 1;
+  height: 4px;
+  border-top: 1.3px solid rgba(118, 62, 14, 0.72);
+  border-bottom: 0.8px solid rgba(118, 62, 14, 0.36);
+}
+
+.gb-emblem-clef {
+  width: 30px;
+  height: 54px;
+  color: #5c2604;
+  flex-shrink: 0;
+}
+
+.gb-emblem-kicker {
+  font-family: var(--font-serif);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.34em;
+  padding-left: 0.34em;
+  color: #7c181b;
+  margin-bottom: 5px;
+}
+
+.gb-emblem-heading {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.20em;
+  padding-left: 0.16em;
+  white-space: nowrap;
+  color: #140701;
+  margin-bottom: 8px;
+  text-shadow: 0 1px 0 rgba(255, 248, 226, 0.82);
+}
+
+.gb-engraved-double-rule {
+  width: 76%;
+  height: 4px;
+  border-top: 1.5px solid rgba(110, 56, 14, 0.68);
+  border-bottom: 1px solid rgba(110, 56, 14, 0.42);
+  margin-bottom: 10px;
+}
+
+.gb-emblem-copy {
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: #3d1b05;
+  margin-bottom: 14px;
+}
+
+.gb-staff-vignette {
+  position: relative;
+  width: 88%;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  color: #6c350a;
+  font-size: 17px;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 4px,
+      rgba(116, 64, 16, 0.40) 4px,
+      rgba(116, 64, 16, 0.40) 5px
+    );
+}
+
+.gb-cameo-gallery {
+  margin: 0;
+  text-align: center;
+}
+
+.gb-cameo-heading {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #220d02;
+  margin-bottom: 8px;
+}
+
+/* Pure Printed Concert-Hall Invitation Calligraphy (ZERO input boxes, ZERO brackets, ZERO form rows, ZERO buttons!) */
+.gb-invitation-prose {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 2px 0;
+  padding: 2px 2px 2px;
+  text-align: center;
+  flex: 1;
+}
+
+.gb-invite-salutation {
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #3d1b06;
+}
+
+.gb-printed-ink-line {
+  display: block;
+  width: 96%;
+  padding: 3px 4px;
+  cursor: text;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.gb-printed-ink-line:focus-within {
+  border-bottom-color: rgba(124, 24, 28, 0.56);
+  background: rgba(255, 252, 238, 0.42);
+}
+
+.gb-printed-ink-line input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: #140701;
+  font-family: var(--font-serif);
+  text-align: center;
+  outline: none;
+  padding: 2px 0;
+}
+
+.gb-printed-ink-line.is-name input {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  padding-left: 0.24em;
+}
+
+.gb-printed-ink-line.is-name input::placeholder {
+  color: #240e03;
+  opacity: 0.92;
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: 0.26em;
+}
+
+.gb-printed-ink-line.is-passphrase input {
+  font-size: 17.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  padding-left: 0.18em;
+}
+
+.gb-printed-ink-line.is-passphrase input::placeholder {
+  color: #462006;
+  opacity: 0.92;
+  font-weight: 700;
+  font-size: 16.5px;
+  letter-spacing: 0.20em;
+}
+
+.gb-prose-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 74%;
+  margin: 0;
+}
+
+.gb-prose-divider span {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(126, 68, 16, 0.65), transparent);
+}
+
+.gb-prose-divider i {
+  font-style: normal;
+  font-size: 10px;
+  color: #7c181d;
+}
+
+.gb-invitation-prose .gb-leaf-epigraph {
+  margin: 3px 0 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #452007;
+  letter-spacing: 0.10em;
+  text-align: center;
+}
+
+.gb-seal-footer {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 3px double rgba(114, 60, 14, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gb-seal-footer .login-hint {
+  margin-top: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #3d1b06;
+}
+
+/* Pure Engraved Vermilion-Ink Calligraphic Sign-Off + Printed Cinnabar Ink Seal (ZERO button look!) */
+.invitation-signoff-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: #7a1419;
+  font-family: var(--font-serif);
+  transition: color 0.16s ease, opacity 0.16s ease;
+}
+
+.invitation-signoff-mark .signoff-flourish {
+  font-size: 15px;
+  color: #8f4c10;
+  line-height: 1;
+}
+
+.invitation-signoff-mark .wax-stamp-text {
+  font-size: 20.5px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  padding-left: 0.16em;
+  padding-bottom: 2px;
+  line-height: 1.08;
+  color: #7a1419;
+  border-bottom: 1px solid rgba(124, 22, 26, 0.52);
+  text-shadow: 0 1px 0 rgba(255, 248, 228, 0.72);
+}
+
+/* Hand-carved oval cinnabar ink stamp printed directly into the parchment (NO box, NO background, NO button frame!) */
+.invitation-signoff-mark .signoff-ink-seal {
+  width: 28px;
+  height: 35px;
+  margin-left: 3px;
+  color: #a61c18;
+  mix-blend-mode: multiply;
+  opacity: 0.96;
+  transform: rotate(-6deg) translateY(-1px);
+  flex-shrink: 0;
+  pointer-events: none;
+  filter: contrast(1.06);
+}
+
+.invitation-signoff-mark:hover {
+  color: #3c0a0d;
+}
+
+.invitation-signoff-mark:hover .wax-stamp-text {
+  color: #4a0c10;
+  border-bottom-color: #4a0c10;
+}
+
+.invitation-signoff-mark:hover .signoff-ink-seal {
+  color: #841412;
+  opacity: 1;
+}
+
+.avatar-picker {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin-top: 6px;
+}
+
+.avatar-option {
+  aspect-ratio: 1;
+  border-radius: 8px;
+  padding: 3px;
+  cursor: pointer;
+  background: radial-gradient(circle at 50% 40%, #8a5022, #2d1407);
+  border: 2px solid rgba(164, 108, 42, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s ease, border-color 0.18s ease;
+}
+
+.avatar-option img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.avatar-option.selected {
+  border-color: #f8ca62;
+  background: radial-gradient(circle at 50% 45%, #ad6826, #4a220a);
+  transform: scale(1.06);
+  box-shadow: 0 0 14px rgba(248, 202, 98, 0.72);
+}
+
+.login-error {
+  min-height: 18px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #961a1e;
+  margin-top: 2px;
+}
+
+.login-submit-wrap {
+  width: 100%;
+  margin-top: 8px;
+  display: flex;
+  justify-content: center;
+}
+
+/* Embossed crimson-and-gold wax seal CTA resting cleanly on the right parchment page */
+.wax-seal-cta {
+  padding: 10px 30px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: var(--font-serif);
+  font-size: 17.5px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  padding-left: calc(30px + 0.22em);
+  color: #fff6d8;
+  background: radial-gradient(circle at 38% 28%, #be282f 0%, #86141a 62%, #590b0f 100%);
+  border: 2px solid #f2c66a;
+  box-shadow:
+    0 8px 20px rgba(72, 12, 12, 0.42),
+    inset 0 1px 0 rgba(255, 238, 182, 0.65);
+  transition: transform 0.16s ease, filter 0.18s ease, box-shadow 0.2s ease;
+}
+
+.wax-seal-cta:hover {
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.1);
+  box-shadow: 0 12px 26px rgba(72, 12, 12, 0.5), 0 0 18px rgba(255, 206, 92, 0.45);
+}
+
+.login-hint {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 13.5px;
+  color: #4c280c;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.login-switch-link {
+  background: transparent;
+  border: none;
+  border-bottom: 1.5px solid rgba(143, 31, 36, 0.72);
+  color: #8a1b20;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 1px 2px;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.login-switch-link:hover {
+  color: #4d0a0d;
+  border-bottom-color: #4d0a0d;
+}
+
+/* Grounded carved walnut & brass lectern ledge, stem, and floor foot */
+.gb-lectern-ledge {
+  width: 103%;
+  height: 14px;
+  margin-top: -3px;
+  border-radius: 3px 3px 8px 8px;
+  background: linear-gradient(180deg, #8e5022 0%, #52280e 52%, #291105 100%);
+  border: 1.5px solid #c98f3e;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.74), inset 0 1px 0 rgba(255, 232, 168, 0.35);
+  z-index: 2;
+}
+
+.gb-lectern-stem {
+  width: 16px;
+  height: 22px;
+  background: linear-gradient(90deg, #1b0a04, #845020, #d49e4c 54%, #241005);
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.6);
+}
+
+.gb-lectern-foot {
+  width: 112px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 35%, #a16526, #241006);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.72);
+}
+
+/* ============================================================================
+   2. START SCREEN (Approved full orchestra + Diegetic Stage Objects)
+   ============================================================================ */
+.start-atmosphere {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.float-note {
+  position: absolute;
+  color: #ffe28c;
+  font-size: 28px;
+  text-shadow: 0 0 16px rgba(255, 192, 68, 0.85);
+  opacity: 0;
+  animation: noteDrift 5.5s ease-in-out infinite;
+}
+
+.float-note.n1 { left: 26%; top: 38%; animation-delay: 0s; }
+.float-note.n2 { left: 68%; top: 34%; animation-delay: 1.5s; font-size: 32px; }
+.float-note.n3 { left: 46%; top: 28%; animation-delay: 2.9s; font-size: 24px; }
+.float-note.n4 { left: 79%; top: 44%; animation-delay: 4.1s; }
+
+@keyframes noteDrift {
+  0% { opacity: 0; transform: translateY(16px) scale(0.85); }
+  25% { opacity: 0.82; }
+  75% { opacity: 0.72; }
+  100% { opacity: 0; transform: translateY(-48px) translateX(10px) scale(1.08); }
+}
+
+.stage-hotspot {
+  position: absolute;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  z-index: 20;
+  padding: 0;
+}
+
+/* Center stand: sits cleanly over the approved "开演" card in start-stage.jpg */
+.stand-center {
+  left: 42.4%;
+  top: 73.6%;
+  width: 15.2%;
+  height: 15.6%;
+  border-radius: 6px;
+  transition: transform 0.2s ease;
+}
+
+/* Printed concert-program masthead kicker seated cleanly beneath the hall title */
+.start-program-kicker {
+  position: absolute;
+  top: 19.4%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 104px;
+  white-space: nowrap;
+  pointer-events: none;
+  background: radial-gradient(closest-side at 50% 50%, rgba(10, 3, 1, 0.94) 0%, rgba(14, 5, 1, 0.62) 62%, transparent 100%);
+}
+
+.start-program-kicker .kicker-rule {
+  width: 248px;
+  height: 3.5px;
+  border-top: 0.85px solid rgba(252, 228, 166, 0.96);
+  border-bottom: 0.45px solid rgba(242, 206, 130, 0.56);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
+.start-program-kicker .kicker-diamond {
+  font-size: 5.5px;
+  color: #fbe29e;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.96);
+}
+
+.start-program-kicker .kicker-en {
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.44em;
+  padding-left: 0.44em;
+  color: #fff8e4;
+  text-shadow: 0 1px 0 rgba(48, 18, 2, 0.88), 0 2px 10px rgba(0, 0, 0, 0.99);
+}
+
+.stand-center .hotspot-halo {
+  position: absolute;
+  inset: -8px -12px;
+  border-radius: 50%;
+  border: none;
+  background: radial-gradient(ellipse at 50% 58%, rgba(255, 224, 132, 0.26) 0%, rgba(255, 198, 72, 0.10) 52%, transparent 76%);
+  box-shadow: none;
+  animation: standPulse 2.8s ease-in-out infinite;
+}
+
+.stand-center:hover {
+  transform: scale(1.04);
+}
+
+.stand-center:hover .hotspot-halo {
+  background: radial-gradient(ellipse at 50% 58%, rgba(255, 234, 162, 0.44) 0%, rgba(255, 204, 84, 0.18) 56%, transparent 78%);
+}
+
+.hotspot-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: -26px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 12px;
+  font-family: var(--font-serif);
+  letter-spacing: 0.1em;
+  color: #fce5aa;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+  opacity: 0.85;
+}
+
+@keyframes standPulse {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
+
+/* Left & Right Music Stands: authentic aged printed sheet-music leaves resting on the 3D stands (NOT bright UI buttons!) */
+.stand-left {
+  left: 17.5%;
+  top: 62%;
+  width: 9%;
+  height: 14.5%;
+}
+
+.stand-right {
+  left: 71.2%;
+  top: 66.2%;
+  width: 9.2%;
+  height: 14.2%;
+}
+
+.stand-sheet-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 7px 5px 6px;
+  /* Matte candlelit antique letterpress sheet-music leaf harmonized with the center "开演" score — printed paper, NOT a button! */
+  background:
+    linear-gradient(180deg, rgba(64, 32, 8, 0.06) 0%, transparent 18%, transparent 82%, rgba(52, 24, 5, 0.18) 100%),
+    radial-gradient(ellipse at 50% 24%, rgba(255, 250, 232, 0.44), transparent 68%),
+    linear-gradient(172deg, #f0dcaf 0%, #dcbe87 62%, #c49f64 100%);
+  border: 0.7px solid rgba(68, 34, 8, 0.38);
+  border-bottom: 1.1px solid rgba(52, 24, 6, 0.52);
+  border-radius: 0;
+  color: var(--ink-dark);
+  box-shadow:
+    0 4px 10px rgba(0, 0, 0, 0.38),
+    inset 0 0 14px rgba(92, 46, 10, 0.18);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.stand-sheet-card::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 0.8px solid rgba(84, 40, 10, 0.64);
+  outline: 0.5px solid rgba(114, 18, 18, 0.48);
+  outline-offset: -2.2px;
+  pointer-events: none;
+}
+
+.stand-sheet-card.tilt-left {
+  transform: perspective(360px) rotateY(14deg) rotateX(12deg) rotateZ(-5deg);
+}
+
+.stand-sheet-card.tilt-right {
+  transform: perspective(360px) rotateY(-14deg) rotateX(12deg) rotateZ(5deg);
+}
+
+.stage-hotspot:hover .stand-sheet-card {
+  filter: brightness(1.06);
+  box-shadow:
+    0 8px 16px rgba(0, 0, 0, 0.56),
+    inset 0 0 12px rgba(96, 48, 12, 0.14);
+}
+
+.stage-hotspot:hover .stand-sheet-card.tilt-left {
+  transform: perspective(360px) rotateY(10deg) rotateX(6deg) rotateZ(-3deg) scale(1.04);
+}
+
+.stage-hotspot:hover .stand-sheet-card.tilt-right {
+  transform: perspective(360px) rotateY(-10deg) rotateX(6deg) rotateZ(3deg) scale(1.04);
+}
+
+.sheet-kicker-en {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 9.6px;
+  font-weight: 700;
+  letter-spacing: 0.26em;
+  padding-left: 0.26em;
+  color: #6e0c12;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.sheet-kicker-en::before,
+.sheet-kicker-en::after {
+  content: "";
+  width: 9px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(112, 18, 18, 0.76));
+}
+
+.sheet-kicker-en::after {
+  background: linear-gradient(90deg, rgba(112, 18, 18, 0.76), transparent);
+}
+
+.sheet-ink-title {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: clamp(38px, 3.5vw, 44px);
+  letter-spacing: 0.24em;
+  padding-left: 0.24em;
+  color: #0e0300;
+  margin-top: 3px;
+  line-height: 1.0;
+  white-space: nowrap;
+  text-shadow: 0 0.5px 0 rgba(255, 246, 218, 0.35);
+}
+
+.sheet-ink-title.is-three {
+  font-size: clamp(27px, 2.5vw, 31px);
+  letter-spacing: 0.12em;
+  padding-left: 0.12em;
+}
+
+.sheet-engraved-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: 78%;
+  margin: 4px 0 3px;
+}
+
+.sheet-engraved-rule span {
+  flex: 1;
+  height: 2.5px;
+  border-top: 0.7px solid rgba(94, 44, 12, 0.68);
+  border-bottom: 0.35px solid rgba(112, 20, 18, 0.36);
+}
+
+.sheet-engraved-rule i {
+  font-style: normal;
+  font-size: 5px;
+  color: #6a1915;
+  line-height: 1;
+}
+
+.sheet-staff-lines {
+  width: 72%;
+  height: 12px;
+  margin-top: 2px;
+  border-left: 1px solid rgba(68, 36, 12, 0.44);
+  border-right: 1px solid rgba(68, 36, 12, 0.44);
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(68, 36, 12, 0.44) 0px,
+    rgba(68, 36, 12, 0.44) 1px,
+    transparent 1px,
+    transparent 2.8px
+  );
+}
+
+.claim-dot {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff2a6 0%, #f0a820 70%);
+  box-shadow: 0 0 12px rgba(255, 205, 65, 0.95);
+  border: 1.5px solid #592607;
+  animation: standPulse 1.4s ease-in-out infinite;
+}
+
+/* Backstage Lounge Door Printed Wall Notice seated quietly on the dim right wooden wall (matte candlelit paper, NOT a button!) */
+.lounge-door-sign {
+  right: 1.6%;
+  top: 25.4%;
+  width: 13.4%;
+  min-width: 166px;
+}
+
+.lounge-plaque-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 12px 12px;
+  border-radius: 0;
+  background:
+    linear-gradient(180deg, rgba(46, 20, 5, 0.14) 0%, transparent 20%, transparent 80%, rgba(38, 16, 4, 0.24) 100%),
+    radial-gradient(ellipse at 24% 18%, rgba(255, 242, 206, 0.26), transparent 64%),
+    linear-gradient(176deg, #dcc496 0%, #c2a068 64%, #a6844d 100%);
+  border: 0.65px solid rgba(54, 24, 6, 0.44);
+  box-shadow:
+    0 5px 14px rgba(0, 0, 0, 0.52),
+    inset 0 0 20px rgba(58, 26, 6, 0.24);
+  transition: transform 0.18s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.lounge-plaque-inner::before {
+  content: "";
+  position: absolute;
+  inset: 4.5px;
+  border: 0.75px solid rgba(72, 34, 8, 0.58);
+  outline: 0.45px solid rgba(112, 20, 18, 0.42);
+  outline-offset: -2.4px;
+  pointer-events: none;
+}
+
+.lounge-door-sign:hover .lounge-plaque-inner {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.70);
+}
+
+.lounge-kicker-en {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 9.4px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  padding-left: 0.22em;
+  color: #6e0c12;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.lounge-kicker-en::before,
+.lounge-kicker-en::after {
+  content: "";
+  width: 10px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(112, 18, 18, 0.78));
+}
+
+.lounge-kicker-en::after {
+  background: linear-gradient(90deg, rgba(112, 18, 18, 0.78), transparent);
+}
+
+.lounge-label {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: clamp(40px, 3.55vw, 46px);
+  letter-spacing: 0.22em;
+  padding-left: 0.22em;
+  color: #0e0400;
+  margin-top: 6px;
+  line-height: 1.0;
+  white-space: nowrap;
+  text-shadow: 0 0.5px 0 rgba(255, 244, 212, 0.32);
+}
+
+.lounge-engraved-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 86%;
+  margin: 7px 0 6px;
+}
+
+.lounge-engraved-rule span {
+  flex: 1;
+  height: 2.5px;
+  border-top: 0.8px solid rgba(88, 38, 10, 0.80);
+  border-bottom: 0.45px solid rgba(112, 20, 18, 0.48);
+}
+
+.lounge-engraved-rule i {
+  font-style: normal;
+  font-size: 5.5px;
+  color: #6e0e12;
+  line-height: 1;
+}
+
+.lounge-sub {
+  font-family: var(--font-editorial);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.30em;
+  padding-left: 0.30em;
+  color: #1b0701;
+  white-space: nowrap;
+}
+
+.profile-popover {
+  position: absolute;
+  top: 11.5%;
+  left: 2.2%;
+  z-index: 40;
+  width: 210px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f4e1ba, #e2c58d);
+  border: 2px solid #8a5622;
+  color: var(--ink-dark);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+}
+
+.popover-title {
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.popover-stat {
+  font-size: 13px;
+  color: var(--ink-mid);
+  margin: 4px 0 10px;
+}
+
+.popover-link {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  background: #4e2710;
+  color: #fce8ba;
+  border: 1px solid #b57b36;
+  font-family: var(--font-serif);
+  font-size: 13px;
+}
+
+/* Subtle circular cameo portrait on start screen (NO boxy HUD container) */
+.start-cameo-trigger {
+  position: absolute;
+  top: 2.8%;
+  left: 2.4%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.18s ease, filter 0.18s ease;
+}
+
+.start-cameo-trigger:hover {
+  transform: translateY(-2px) scale(1.04);
+  filter: brightness(1.08);
+}
+
+.start-cameo-trigger .mini-penguin-avatar {
+  width: 50px;
+  height: 50px;
+  border: 1.4px solid rgba(238, 198, 114, 0.84);
+  outline: 0.8px solid rgba(238, 198, 114, 0.34);
+  outline-offset: 2px;
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.68);
+}
+
+.cameo-kicker {
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.40em;
+  padding-left: 0.40em;
+  color: rgba(248, 224, 162, 0.96);
+  text-shadow: 0 2px 7px rgba(0, 0, 0, 0.99);
+  margin-top: 4px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cameo-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: 90px;
+  margin: 1px 0;
+}
+
+.cameo-rule span {
+  flex: 1;
+  height: 2.5px;
+  border-top: 0.9px solid rgba(246, 214, 138, 0.92);
+  border-bottom: 0.5px solid rgba(244, 210, 134, 0.46);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
+.cameo-rule i {
+  font-style: normal;
+  font-size: 5px;
+  color: #f2d488;
+  line-height: 1;
+}
+
+.cameo-nick {
+  font-family: var(--font-serif);
+  font-size: 19.5px;
+  font-weight: 600;
+  color: #fcf0d6;
+  letter-spacing: 0.32em;
+  padding-left: 0.32em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.99);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* Engraved antique-brass corner treasury ledger & audio monogram (ZERO mobile-game HUD bubble!) */
+.start-corner-ornament {
+  position: absolute;
+  top: 2.8%;
+  right: 2.6%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.coin-inline-seal {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px 5px;
+  border-bottom: 0.9px solid rgba(246, 214, 138, 0.78);
+  box-shadow: 0 2.6px 0 -1.9px rgba(242, 206, 128, 0.44);
+  background: radial-gradient(closest-side at 50% 50%, rgba(16, 6, 2, 0.52) 0%, transparent 100%);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.96);
+}
+
+.coin-inline-seal .coin-num {
+  min-width: 0;
+  color: #f6e4b8;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.96);
+}
+
+/* Frameless engraved brass-hairline return mark shared across Stage, Result, Costumes & Friends (NO UI bar/pill!) */
+.stage-return-mark {
+  position: absolute;
+  top: 2.8%;
+  left: 2.6%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 4px 20px 7px 2px;
+  border-radius: 0;
+  background: radial-gradient(closest-side at 36% 52%, rgba(16, 6, 2, 0.62) 0%, rgba(16, 6, 2, 0.22) 58%, transparent 100%);
+  border: none;
+  border-bottom: 0.95px solid rgba(248, 218, 144, 0.84);
+  box-shadow: 0 2.6px 0 -1.9px rgba(244, 210, 132, 0.48);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  color: #f6e2b2;
+  cursor: pointer;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.98);
+  transition: color 0.16s ease, transform 0.16s ease, border-color 0.18s ease;
+}
+
+.stage-return-mark:hover {
+  color: #fff7e0;
+  border-bottom-color: var(--gold-bright);
+  transform: translateX(-2px);
+}
+
+.strip-back-kicker {
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 9.2px;
+  font-weight: 600;
+  letter-spacing: 0.38em;
+  color: rgba(246, 216, 146, 0.94);
+  padding-left: 14px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.strip-back-label {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  line-height: 1.12;
+  white-space: nowrap;
+}
+
+/* Monumental centered concert-program movement header over the golden organ pipes */
+.stage-program-masthead {
+  position: absolute;
+  top: 0.4%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 24;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 172px 14px;
+  background: radial-gradient(closest-side at 50% 45%, rgba(10, 3, 1, 0.96) 0%, rgba(14, 5, 1, 0.72) 60%, transparent 100%);
+  pointer-events: none;
+  text-align: center;
+}
+
+.stage-kicker-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 15px;
+  white-space: nowrap;
+}
+
+.stage-kicker-rule {
+  width: 224px;
+  height: 3.5px;
+  border-top: 0.75px solid rgba(252, 228, 164, 0.96);
+  border-bottom: 0.4px solid rgba(244, 210, 134, 0.48);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
+.stage-kicker-diamond {
+  font-size: 5px;
+  color: #f8de9a;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
+.stage-kicker-en {
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 11.8px;
+  font-weight: 600;
+  letter-spacing: 0.44em;
+  padding-left: 0.44em;
+  color: #fff8e2;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.99);
+}
+
+.piece-ribbon-title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-family: var(--font-serif);
+  font-size: clamp(78px, 6.5vw, 88px);
+  font-weight: 600;
+  color: #fffaf0;
+  text-shadow:
+    0 2px 0 rgba(52, 20, 2, 0.90),
+    0 8px 26px rgba(0, 0, 0, 0.98);
+  line-height: 0.96;
+  white-space: nowrap;
+  margin: 2px 0 4px;
+}
+
+.stage-title-roman {
+  font-family: var(--font-display);
+  font-size: 0.54em;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  color: #f8de92;
+  text-shadow:
+    0 1.5px 0 rgba(52, 20, 2, 0.88),
+    0 4px 16px rgba(0, 0, 0, 0.96);
+}
+
+.stage-title-dot {
+  font-size: 0.26em;
+  color: rgba(246, 214, 134, 0.92);
+  transform: none;
+}
+
+.stage-title-cn {
+  letter-spacing: 0.34em;
+  padding-left: 0.34em;
+}
+
+.stage-sub-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+.stage-sub-flourish {
+  width: 158px;
+  height: 3.2px;
+  border-top: 0.85px solid rgba(250, 222, 150, 0.95);
+  border-bottom: 0.45px solid rgba(242, 206, 128, 0.48);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
+.piece-ribbon-sub {
+  font-family: var(--font-editorial);
+  font-size: 15px;
+  color: #fff4d8;
+  font-weight: 600;
+  letter-spacing: 0.34em;
+  padding-left: 0.34em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.99), 0 0 16px rgba(10, 3, 1, 0.95);
+  white-space: nowrap;
+}
+
+/* ============================================================================
+   3. LEVEL SELECT (节目单 — Open Bound Concert Program Booklet, NO card grid!)
+   ============================================================================ */
+.program-lectern-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3.4% 5.5% 4.2%;
+}
+
+.program-booklet-spread {
+  position: relative;
+  width: 100%;
+  max-width: 1120px;
+  height: 100%;
+  max-height: 604px;
+  display: grid;
+  grid-template-columns: 1fr 20px 1fr;
+  padding: 13px 15px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #683616 0%, #43200b 55%, #281105 100%);
+  border: 2.5px solid #d49c42;
+  box-shadow:
+    0 30px 76px rgba(0, 0, 0, 0.82),
+    0 0 42px rgba(255, 200, 92, 0.16),
+    inset 0 1px 0 rgba(255, 236, 178, 0.48);
+}
+
+.folio-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 17px 24px 12px;
+  color: var(--ink-dark);
+  border: 1.5px solid #b57e32;
+  outline: 3px double rgba(132, 74, 18, 0.56);
+  outline-offset: -8px;
+  overflow: hidden;
+}
+
+.folio-page-left {
+  border-radius: 4px 2px 2px 4px;
+  border-right: none;
+  background:
+    linear-gradient(90deg, rgba(128, 76, 26, 0.10) 0%, transparent 6%, transparent 88%, rgba(86, 48, 16, 0.22) 100%),
+    radial-gradient(ellipse at 45% 24%, rgba(255, 253, 244, 0.72), transparent 65%),
+    linear-gradient(176deg, #fdf6e5 0%, #f5e2b8 56%, #ebd097 100%);
+  box-shadow: inset 1px 0 0 rgba(255, 252, 238, 0.9), inset 0 0 24px rgba(145, 92, 34, 0.12);
+}
+
+.folio-page-right {
+  border-radius: 2px 4px 4px 2px;
+  border-left: none;
+  background:
+    linear-gradient(270deg, rgba(128, 76, 26, 0.10) 0%, transparent 6%, transparent 88%, rgba(86, 48, 16, 0.22) 100%),
+    radial-gradient(ellipse at 55% 24%, rgba(255, 253, 244, 0.72), transparent 65%),
+    linear-gradient(184deg, #fdf6e5 0%, #f5e2b8 56%, #ebd097 100%);
+  box-shadow: inset -1px 0 0 rgba(255, 252, 238, 0.9), inset 0 0 24px rgba(145, 92, 34, 0.12);
+}
+
+.folio-spine-crease {
+  background: linear-gradient(
+    90deg,
+    #c49552 0%,
+    #6c3f18 34%,
+    #2e1607 50%,
+    #6c3f18 66%,
+    #c49552 100%
+  );
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.45);
+}
+
+.folio-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 6px;
+  border-bottom: 4.5px double rgba(108, 52, 12, 0.82);
+}
+
+.folio-clef-svg {
+  width: 28px;
+  height: 48px;
+  color: #542506;
+  flex-shrink: 0;
+}
+
+.folio-header-titles {
+  flex: 1;
+}
+
+.folio-kicker-en {
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.44em;
+  color: #741518;
+  margin-bottom: 3px;
+}
+
+.folio-book-title {
+  font-family: var(--font-serif);
+  font-size: clamp(44px, 4.1vw, 52px);
+  font-weight: 600;
+  letter-spacing: 0.42em;
+  color: #140602;
+  line-height: 1.02;
+  text-shadow: none;
+}
+
+.folio-book-title.sub-vol {
+  letter-spacing: 0.24em;
+  font-size: clamp(40px, 3.7vw, 48px);
+}
+
+.folio-book-sub {
+  font-family: var(--font-editorial);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: #4f280a;
+  margin-top: 4px;
+  letter-spacing: 0.28em;
+}
+
+.folio-roman-mark {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 13.5px;
+  color: #6e1518;
+  letter-spacing: 0.24em;
+  padding: 3px 3px 4px 6px;
+  border-top: 1px solid rgba(114, 24, 24, 0.56);
+  border-bottom: 3px double rgba(114, 24, 24, 0.72);
+  white-space: nowrap;
+}
+
+.folio-marginal-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 4px 4px;
+  border-top: 1px solid rgba(114, 24, 24, 0.52);
+  border-bottom: 3px double rgba(114, 24, 24, 0.68);
+  white-space: nowrap;
+}
+
+.folio-coin-ink {
+  font-family: var(--font-display);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: 600;
+  font-size: 16.5px;
+  color: #2e1202;
+  letter-spacing: 0.08em;
+}
+
+.program-entries-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 3px;
+}
+
+.program-entry-line {
+  position: relative;
+  width: 100%;
+  height: 65px;
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(118, 62, 16, 0.30);
+  padding: 4px 8px;
+  border-radius: 0;
+  cursor: pointer;
+  font-family: var(--font-serif);
+  color: var(--ink-dark);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  transition: background 0.18s ease, transform 0.16s ease, box-shadow 0.18s ease;
+}
+
+.program-entry-line:last-child {
+  border-bottom: none;
+}
+
+.program-entry-line:hover:not(.locked) {
+  background: linear-gradient(90deg, rgba(255, 224, 132, 0.18), rgba(255, 212, 102, 0.42), rgba(255, 224, 132, 0.14));
+  transform: translateX(3px);
+}
+
+/* Locked pieces stay crisp, full-color and fully legible — NEVER grayed out or faded! */
+.program-entry-line.locked {
+  opacity: 1;
+}
+
+.program-entry-line.locked:hover {
+  background: rgba(168, 106, 36, 0.12);
+}
+
+.program-entry-line.completed {
+  background: linear-gradient(90deg, rgba(168, 108, 32, 0.09) 0%, rgba(168, 108, 32, 0.03) 56%, transparent 100%);
+  box-shadow: inset 2px 0 0 rgba(128, 24, 26, 0.72);
+}
+
+/* Classic engraved symphony-programme Roman numeral column (NO oval pill/badge!) */
+.entry-roman {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #741819;
+  width: 38px;
+  padding-right: 9px;
+  margin-right: 2px;
+  border: none;
+  border-right: 1px solid rgba(124, 62, 16, 0.42);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  line-height: 1.25;
+}
+
+.entry-title-block {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.entry-piece-title {
+  font-size: clamp(21px, 2.02vw, 24.5px);
+  font-weight: 600;
+  color: #140602;
+  letter-spacing: 0.12em;
+  line-height: 1.12;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+.entry-piece-sub {
+  font-family: var(--font-editorial);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: #4d2608;
+  letter-spacing: 0.14em;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+.entry-leader-dots {
+  flex: 1;
+  min-width: 8px;
+  height: 1px;
+  border-bottom: 1.5px dotted rgba(110, 58, 16, 0.56);
+  align-self: center;
+  margin: 0 2px;
+}
+
+.entry-right-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.entry-penguins {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Full-color dimensional elegant penguins on EVERY piece (NEVER gray/black silhouettes!) */
+.entry-p-portrait {
+  position: relative;
+  width: 27px;
+  height: 38px;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-radius: 6px;
+  padding: 2px 1px 1px;
+  transition: transform 0.16s ease;
+}
+
+.entry-p-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 2px 3px rgba(32, 14, 4, 0.36));
+}
+
+.entry-p-portrait.unlocked {
+  background: radial-gradient(circle at 50% 62%, rgba(255, 214, 96, 0.56) 0%, rgba(255, 214, 96, 0) 72%);
+}
+
+.entry-p-portrait.unlocked::after {
+  content: "★";
+  position: absolute;
+  top: -3px;
+  right: -2px;
+  font-size: 10px;
+  line-height: 1;
+  color: #d9820a;
+  text-shadow: 0 0 4px rgba(255, 246, 200, 0.95);
+}
+
+/* Authentic frameless vermilion-ink engraved concert-program commendation mark (NO box/pill fill!) */
+.entry-complete-seal,
+.entry-wax-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  min-width: 76px;
+  padding: 2px 2px 3px;
+  border-radius: 0;
+  background: transparent;
+  border-top: 0.85px solid rgba(132, 24, 26, 0.62);
+  border-bottom: 2.5px double rgba(132, 24, 26, 0.72);
+  color: #741216;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+.entry-ink-stat {
+  font-family: var(--font-display);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #361704;
+  min-width: 76px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.entry-ink-stat.ready {
+  font-family: var(--font-serif);
+  color: #6a2804;
+}
+
+.entry-lock-tag,
+.entry-lock-ink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 76px;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: #701216;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(122, 22, 26, 0.44);
+  padding: 0 2px 2px;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+.entry-lock-ink i {
+  font-style: normal;
+  font-size: 11px;
+  color: #9e1b22;
+}
+
+.folio-right-motto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  text-align: center;
+  font-family: var(--font-editorial);
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0.26em;
+  color: #4e2709;
+  padding: 15px 6px 5px;
+}
+
+.folio-right-motto em {
+  font-style: normal;
+  padding-left: 0.26em;
+  white-space: nowrap;
+}
+
+.folio-right-motto i {
+  font-style: normal;
+  font-size: 9px;
+  color: #82171b;
+}
+
+.folio-right-motto .motto-rule {
+  flex: 1;
+  height: 3.5px;
+  border-top: 1.2px solid rgba(124, 62, 16, 0.68);
+  border-bottom: 0.8px solid rgba(124, 24, 22, 0.34);
+  mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
+}
+
+.folio-page-footer {
+  margin-top: 6px;
+  padding-top: 7px;
+  border-top: 3.5px double rgba(114, 62, 16, 0.66);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 400;
+  color: #4c270b;
+  letter-spacing: 0.12em;
+}
+
+.folio-colophon {
+  font-weight: 600;
+  letter-spacing: 0.10em;
+  color: #3d1d06;
+}
+
+.folio-turn-back {
+  background: transparent;
+  border: none;
+  border-bottom: 0.9px solid rgba(124, 20, 25, 0.76);
+  box-shadow: 0 2.4px 0 -1.8px rgba(124, 20, 25, 0.42);
+  color: #6c1015;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  cursor: pointer;
+  padding: 2px 4px 3px;
+  white-space: nowrap;
+  transition: color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.folio-turn-back:hover {
+  color: #1c0802;
+  border-bottom-color: #1c0802;
+  transform: translateX(-2px);
+}
+
+/* Authentic slim woven crimson silk bookbinding ribbon running cleanly down the spine crease — part of the book, NEVER a button! */
+.folio-silk-ribbon {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  bottom: -22px;
+  transform: translateX(-50%);
+  width: 14px;
+  padding: 0;
+  border: none;
+  cursor: pointer;
+  background: linear-gradient(90deg, #5e0c10 0%, #9b1a20 38%, #bd282f 54%, #7a1217 85%, #4a080c 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 9px), 0 100%);
+  box-shadow: 0 8px 14px rgba(0, 0, 0, 0.58);
+  z-index: 8;
+  transition: bottom 0.18s ease, filter 0.18s ease;
+}
+
+.folio-silk-ribbon .silk-stitch {
+  position: absolute;
+  inset: 2px 3px 10px 3px;
+  border-left: 1px solid rgba(246, 206, 122, 0.45);
+  border-right: 1px solid rgba(246, 206, 122, 0.45);
+  pointer-events: none;
+}
+
+.folio-silk-ribbon:hover {
+  bottom: -28px;
+  filter: brightness(1.16);
+}
+
+.lectern-wood-ledge {
+  position: relative;
+  z-index: 2;
+  width: min(1120px, 94%);
+  height: 18px;
+  margin-top: -2px;
+  border-radius: 3px 3px 10px 10px;
+  background: linear-gradient(180deg, #814720 0%, #4d250d 48%, #2a1206 100%);
+  border: 2px solid #a96d30;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.82), inset 0 2px 0 rgba(255, 224, 155, 0.3);
+}
+
+/* ============================================================================
+   4. PIECE STAGE SCREEN (Organic Stage Ensemble & Floor Medallions — ZERO row of rectangular cards!)
+   ============================================================================ */
+.piece-orchestra-floor {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 15.5%;
+  height: 65%;
+  z-index: 15;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3.6%;
+}
+
+/* Warm golden center stage spotlight so piece stages feel luminous and rich */
+.piece-orchestra-floor::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -24px;
+  transform: translateX(-50%);
+  width: 82%;
+  height: 88%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 62%, rgba(255, 206, 112, 0.28) 0%, rgba(255, 180, 72, 0.09) 46%, transparent 74%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.stage-musician-slot {
+  position: relative;
+  z-index: 2;
+  flex: 0 1 246px;
+  height: 94%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  cursor: pointer;
+  transform: scale(var(--stage-depth-scale, 1));
+  transform-origin: center bottom;
+  transition: transform 0.22s ease;
+}
+
+.stage-musician-slot:hover {
+  transform: scale(calc(var(--stage-depth-scale, 1) * 1.03)) translateY(-6px);
+}
+
+.stage-musician-slot.unlocked .musician-figure,
+.stage-musician-slot.playable .musician-figure {
+  animation: musicianIdleBreath 3.8s ease-in-out infinite;
+}
+
+.stage-musician-slot.playing .musician-figure {
+  animation: musicianPlayBounce 0.42s ease-in-out infinite alternate;
+}
+
+@keyframes musicianIdleBreath {
+  0%, 100% { transform: translateY(0) rotate(-0.6deg); }
+  50% { transform: translateY(-3px) rotate(0.7deg); }
+}
+
+@keyframes musicianPlayBounce {
+  from { transform: translateY(0) rotate(-2deg) scale(1); }
+  to { transform: translateY(-9px) rotate(2deg) scale(1.03); }
+}
+
+.musician-spotlight {
+  position: absolute;
+  bottom: 84px;
+  width: 214px;
+  height: 50px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(255, 224, 134, 0.62) 0%, rgba(255, 194, 86, 0.22) 48%, transparent 74%);
+  pointer-events: none;
+  opacity: 0.42;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.stage-musician-slot.unlocked .musician-spotlight,
+.stage-musician-slot.playable .musician-spotlight,
+.stage-musician-slot:hover .musician-spotlight {
+  opacity: 1;
+}
+
+/* Perspective-foreshortened antique brass floor spotlight ring inlaid directly into the wooden floorboards */
+.musician-floor-ring {
+  position: absolute;
+  bottom: 102px;
+  width: 168px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.15px solid rgba(232, 188, 102, 0.48);
+  outline: 0.7px solid rgba(232, 188, 102, 0.22);
+  outline-offset: -4px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  z-index: 1;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.stage-musician-slot.playable .musician-floor-ring {
+  border-color: rgba(246, 212, 126, 0.78);
+  box-shadow:
+    inset 0 0 12px rgba(248, 214, 122, 0.20),
+    0 0 12px rgba(244, 198, 90, 0.28);
+}
+
+.stage-musician-slot.unlocked .musician-floor-ring {
+  border-color: rgba(236, 196, 106, 0.62);
+}
+
+.musician-figure {
+  position: relative;
+  z-index: 4;
+  width: 100%;
+  height: 82%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transition: transform 0.25s ease;
+}
+
+/* Locked penguins stay FULL COLOR & FULL BRIGHTNESS elegant gentlemen — just still and silent! */
+.stage-musician-slot.locked .musician-figure {
+  filter: none;
+  animation: none;
+}
+
+.stage-musician-slot.playable .musician-figure {
+  filter: none;
+}
+
+/* Slim, oblique antique brass orchestral stand silhouette tucked to the side of each musician (pure stage prop, NO card!) */
+.stage-brass-prop {
+  position: absolute;
+  bottom: 58px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  opacity: 0.88;
+}
+
+.stage-brass-prop.prop-left {
+  left: 2px;
+  transform: rotate(-4deg);
+}
+
+.stage-brass-prop.prop-right {
+  right: 2px;
+  transform: rotate(4deg);
+}
+
+.prop-lyre-head {
+  width: 30px;
+  height: 22px;
+  border-radius: 3px 3px 1px 1px;
+  background:
+    linear-gradient(125deg, #f3e0b0 0%, #fff7e2 44%, #d3ae72 52%, #e8cf98 100%);
+  border: 2px solid #53270d;
+  outline: 1.5px solid #c9923d;
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.65);
+  transform: perspective(180px) rotateY(38deg) rotateX(18deg);
+}
+
+.stage-brass-prop.prop-right .prop-lyre-head {
+  transform: perspective(180px) rotateY(-38deg) rotateX(18deg);
+}
+
+.prop-brass-stem {
+  width: 3.5px;
+  height: 62px;
+  background: linear-gradient(90deg, #1b0b04, #9c6828, #e6be6c 55%, #261005);
+  box-shadow: 2px 4px 8px rgba(0, 0, 0, 0.65);
+}
+
+.prop-tripod-base {
+  position: relative;
+  width: 28px;
+  height: 8px;
+}
+
+.prop-tripod-base::before,
+.prop-tripod-base::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 15px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #1b0b04, #a06b2a, #1b0b04);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.72);
+}
+
+.prop-tripod-base::before {
+  left: 0;
+  transform: rotate(-18deg);
+}
+
+.prop-tripod-base::after {
+  right: 0;
+  transform: rotate(18deg);
+}
+
+/* Engraved gilded stage-floor caption resting directly on the warm wood floor beneath each soloist — ZERO card box! */
+.stage-floor-plaque {
+  position: relative;
+  z-index: 8;
+  margin-top: 12px;
+  padding: 12px 46px 10px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: radial-gradient(closest-side at 50% 50%, rgba(12, 4, 1, 0.92) 0%, rgba(15, 5, 1, 0.58) 62%, transparent 100%);
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.stage-musician-slot:hover .stage-floor-plaque {
+  transform: translateY(-2px);
+  filter: brightness(1.16);
+}
+
+.floor-marker-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 11.4px;
+  font-weight: 600;
+  letter-spacing: 0.38em;
+  padding-left: 0.38em;
+  color: #fff2c8;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.99), 0 2px 10px rgba(0, 0, 0, 0.99);
+  margin-bottom: 3px;
+  white-space: nowrap;
+}
+
+.floor-marker-kicker::before,
+.floor-marker-kicker::after {
+  content: "";
+  width: 34px;
+  height: 2.5px;
+  border-top: 0.7px solid rgba(250, 222, 152, 0.92);
+  border-bottom: 0.35px solid rgba(242, 208, 128, 0.40);
+  mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
+}
+
+.floor-marker-name {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 54px;
+  letter-spacing: 0.28em;
+  padding-left: 0.28em;
+  white-space: nowrap;
+  color: #fffaf0;
+  text-shadow:
+    0 2px 0 rgba(48, 18, 2, 0.88),
+    0 5px 18px rgba(0, 0, 0, 0.98);
+  line-height: 1.02;
+}
+
+.floor-marker-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 184px;
+  margin: 6px 0 5px;
+}
+
+.floor-marker-rule span {
+  flex: 1;
+  height: 2.8px;
+  border-top: 0.75px solid rgba(248, 218, 144, 0.92);
+  border-bottom: 0.35px solid rgba(242, 206, 126, 0.42);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
+.floor-marker-rule i {
+  font-style: normal;
+  font-size: 5.5px;
+  color: #ecd084;
+  line-height: 1;
+}
+
+.stage-musician-slot.playable .floor-marker-rule {
+  width: 178px;
+}
+
+.stage-musician-slot.playable .floor-marker-rule span {
+  border-top-color: #f6db96;
+  border-bottom-color: rgba(244, 214, 134, 0.50);
+  box-shadow: none;
+}
+
+.floor-marker-stars {
+  font-size: 14px;
+  color: #ebc25e;
+  letter-spacing: 7px;
+  padding-left: 7px;
+  text-shadow:
+    0 1px 0 rgba(78, 36, 4, 0.82),
+    0 2px 8px rgba(0, 0, 0, 0.92);
+}
+
+.floor-marker-status {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.30em;
+  padding-left: 0.30em;
+  white-space: nowrap;
+  text-shadow: 0 2px 9px rgba(0, 0, 0, 0.99);
+}
+
+.floor-marker-status.ready {
+  color: #fde9b2;
+  font-weight: 600;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.99);
+}
+
+.floor-marker-status.awaiting {
+  color: #f3ddb2;
+}
+
+.musician-float-note {
+  position: absolute;
+  top: 4%;
+  right: 14%;
+  font-size: 24px;
+  color: #ffe388;
+  text-shadow: 0 0 12px rgba(255, 195, 65, 0.9);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 9;
+}
+
+.stage-musician-slot.playable .musician-float-note {
+  opacity: 0.82;
+  animation: stageNoteFloatSoft 2.6s ease-in-out infinite;
+}
+
+.stage-musician-slot.playing .musician-float-note {
+  animation: stageNotePop 0.9s ease-out infinite;
+}
+
+@keyframes stageNoteFloatSoft {
+  0%, 100% { transform: translateY(0) scale(0.95); opacity: 0.65; }
+  50% { transform: translateY(-9px) scale(1.06); opacity: 1; }
+}
+
+@keyframes stageNotePop {
+  0% { opacity: 0; transform: translateY(10px) scale(0.8); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-28px) scale(1.15); }
+}
+
+/* Front Conductor's Baton & Brass Filigree Crest resting directly on the curved wooden stage apron (NO rectangular card!) */
+.conductor-desk {
+  position: absolute;
+  bottom: 2.2%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.desk-baton-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 42px 9px 28px;
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+  background: radial-gradient(closest-side at 50% 50%, rgba(18, 6, 2, 0.88) 0%, rgba(16, 5, 2, 0.46) 62%, transparent 100%);
+  color: #fff4d2;
+  transition: transform 0.2s ease, filter 0.22s ease;
+}
+
+.desk-baton-trigger::before {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 0;
+  height: 2.5px;
+  border-top: 0.7px solid rgba(248, 218, 144, 0.80);
+  border-bottom: 0.35px solid rgba(242, 208, 130, 0.36);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  pointer-events: none;
+}
+
+.desk-baton-trigger::after {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 0;
+  height: 2.5px;
+  border-top: 0.7px solid rgba(248, 218, 144, 0.84);
+  border-bottom: 0.35px solid rgba(242, 208, 130, 0.38);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  pointer-events: none;
+}
+
+.desk-baton-trigger:hover:not(:disabled) {
+  transform: translateY(-3px);
+  filter: brightness(1.14);
+}
+
+.desk-baton-trigger.is-playing {
+  filter: brightness(1.22) drop-shadow(0 0 18px rgba(255, 206, 86, 0.68));
+}
+
+.desk-baton-visual {
+  position: relative;
+  width: 52px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.desk-baton-img {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  transform: rotate(-12deg);
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 8px rgba(255, 210, 102, 0.35));
+}
+
+.desk-clef {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  font-size: 17px;
+  color: #ffe07c;
+  text-shadow: 0 0 10px rgba(255, 202, 72, 0.9), 0 2px 5px rgba(0, 0, 0, 0.9);
+  line-height: 1;
+}
+
+.desk-copy-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 1px;
+}
+
+.desk-kicker-en {
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.38em;
+  color: #fae6ae;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.99);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.desk-text {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 36px;
+  letter-spacing: 0.30em;
+  white-space: nowrap;
+  color: #fff8e8;
+  text-shadow:
+    0 2px 0 rgba(48, 18, 2, 0.84),
+    0 4px 16px rgba(0, 0, 0, 0.98);
+  line-height: 1.04;
+}
+
+.desk-sub {
+  font-family: var(--font-editorial);
+  font-size: 12.6px;
+  font-weight: 500;
+  color: #faead0;
+  margin-top: 2px;
+  letter-spacing: 0.24em;
+  white-space: nowrap;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.99);
+}
+
+/* ============================================================================
+   5. PLAY SCREEN (Pure refs/play-approved.jpg — ZERO corner HUD boxes!)
+   ============================================================================ */
+#play-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.play-whisper-zone {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 140px;
+  height: 68px;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  padding: 14px 18px;
+}
+
+.play-whisper-exit {
+  opacity: 0;
+  background: rgba(28, 13, 5, 0.65);
+  border: 1px solid rgba(230, 180, 80, 0.45);
+  border-radius: 4px;
+  color: #f8e4b6;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 5px 12px;
+  cursor: pointer;
+  letter-spacing: 0.08em;
+  transition: opacity 0.22s ease, border-color 0.18s ease;
+}
+
+.play-whisper-zone:hover .play-whisper-exit,
+.play-whisper-exit:focus-visible {
+  opacity: 0.92;
+  border-color: var(--gold-bright);
+}
+
+.ribbon-clef-svg {
+  width: 16px;
+  height: 24px;
+  color: #5b3112;
+}
+
+.sheet-clef-svg {
+  width: 28px;
+  height: 44px;
+  color: #5b3112;
+}
+
+.staff-clef-svg {
+  width: 24px;
+  height: 38px;
+  color: #3f210b;
+}
+
+/* ============================================================================
+   6. RESULT SCREEN (Stage Curtain Call — Bowing Penguins, Stars & Printed Concert Program)
+   ============================================================================ */
+
+/* Warm golden applause shimmer motes drifting down from the concert-hall rafters */
+.curtain-call-petals {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.applause-mote {
+  position: absolute;
+  color: rgba(255, 232, 152, 0.88);
+  text-shadow: 0 0 16px rgba(255, 198, 68, 0.94);
+  font-family: var(--font-display);
+  animation: curtainMoteFloat 5.6s ease-in-out infinite;
+}
+
+.applause-mote.m1 { left: 19%; top: 20%; font-size: 18px; animation-delay: 0s; }
+.applause-mote.m2 { left: 28%; top: 13%; font-size: 23px; animation-delay: -1.2s; }
+.applause-mote.m3 { left: 39%; top: 23%; font-size: 15px; animation-delay: -2.6s; }
+.applause-mote.m4 { left: 62%; top: 22%; font-size: 22px; animation-delay: -0.9s; }
+.applause-mote.m5 { left: 73%; top: 14%; font-size: 17px; animation-delay: -3.1s; }
+.applause-mote.m6 { left: 81%; top: 24%; font-size: 20px; animation-delay: -1.8s; }
+
+@keyframes curtainMoteFloat {
+  0%, 100% { transform: translateY(0) rotate(-6deg); opacity: 0.72; }
+  50% { transform: translateY(-10px) rotate(8deg); opacity: 0.98; }
+}
+
+/* Upper-Center Curtain-Call Crown: Printed Concert-Program Masthead + Sculpted Stars */
+.result-stage-banner {
+  position: absolute;
+  top: 0.4%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(880px, 88%);
+  z-index: 18;
+  text-align: center;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0px;
+  padding: 6px 104px 12px;
+  background: radial-gradient(closest-side at 50% 44%, rgba(10, 3, 1, 0.96) 0%, rgba(14, 5, 1, 0.70) 60%, transparent 100%);
+}
+
+.result-kicker-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 15px;
+  white-space: nowrap;
+}
+
+.result-kicker-rule {
+  width: 214px;
+  height: 3.5px;
+  border-top: 0.75px solid rgba(252, 228, 164, 0.96);
+  border-bottom: 0.4px solid rgba(244, 210, 134, 0.48);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
+.result-kicker-diamond {
+  font-size: 5px;
+  color: #f8de9a;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
+.result-kicker-en {
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 11.8px;
+  font-weight: 600;
+  letter-spacing: 0.44em;
+  padding-left: 0.44em;
+  color: #fff8e2;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.99);
+}
+
+.result-stars {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 14px;
+  margin-top: 1px;
+  margin-bottom: 0;
+}
+
+.star-icon {
+  font-size: clamp(20px, 2.0vw, 25px);
+  color: rgba(244, 214, 146, 0.22);
+  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+  transition: transform 0.3s ease, color 0.3s ease;
+  line-height: 1;
+}
+
+.star-icon.star-center {
+  font-size: clamp(25px, 2.5vw, 31px);
+  transform: translateY(-2px);
+}
+
+.star-icon.earned {
+  color: #ecc260;
+  text-shadow:
+    0 1.5px 0 rgba(86, 40, 4, 0.86),
+    0 0 14px rgba(244, 194, 72, 0.48),
+    0 4px 12px rgba(0, 0, 0, 0.82);
+}
+
+.result-title-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.result-heading {
+  font-family: var(--font-serif);
+  font-size: clamp(68px, 5.9vw, 76px);
+  font-weight: 600;
+  letter-spacing: 0.42em;
+  padding-left: 0.42em;
+  color: #fffaf0;
+  text-shadow:
+    0 2px 0 rgba(48, 18, 2, 0.88),
+    0 8px 26px rgba(0, 0, 0, 0.98);
+  line-height: 0.96;
+  white-space: nowrap;
+}
+
+/* Engraved printed concert-program commendation line (NO pill/button!) */
+.result-grade-line {
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+}
+
+.grade-rule {
+  width: 118px;
+  height: 3px;
+  border-top: 0.8px solid rgba(250, 222, 150, 0.94);
+  border-bottom: 0.42px solid rgba(242, 206, 128, 0.48);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
+.grade-diamond {
+  font-size: 5px;
+  color: #f6da92;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
+.rscore-printed-grade {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.48em;
+  padding-left: 0.48em;
+  color: #fff2c8;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.99);
+  white-space: nowrap;
+}
+
+.result-sub-line {
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sub-flourish {
+  width: 82px;
+  height: 2.5px;
+  border-top: 0.75px solid rgba(248, 218, 144, 0.88);
+  border-bottom: 0.35px solid rgba(244, 212, 134, 0.42);
+  mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
+}
+
+.result-sub-piece {
+  font-family: var(--font-editorial);
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff4d6;
+  letter-spacing: 0.34em;
+  padding-left: 0.34em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.99);
+  white-space: nowrap;
+}
+
+/* Engraved frameless program announcement (NEVER a rounded pill!) */
+.result-unlock-banner {
+  margin-top: 5px;
+  padding: 4px 20px;
+  border-radius: 0;
+  background: radial-gradient(ellipse at 50% 50%, rgba(28, 12, 4, 0.76) 0%, transparent 90%);
+  border: none;
+  border-top: 1px solid rgba(250, 214, 124, 0.62);
+  border-bottom: 1px solid rgba(250, 214, 124, 0.62);
+  color: #fff4cc;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.94);
+}
+
+/* Center-Stage Curtain-Call Lineup: Two Bowing Soloists Taking Applause Together */
+.result-stage-wrap.curtain-call-lineup {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 72px;
+  padding: 0 8% 15.2% 8%;
+}
+
+.result-flank {
+  position: relative;
+  width: 31%;
+  max-width: 370px;
+  height: 75%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.interactive-flank {
+  cursor: pointer;
+  transition: transform 0.22s ease;
+}
+
+.interactive-flank:hover {
+  transform: translateY(-7px);
+}
+
+.flank-spotlight {
+  position: absolute;
+  bottom: 66px;
+  width: 266px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(255, 224, 132, 0.62) 0%, transparent 72%);
+  pointer-events: none;
+  opacity: 0.90;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.flank-spotlight.primary-spot {
+  background: radial-gradient(ellipse, rgba(255, 238, 158, 0.82) 0%, transparent 72%);
+  opacity: 1;
+}
+
+.curtain-brass-ring {
+  position: absolute;
+  bottom: 74px;
+  width: 204px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1.15px solid rgba(236, 194, 108, 0.54);
+  outline: 0.7px solid rgba(236, 194, 108, 0.24);
+  outline-offset: -4px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.curtain-brass-ring.primary-ring {
+  border-color: rgba(246, 212, 126, 0.78);
+  box-shadow: 0 0 14px rgba(244, 198, 90, 0.28), inset 0 0 10px rgba(248, 214, 124, 0.16);
+}
+
+.interactive-flank:hover .flank-spotlight {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+.result-penguin-mount {
+  width: 100%;
+  height: 82%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transform-origin: 50% 92%;
+}
+
+/* Graceful theatrical curtain-call bow: both soloists lean warmly forward & inward toward center applause */
+.result-penguin-mount.bow-left {
+  transform: rotate(9.5deg) translateY(8px) scaleY(0.94);
+  animation: curtainBowLeft 3.6s ease-in-out infinite;
+}
+
+.result-penguin-mount.bow-right {
+  transform: rotate(-9.5deg) translateY(8px) scaleY(0.94);
+  animation: curtainBowRight 3.6s ease-in-out infinite;
+  animation-delay: -0.35s;
+}
+
+@keyframes curtainBowLeft {
+  0%, 100% { transform: rotate(9.5deg) translateY(8px) scaleY(0.94); }
+  50% { transform: rotate(12.0deg) translateY(11px) scaleY(0.92); }
+}
+
+@keyframes curtainBowRight {
+  0%, 100% { transform: rotate(-9.5deg) translateY(8px) scaleY(0.94); }
+  50% { transform: rotate(-12.0deg) translateY(11px) scaleY(0.92); }
+}
+
+/* Engraved gilded floor spotlight caption directly beneath each bowing soloist (harmonized with stage!) */
+.stage-floor-cue {
+  position: relative;
+  z-index: 6;
+  margin-top: 8px;
+  padding: 12px 28px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+  background: radial-gradient(closest-side at 50% 50%, rgba(12, 4, 1, 0.88) 0%, rgba(15, 5, 1, 0.50) 62%, transparent 100%);
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.interactive-flank:hover .stage-floor-cue {
+  transform: translateY(-2px);
+  filter: brightness(1.15);
+}
+
+.floor-cue-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 11.4px;
+  font-weight: 600;
+  letter-spacing: 0.38em;
+  padding-left: 0.38em;
+  color: #fff2c8;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.99), 0 2px 10px rgba(0, 0, 0, 0.99);
+  white-space: nowrap;
+}
+
+.floor-cue-kicker::before,
+.floor-cue-kicker::after {
+  content: "";
+  width: 34px;
+  height: 2.5px;
+  border-top: 0.7px solid rgba(250, 222, 152, 0.92);
+  border-bottom: 0.35px solid rgba(242, 208, 128, 0.40);
+  mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
+}
+
+.floor-cue-title {
+  font-family: var(--font-serif);
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  padding-left: 0.24em;
+  white-space: nowrap;
+  color: #fffaf0;
+  text-shadow:
+    0 2px 0 rgba(48, 18, 2, 0.88),
+    0 5px 18px rgba(0, 0, 0, 0.98);
+  line-height: 1.04;
+}
+
+.primary-cue .floor-cue-title {
+  color: #ffefc2;
+}
+
+.floor-cue-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 184px;
+  margin: 5px 0 5px;
+}
+
+.floor-cue-rule span {
+  flex: 1;
+  height: 2.8px;
+  border-top: 0.75px solid rgba(248, 218, 144, 0.92);
+  border-bottom: 0.35px solid rgba(242, 206, 126, 0.42);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
+.floor-cue-rule i {
+  font-style: normal;
+  font-size: 5px;
+  color: #f4d68c;
+  line-height: 1;
+}
+
+.primary-cue .floor-cue-rule {
+  width: 196px;
+}
+
+.primary-cue .floor-cue-rule span {
+  border-top-color: #fae19e;
+  border-bottom-color: rgba(244, 214, 134, 0.48);
+}
+
+.floor-cue-sub {
+  font-family: var(--font-editorial);
+  font-size: 14.2px;
+  font-weight: 600;
+  letter-spacing: 0.36em;
+  padding-left: 0.36em;
+  color: #fff4d4;
+  text-shadow: 0 2px 9px rgba(0, 0, 0, 0.99);
+  white-space: nowrap;
+}
+
+/* Printed Concert-Program Result Colophon (Single Printed Final-Score Line — frameless, zero score table!) */
+.result-program-colophon {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 19;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 76px 10px;
+  background: radial-gradient(closest-side at 50% 50%, rgba(10, 3, 1, 0.90) 0%, rgba(14, 5, 1, 0.58) 64%, transparent 100%);
+  white-space: nowrap;
+}
+
+.result-score-line {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.result-score-line .program-rule {
+  align-self: center;
+  width: 118px;
+  height: 3px;
+  border-top: 0.8px solid rgba(250, 222, 150, 0.92);
+  border-bottom: 0.4px solid rgba(242, 206, 128, 0.44);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
+.result-score-line .program-diamond {
+  align-self: center;
+  font-size: 5px;
+  color: #f6da92;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
+.result-score-label {
+  font-family: var(--font-serif);
+  font-size: 16.5px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  padding-left: 0.28em;
+  color: #f5d892;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.98);
+}
+
+.result-score-value {
+  font-family: var(--font-display);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-size: 33px;
+  font-weight: 600;
+  letter-spacing: 0.10em;
+  line-height: 1;
+  color: #fffaf0;
+  text-shadow:
+    0 2px 0 rgba(48, 18, 2, 0.88),
+    0 4px 18px rgba(0, 0, 0, 0.98);
+}
+
+.result-metrics-line {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 2px;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #f3d590;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.98);
+}
+
+.result-metric-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.result-metric-num {
+  font-style: normal;
+  font-family: var(--font-display);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-size: 18.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #fff6dc;
+  text-shadow:
+    0 1.5px 0 rgba(48, 18, 2, 0.86),
+    0 3px 12px rgba(0, 0, 0, 0.98);
+}
+
+.result-metric-sep {
+  color: rgba(246, 214, 134, 0.84);
+  font-size: 15px;
+}
+
+/* ============================================================================
+   7. COSTUMES SCREEN (行头 — Organic Stage Stands & Carved Round Podium, NO label row!)
+   ============================================================================ */
+.costumes-top-frieze {
+  position: absolute;
+  top: 2.6%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 78px;
+  white-space: nowrap;
+  pointer-events: none;
+  background: radial-gradient(closest-side at 50% 50%, rgba(10, 3, 1, 0.96) 0%, rgba(14, 5, 1, 0.68) 64%, transparent 100%);
+}
+
+.costumes-top-frieze .frieze-rule {
+  width: 214px;
+  height: 3.5px;
+  border-top: 0.75px solid rgba(252, 228, 164, 0.96);
+  border-bottom: 0.4px solid rgba(244, 210, 134, 0.48);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
+.costumes-top-frieze .frieze-diamond {
+  font-size: 5px;
+  color: #f8de9a;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
+.costumes-top-frieze .frieze-en {
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 11.8px;
+  font-weight: 600;
+  letter-spacing: 0.44em;
+  padding-left: 0.44em;
+  color: #fff8e2;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.99);
+}
+
+.costume-wall-fixture {
+  position: absolute;
+  left: 2.0%;
+  top: 63%;
+  transform: translateY(-50%);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+/* Frameless engraved architectural concert-atelier pilaster inscription (ZERO box/border/button look!) */
+.vertical-wood-sign {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 20px 20px;
+  border-radius: 0;
+  background: radial-gradient(closest-side at 50% 50%, rgba(10, 3, 1, 0.94) 0%, rgba(14, 5, 1, 0.62) 62%, transparent 100%);
+  border: none;
+  outline: none;
+  color: #fff7e6;
+  box-shadow: none;
+}
+
+.atelier-plaque-kicker {
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 11.2px;
+  font-weight: 600;
+  letter-spacing: 0.40em;
+  padding-left: 0.40em;
+  color: #fff2c8;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.99);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.atelier-plaque-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: 84px;
+}
+
+.atelier-plaque-rule span {
+  flex: 1;
+  height: 2.5px;
+  border-top: 0.75px solid rgba(248, 218, 144, 0.92);
+  border-bottom: 0.35px solid rgba(242, 206, 128, 0.44);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
+.atelier-plaque-rule i {
+  font-style: normal;
+  font-size: 5px;
+  color: #f6da92;
+  line-height: 1;
+}
+
+.atelier-plaque-title {
+  font-family: var(--font-serif);
+  font-size: clamp(58px, 5.1vw, 66px);
+  font-weight: 600;
+  line-height: 1.10;
+  color: #fffaf0;
+  text-shadow:
+    0 2px 0 rgba(54, 22, 4, 0.88),
+    0 6px 20px rgba(0, 0, 0, 0.98);
+}
+
+.atelier-plaque-sub {
+  font-family: var(--font-editorial);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.38em;
+  padding-left: 0.38em;
+  color: #fff4d4;
+  text-shadow: 0 2px 9px rgba(0, 0, 0, 0.99);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.fixture-back-plaque {
+  padding: 5px 12px 4px;
+  border-radius: 2px;
+  cursor: pointer;
+  background: radial-gradient(ellipse at 50% 50%, rgba(24, 10, 3, 0.72) 0%, rgba(24, 10, 3, 0.25) 75%, transparent 100%);
+  border: none;
+  border-bottom: 1.5px solid rgba(232, 182, 86, 0.76);
+  color: #ffefc4;
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.98), 0 0 12px rgba(0, 0, 0, 0.85);
+  transition: color 0.18s ease, border-color 0.18s ease, transform 0.16s ease;
+}
+
+.fixture-back-plaque:hover {
+  color: #fff8de;
+  border-bottom-color: var(--gold-bright);
+  transform: translateX(-2px);
+}
+
+.costumes-stage-layout {
+  position: absolute;
+  left: 11%;
+  right: 5%;
+  top: 10%;
+  bottom: 20%;
+  z-index: 15;
+  display: grid;
+  grid-template-columns: 1.25fr 1.1fr 1.15fr;
+  align-items: end;
+  gap: 2%;
+}
+
+.costume-stands-side {
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
+  height: 100%;
+  padding-bottom: 18px;
+}
+
+.costume-stand-item {
+  position: relative;
+  width: 118px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  transition: transform 0.22s ease;
+}
+
+.costume-stand-item:hover {
+  transform: translateY(-7px);
+}
+
+.costume-stand-aura {
+  position: absolute;
+  top: -12px;
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 222, 122, 0.42) 0%, transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.costume-stand-item.selected .costume-stand-aura,
+.costume-stand-item.equipped .costume-stand-aura,
+.costume-stand-item:hover .costume-stand-aura {
+  opacity: 1;
+}
+
+.costume-stand-prop {
+  width: 112px;
+  height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 3;
+}
+
+.costume-stand-prop img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.58));
+  transition: filter 0.2s ease, transform 0.2s ease;
+}
+
+.costume-stand-item.selected .costume-stand-prop img {
+  transform: scale(1.06);
+  filter: drop-shadow(0 0 20px rgba(255, 218, 108, 0.92)) drop-shadow(0 10px 14px rgba(0, 0, 0, 0.5));
+}
+
+.costume-wood-post {
+  position: relative;
+  width: 14px;
+  height: 78px;
+  margin-top: -8px;
+  background: linear-gradient(90deg, #2b1206, #84481f, #2b1206);
+  border-radius: 3px;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+
+/* Authentic hanging tailor's notched parchment tag tied with twine & brass eyelet (NOT a flat rectangular card!) */
+.tailor-hang-tag,
+.worn-brass-tag {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 12px;
+  clip-path: polygon(9px 0%, 100% 0%, 100% 100%, 9px 100%, 0% 50%);
+  background: linear-gradient(160deg, #ead4a4 0%, #cca464 100%);
+  color: #1c0a02;
+  font-family: var(--font-display);
+  font-variant-numeric: lining-nums;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  filter: drop-shadow(0 4px 7px rgba(0, 0, 0, 0.62));
+  transform-origin: left center;
+}
+
+.worn-brass-tag {
+  background: linear-gradient(155deg, #e8c370 0%, #a96d1a 100%);
+  color: #1e0b02;
+  font-family: var(--font-serif);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  padding-right: 9px;
+}
+
+.tailor-hang-tag::before,
+.worn-brass-tag::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  width: 10px;
+  height: 1.5px;
+  background: linear-gradient(90deg, #8b5418, #e6be6c);
+}
+
+.tag-eyelet {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  background: #3d1d06;
+  border: 1.2px solid #b57b28;
+  flex-shrink: 0;
+}
+
+.tag-eyelet.brass {
+  background: #3d1d06;
+  border-color: #fff0b4;
+}
+
+.tag-val {
+  line-height: 1.1;
+}
+
+.costume-wood-base {
+  width: 68px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 35%, #8c4d21, #2a1105);
+  box-shadow: 0 10px 18px rgba(0, 0, 0, 0.72);
+}
+
+.costume-center-pedestal {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 4px;
+}
+
+.costume-center-pedestal::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  width: 390px;
+  height: 410px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 232, 152, 0.44) 0%, rgba(255, 200, 92, 0.16) 48%, transparent 74%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.dressed-penguin-stage {
+  position: relative;
+  width: 248px;
+  height: 320px;
+  margin-bottom: -24px;
+  z-index: 4;
+}
+
+/* Sleek engraved walnut concert podium ledge with classic Viennese letterpress tailor's placard */
+.round-walnut-podium {
+  position: relative;
+  z-index: 5;
+  width: 424px;
+  padding: 3.5px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, #4b250e 0%, #2a1105 100%);
+  border: 0.8px solid rgba(212, 164, 78, 0.52);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.70), inset 0 1px 0 rgba(255, 224, 152, 0.18);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.podium-top-ring {
+  display: none;
+}
+
+.podium-fitting-slip {
+  position: relative;
+  width: 100%;
+  padding: 15px 26px 13px;
+  border-radius: 0;
+  background:
+    radial-gradient(ellipse at 50% 18%, rgba(255, 254, 248, 0.90), transparent 68%),
+    linear-gradient(176deg, #fdf6e2 0%, #eed8a8 100%);
+  border: 0.75px solid rgba(114, 60, 14, 0.70);
+  outline: 0.45px solid rgba(118, 22, 22, 0.46);
+  outline-offset: -6px;
+  color: var(--ink-dark);
+  text-align: center;
+  box-shadow: inset 0 0 14px rgba(122, 72, 22, 0.11);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.fitting-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display), var(--font-serif);
+  font-variant-caps: all-small-caps;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.36em;
+  padding-left: 0.36em;
+  color: #6e0c12;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.fitting-kicker::before,
+.fitting-kicker::after {
+  content: "";
+  width: 52px;
+  height: 2.5px;
+  border-top: 0.8px solid rgba(116, 20, 24, 0.78);
+  border-bottom: 0.4px solid rgba(116, 20, 24, 0.36);
+  mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+}
+
+.fitting-item-title {
+  font-family: var(--font-serif);
+  font-size: 52px;
+  font-weight: 600;
+  color: #0a0200;
+  letter-spacing: 0.22em;
+  padding-left: 0.22em;
+  white-space: nowrap;
+  line-height: 1.04;
+  margin-top: 3px;
+  text-shadow: 0 0.5px 0 rgba(255, 250, 232, 0.5);
+}
+
+.fitting-item-desc {
+  font-family: var(--font-editorial);
+  font-size: 14.4px;
+  font-weight: 600;
+  color: #2c1002;
+  letter-spacing: 0.18em;
+  padding-left: 0.18em;
+  line-height: 1.3;
+  margin-top: 3px;
+  white-space: nowrap;
+}
+
+.fitting-engraved-rule {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 90%;
+  margin: 6px 0 5px;
+}
+
+.fitting-engraved-rule span {
+  flex: 1;
+  height: 2.5px;
+  border-top: 0.75px solid rgba(118, 60, 14, 0.74);
+  border-bottom: 0.35px solid rgba(124, 24, 22, 0.38);
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+
+.fitting-engraved-rule i {
+  font-style: normal;
+  font-size: 6.5px;
+  color: #7c1619;
+}
+
+/* Pure engraved crimson-ink tailor's placard action + hand-carved oval cinnabar ink seal (ZERO button look!) */
+.fitting-printed-action {
+  margin-top: 1px;
+  padding: 2px 6px 4px;
+  border-radius: 0;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(126, 18, 22, 0.84);
+  box-shadow: 0 2.6px 0 -1.8px rgba(126, 18, 22, 0.48);
+  color: #6e0c12;
+  font-family: var(--font-serif);
+  font-size: 15.4px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.fitting-printed-action .action-ornament {
+  font-size: 13px;
+  color: #8c4b10;
+  line-height: 1;
+}
+
+.fitting-printed-action .action-ink-label {
+  line-height: 1.1;
+}
+
+.fitting-printed-action .action-ink-seal {
+  width: 21px;
+  height: 25px;
+  flex-shrink: 0;
+  color: rgba(154, 24, 20, 0.94);
+  transform: rotate(-6deg);
+  filter: drop-shadow(0 0.5px 0 rgba(126, 16, 12, 0.24));
+}
+
+.fitting-printed-action.is-remove {
+  color: #4a2208;
+  border-bottom-color: rgba(94, 48, 14, 0.62);
+}
+
+.fitting-printed-action:hover {
+  color: #3a090c;
+  border-bottom-color: #3a090c;
+  transform: translateY(-1px);
+}
+
+.costume-toast {
+  position: absolute;
+  top: 4.2%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 8px 20px;
+  border-radius: 6px;
+  background: rgba(44, 20, 8, 0.94);
+  border: 1.5px solid var(--gold-mid);
+  color: #ffe9ab;
+  font-size: 14px;
+}
+
+/* ============================================================================
+   8. TASKS SCREEN (排练单 — ONE CONTINUOUS SHEET OF MUSIC! ZERO row boxes or buttons!)
+   ============================================================================ */
+.score-sheet-desk {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2.8% 10% 4.5%;
+}
+
+.music-sheet-paper {
+  position: relative;
+  width: 100%;
+  max-width: 920px;
+  height: 100%;
+  max-height: 642px;
+  padding: 22px 54px 16px;
+  border-radius: 2px;
+  background:
+    radial-gradient(ellipse at 50% 18%, rgba(255, 254, 246, 0.88), transparent 64%),
+    linear-gradient(178deg, #fffaf0 0%, #f5e4bc 55%, #ead098 100%);
+  color: var(--ink-dark);
+  border: 1.2px solid #a87228;
+  outline: 0.75px solid rgba(118, 56, 14, 0.54);
+  outline-offset: -8px;
+  box-shadow:
+    0 28px 72px rgba(0, 0, 0, 0.82),
+    2px 3px 0 #e6cc92,
+    4px 6px 0 #d5b474,
+    inset 0 0 42px rgba(145, 92, 34, 0.14);
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet-top-flourish {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1.1px solid rgba(102, 48, 10, 0.78);
+  padding-bottom: 11px;
+  margin-bottom: 8px;
+}
+
+.sheet-top-flourish::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3.5px;
+  height: 0.55px;
+  background: rgba(116, 20, 24, 0.52);
+  pointer-events: none;
+}
+
+.sheet-clef-svg {
+  width: 36px;
+  height: 62px;
+  color: #3f1b05;
+  flex-shrink: 0;
+}
+
+.sheet-title-wrap {
+  text-align: center;
+}
+
+.sheet-opus-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 11.2px;
+  font-weight: 600;
+  letter-spacing: 0.42em;
+  padding-left: 0.42em;
+  color: #6e0c12;
+  margin-bottom: 2px;
+  white-space: nowrap;
+}
+
+.sheet-opus-kicker::before,
+.sheet-opus-kicker::after {
+  content: "";
+  width: 100px;
+  height: 2.5px;
+  border-top: 0.8px solid rgba(116, 20, 24, 0.80);
+  border-bottom: 0.4px solid rgba(116, 20, 24, 0.38);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
+.sheet-main-title {
+  font-family: var(--font-serif);
+  font-size: clamp(76px, 6.5vw, 84px);
+  font-weight: 600;
+  letter-spacing: 0.48em;
+  color: #0a0200;
+  padding-left: 0.48em;
+  line-height: 0.95;
+  white-space: nowrap;
+  text-shadow: 0 0.5px 0 rgba(255, 250, 232, 0.45);
+}
+
+.sheet-subtitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-editorial);
+  font-size: 14px;
+  font-weight: 600;
+  color: #2b1003;
+  letter-spacing: 0.30em;
+  padding-left: 0.30em;
+  margin-top: 5px;
+  white-space: nowrap;
+}
+
+.sheet-subtitle::before,
+.sheet-subtitle::after {
+  content: "";
+  width: 34px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(102, 48, 10, 0.62));
+}
+
+.sheet-subtitle::after {
+  background: linear-gradient(90deg, rgba(102, 48, 10, 0.62), transparent);
+}
+
+.sheet-right-margin {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.sheet-tempo-mark {
+  font-family: var(--font-editorial);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 32px;
+  letter-spacing: 0.04em;
+  color: #2e1102;
+  line-height: 1;
+  padding-bottom: 4px;
+  border-bottom: 0.85px solid rgba(102, 48, 10, 0.78);
+  box-shadow: 0 2.5px 0 -1.9px rgba(116, 20, 24, 0.50);
+}
+
+.sheet-bottom-return {
+  position: relative;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(114, 62, 16, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sheet-bottom-return::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 2.5px;
+  height: 0.5px;
+  background: rgba(116, 20, 24, 0.44);
+  pointer-events: none;
+}
+
+.sheet-bottom-return::before {
+  content: "EDITION WIEN · OP. XI · CONCERT REHEARSAL";
+  font-family: var(--font-display);
+  font-variant-caps: all-small-caps;
+  font-size: 10.6px;
+  font-weight: 600;
+  letter-spacing: 0.34em;
+  color: #3c1b06;
+  white-space: nowrap;
+}
+
+.sheet-staves-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 2px 0;
+}
+
+/* Each task is a continuous musical stave printed directly onto the single ivory page — ZERO row boxes or buttons! */
+.task-staff-row {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 2px 6px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  transition: transform 0.16s ease;
+}
+
+.task-staff-row.claimable {
+  cursor: pointer;
+}
+
+.task-staff-row.claimable:hover {
+  transform: translateX(3px);
+}
+
+.task-staff-row.claimable:hover .golden-note-glyph {
+  filter: drop-shadow(0 0 12px rgba(255, 198, 48, 0.95));
+  transform: scale(1.16) translateY(-2px);
+}
+
+/* Lyric/expression marking printed cleanly ABOVE each 5-line musical staff (NO white pill boxes!) */
+.staff-lyric-header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0 12px 0 42px;
+  margin-bottom: 2px;
+  width: 100%;
+}
+
+.staff-measure-num {
+  font-family: var(--font-display);
+  font-size: 14.4px;
+  font-weight: 700;
+  color: #6e0c12;
+  letter-spacing: 0.16em;
+  min-width: 46px;
+  text-align: right;
+  padding-right: 11px;
+  border-right: 0.9px solid rgba(118, 56, 14, 0.58);
+  line-height: 1.1;
+  flex-shrink: 0;
+}
+
+.staff-task-name {
+  font-family: var(--font-serif);
+  font-size: clamp(23.5px, 2.2vw, 27px);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #0b0200;
+  background: transparent;
+  padding: 0;
+  white-space: nowrap;
+  text-shadow: none;
+  flex-shrink: 0;
+}
+
+.staff-lyric-leader {
+  flex: 1;
+  min-width: 24px;
+  border-bottom: 1px dotted rgba(112, 56, 16, 0.44);
+  transform: translateY(-4px);
+  margin: 0 6px;
+}
+
+/* Claimed tasks stay dark, crisp, legible — NEVER grayed out or struck through! */
+.task-staff-row.claimed .staff-task-name {
+  color: #0b0200;
+  text-decoration: none;
+}
+
+.staff-task-prog {
+  font-family: var(--font-display);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-size: 13.8px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #6e0c12;
+  background: transparent;
+  border: none;
+  padding: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.staff-task-prog::before {
+  display: none;
+}
+
+/* Authentic continuous 5-line musical staff band with start/end barlines */
+.staff-engraving-band {
+  position: relative;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px 0 8px;
+}
+
+.staff-engraving-band::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 33px;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(74, 40, 12, 0.62) 0px,
+    rgba(74, 40, 12, 0.62) 1.15px,
+    transparent 1.15px,
+    transparent 8px
+  );
+  pointer-events: none;
+}
+
+.staff-engraving-band::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 33px;
+  border-left: 2.2px solid rgba(64, 34, 10, 0.78);
+  border-right: 4.5px double rgba(64, 34, 10, 0.80);
+  pointer-events: none;
+}
+
+.staff-clef-col {
+  position: relative;
+  z-index: 2;
+  width: 54px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  color: #2e1505;
+  flex-shrink: 0;
+}
+
+.staff-clef-col .staff-clef-svg {
+  width: 24px;
+  height: 42px;
+}
+
+.staff-time-sig {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 0.88;
+  color: #3d1d06;
+}
+
+.staff-melody-marks {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  padding: 0 36px 0 18px;
+  pointer-events: none;
+}
+
+.mel-n {
+  font-size: 24px;
+  color: rgba(62, 32, 10, 0.56);
+  line-height: 1;
+}
+
+.mel-n.n1 { transform: translateY(3px); }
+.mel-n.n2 { transform: translateY(-5px); }
+.mel-n.n3 { transform: translateY(1px); }
+.mel-n.n4 { transform: translateY(-4px); }
+
+.mel-bar {
+  width: 1.3px;
+  height: 33px;
+  background: rgba(74, 40, 12, 0.52);
+}
+
+/* Golden musical note sitting directly on the staff — tapping claims the reward! */
+.staff-note-reward {
+  position: relative;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 14px;
+}
+
+.task-staff-row.claimable .staff-note-reward::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  width: 58px;
+  height: 58px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 224, 102, 0.55) 0%, rgba(255, 200, 62, 0.16) 52%, transparent 74%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.golden-note-glyph {
+  font-size: 38px;
+  line-height: 1;
+  color: #7c4d18;
+  transition: transform 0.2s ease, text-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.task-staff-row.claimable .golden-note-glyph {
+  color: #c96e04;
+  text-shadow:
+    0 0 10px rgba(255, 212, 74, 0.92),
+    0 1.5px 2px rgba(68, 28, 0, 0.62);
+  animation: noteBounceGlow 1.5s ease-in-out infinite;
+}
+
+@keyframes noteBounceGlow {
+  0%, 100% { transform: scale(1) translateY(0); }
+  50% { transform: scale(1.14) translateY(-3px); }
+}
+
+.reward-ink-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.05;
+  padding: 2px 5px;
+  background: radial-gradient(closest-side at 50% 50%, rgba(246, 229, 188, 0.92) 0%, rgba(244, 224, 178, 0.65) 68%, transparent 100%);
+}
+
+.reward-amount-ink {
+  font-family: var(--font-display);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: 0.05em;
+  color: #0e0300;
+  background: transparent;
+  border: none;
+  padding: 0;
+  white-space: nowrap;
+  text-shadow: 0 0 6px #f7e6be, 0 0 3px #fffaf0;
+}
+
+.staff-claim-cue {
+  font-family: var(--font-serif);
+  font-size: 12.6px;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  color: #6e0c12;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-top: 2px;
+  white-space: nowrap;
+  text-shadow: 0 0 6px #f7e6be, 0 0 3px #fffaf0;
+}
+
+/* Authentic flat matte vermilion engraved stamp printed directly onto the music staff (NO glossy pill button!) */
+.wax-seal-claimed {
+  position: relative;
+  z-index: 3;
+  padding: 2.5px 10px 2px;
+  border-radius: 1px;
+  background: rgba(250, 238, 208, 0.58);
+  color: #781014;
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  padding-left: calc(10px + 0.28em);
+  border: 1.3px solid rgba(136, 18, 22, 0.86);
+  outline: 0.75px solid rgba(136, 18, 22, 0.44);
+  outline-offset: -3.2px;
+  box-shadow: none;
+  transform: rotate(-4deg);
+  margin-right: 10px;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+/* ============================================================================
+   9. FRIENDS SCREEN (Backstage Lounge Photo Wall — NO buttons beside photos!)
+   ============================================================================ */
+.lounge-lamp-beams {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.lamp-beam {
+  position: absolute;
+  top: 15%;
+  width: 24%;
+  height: 58%;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse 52% 72% at 50% 8%, rgba(255, 224, 134, 0.34) 0%, rgba(255, 196, 86, 0.12) 48%, transparent 78%);
+}
+
+.lamp-beam.b1 { left: 28%; }
+.lamp-beam.b2 { left: 50%; }
+.lamp-beam.b3 { left: 72%; }
+
+/* Frameless gilded concert-hall salon frieze resting over the upper walnut cornice (NO UI banner box!) */
+.lounge-wall-crest {
+  position: absolute;
+  top: 1.4%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 76px 10px;
+  background: radial-gradient(closest-side at 50% 48%, rgba(12, 4, 1, 0.88) 0%, rgba(16, 6, 2, 0.48) 58%, transparent 100%);
+  color: #fff4d2;
+  pointer-events: none;
+}
+
+.crest-kicker-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.crest-rule {
+  width: 134px;
+  height: 4.5px;
+  border-top: 1.25px solid rgba(246, 214, 138, 0.92);
+  border-bottom: 0.7px solid rgba(242, 208, 130, 0.48);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
+.crest-diamond {
+  font-size: 6.5px;
+  color: #efd086;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
+}
+
+.crest-en {
+  font-family: var(--font-display);
+  font-style: normal;
+  font-weight: 600;
+  font-size: 10px;
+  letter-spacing: 0.48em;
+  padding-left: 0.48em;
+  color: #f4dfb0;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.98);
+}
+
+.crest-title {
+  font-family: var(--font-serif);
+  font-size: 58px;
+  font-weight: 600;
+  letter-spacing: 0.48em;
+  padding-left: 0.48em;
+  color: #fbf0d8;
+  text-shadow:
+    0 1.5px 0 rgba(54, 22, 4, 0.78),
+    0 6px 22px rgba(0, 0, 0, 0.96);
+  line-height: 1.04;
+}
+
+.crest-bottom-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  width: 390px;
+  margin-top: 3px;
+}
+
+.crest-bottom-rule span {
+  flex: 1;
+  height: 4px;
+  border-top: 1.15px solid rgba(244, 210, 132, 0.88);
+  border-bottom: 0.65px solid rgba(242, 206, 128, 0.44);
+  mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
+}
+
+.crest-bottom-rule i {
+  font-style: normal;
+  font-size: 8.5px;
+  color: #efd086;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
+  line-height: 1;
+}
+
+/* Frameless engraved brass-hairline salon doorway return (matching stage, result & costumes — ZERO UI button box!) */
+.lounge-exit-sign {
+  position: absolute;
+  left: 2.6%;
+  top: 2.8%;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 4px 20px 7px 2px;
+  border-radius: 0;
+  cursor: pointer;
+  background: radial-gradient(closest-side at 36% 52%, rgba(16, 6, 2, 0.62) 0%, rgba(16, 6, 2, 0.22) 58%, transparent 100%);
+  border: none;
+  border-bottom: 3px double rgba(244, 210, 132, 0.78);
+  box-shadow: none;
+  color: #f6e2b2;
+  font-family: var(--font-serif);
+  font-weight: 600;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.98);
+  transition: color 0.18s ease, transform 0.18s ease, border-color 0.2s ease;
+}
+
+.lounge-exit-kicker {
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.40em;
+  color: rgba(242, 210, 138, 0.92);
+  padding-left: 14px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.lounge-exit-label {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  line-height: 1.14;
+  white-space: nowrap;
+}
+
+.lounge-exit-sign:hover {
+  transform: translateX(-2px);
+  color: #fff8de;
+  border-bottom-color: var(--gold-bright);
+}
+
+/* 3 Balanced Illuminated Gallery Bays directly aligned beneath the 3 glowing brass lamps */
+.photo-wall-gallery {
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  top: 23.5%;
+  bottom: 20%;
+  z-index: 15;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+  gap: 24px 20px;
+}
+
+.photo-wall-gallery.multi-row {
+  top: 19%;
+  bottom: 16%;
+  gap: 14px 18px;
+}
+
+.photo-frame-card {
+  position: relative;
+  width: 218px;
+  padding: 12px 12px 14px;
+  cursor: pointer;
+  background: linear-gradient(155deg, #ecc062 0%, #b07420 46%, #6a3d0c 100%);
+  border: 1.5px solid #ffe294;
+  border-radius: 5px;
+  box-shadow:
+    0 22px 42px rgba(0, 0, 0, 0.76),
+    0 0 26px rgba(255, 214, 110, 0.24),
+    inset 0 1px 0 rgba(255, 248, 212, 0.78);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, filter 0.2s ease;
+  font-family: var(--font-serif);
+  text-align: center;
+}
+
+.photo-wall-gallery.multi-row .photo-frame-card {
+  width: 176px;
+  padding: 9px 9px 11px;
+}
+
+.photo-frame-card:hover {
+  transform: translateY(-6px) scale(1.03) !important;
+  box-shadow: 0 26px 46px rgba(0, 0, 0, 0.82), 0 0 32px rgba(255, 222, 124, 0.56);
+}
+
+.photo-hanging-wire {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 68px;
+  height: 22px;
+  border-left: 1.5px solid rgba(235, 188, 98, 0.55);
+  border-top: 1.5px solid rgba(235, 188, 98, 0.55);
+  transform-origin: bottom center;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+.photo-hanging-wire::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffeaa4, #a86c1c);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.65);
+}
+
+.photo-mat-inner {
+  background:
+    radial-gradient(ellipse at 50% 18%, rgba(255, 254, 246, 0.88), transparent 64%),
+    linear-gradient(180deg, #fffbf2 0%, #f0d7a4 100%);
+  padding: 12px 12px 12px;
+  border: 1.5px solid #ad7226;
+  outline: 2.5px double rgba(138, 78, 22, 0.48);
+  outline-offset: -5.5px;
+  box-shadow: inset 0 0 12px rgba(132, 74, 18, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.photo-portrait-well {
+  width: 164px;
+  height: 170px;
+  border-radius: 1px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 38%, #a6642e 0%, #3a1a0a 100%);
+  border: 1.5px solid #7d4614;
+  outline: 1px solid rgba(212, 158, 66, 0.65);
+  outline-offset: 2px;
+  padding: 8px 6px 0;
+  box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.40);
+}
+
+.photo-wall-gallery.multi-row .photo-portrait-well {
+  width: 132px;
+  height: 136px;
+}
+
+.photo-kicker-en {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.36em;
+  padding-left: 0.36em;
+  color: #741518;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.photo-kicker-en::before,
+.photo-kicker-en::after {
+  content: "";
+  width: 12px;
+  height: 0.85px;
+  background: rgba(116, 20, 24, 0.56);
+}
+
+.photo-kicker-en.reserve-kicker {
+  color: #7c481a;
+}
+
+.photo-nickname-caption {
+  margin-top: 5px;
+  padding: 0 4px;
+  width: 100%;
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 600;
+  color: #140602;
+  letter-spacing: 0.20em;
+  padding-left: 0.20em;
+  white-space: nowrap;
+  text-align: center;
+  line-height: 1.12;
+  text-shadow: none;
+}
+
+.photo-engraved-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: 86%;
+  margin: 5px 0 5px;
+}
+
+.photo-engraved-rule span {
+  flex: 1;
+  height: 3.5px;
+  border-top: 1.15px solid rgba(126, 68, 16, 0.72);
+  border-bottom: 0.7px solid rgba(124, 24, 22, 0.34);
+}
+
+.photo-engraved-rule i {
+  font-style: normal;
+  font-size: 6px;
+  color: #7c1614;
+  line-height: 1;
+}
+
+.photo-sub-caption {
+  margin-top: 1px;
+  font-family: var(--font-editorial);
+  font-size: 12px;
+  font-weight: 400;
+  color: #462006;
+  letter-spacing: 0.18em;
+  padding-left: 0.18em;
+  white-space: nowrap;
+  text-align: center;
+}
+
+/* Authentic empty gilded reserve gallery frame (zero fake accounts — tapping invites a real local friend!) */
+.photo-frame-card.reserve-frame {
+  opacity: 0.92;
+  background: linear-gradient(155deg, #cfa048 0%, #8a5718 48%, #542e09 100%);
+}
+
+.photo-frame-card.reserve-frame:hover {
+  opacity: 1;
+}
+
+.reserve-well {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(255, 245, 214, 0.22), transparent 68%),
+    linear-gradient(180deg, #4b2711 0%, #2b1307 100%);
+}
+
+.reserve-well .staff-clef-svg {
+  width: 44px;
+  height: 76px;
+  color: rgba(242, 198, 108, 0.58);
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.45));
+}
+
+.reserve-ornament {
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  color: rgba(242, 198, 108, 0.52);
+}
+
+.reserve-title {
+  color: #4c270b;
+}
+
+.reserve-sub {
+  color: #6b3b14;
+}
+
+.folio-remove-link {
+  margin-top: 12px;
+  background: transparent;
+  border: 1px solid rgba(143, 31, 36, 0.45);
+  color: #8f1f24;
+  border-radius: 4px;
+  padding: 4px 12px;
+  font-family: var(--font-serif);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.folio-remove-link:hover {
+  background: #8f1f24;
+  color: #fae6bc;
+}
+
+/* Matte lamp-lit antique parchment Salon Guestbook Ledger resting quietly on the right table (printed ledger, NOT a UI button!) */
+.lounge-guestbook-trigger {
+  position: absolute;
+  right: 2.5%;
+  bottom: 5.4%;
+  z-index: 25;
+  padding: 13px 22px 12px 30px;
+  border-radius: 1px;
+  cursor: pointer;
+  background:
+    linear-gradient(90deg, rgba(64, 20, 12, 0.86) 0px, rgba(96, 30, 18, 0.74) 8px, rgba(168, 118, 52, 0.62) 9.5px, transparent 11px),
+    linear-gradient(180deg, rgba(54, 24, 6, 0.12) 0%, transparent 18%, transparent 82%, rgba(44, 18, 4, 0.22) 100%),
+    radial-gradient(ellipse at 56% 18%, rgba(255, 244, 214, 0.34), transparent 66%),
+    linear-gradient(175deg, #e5cca0 0%, #cfb078 64%, #b99358 100%);
+  border: 1px solid rgba(66, 32, 8, 0.60);
+  border-left: 2.5px solid rgba(42, 14, 6, 0.86);
+  outline: 2.5px double rgba(108, 28, 18, 0.48);
+  outline-offset: -6px;
+  color: var(--ink-dark);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-shadow:
+    0 12px 24px rgba(0, 0, 0, 0.74),
+    inset 0 0 16px rgba(68, 32, 8, 0.22);
+  transform: rotate(-1.2deg);
+  transition: transform 0.18s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.lounge-guestbook-trigger:hover {
+  transform: translateY(-2px) rotate(0deg);
+  filter: brightness(1.06);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.76);
+}
+
+.gb-kicker-en {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-display);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.34em;
+  padding-left: 0.34em;
+  color: #701415;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.gb-kicker-en::before,
+.gb-kicker-en::after {
+  content: "";
+  width: 8px;
+  height: 0.85px;
+  background: rgba(112, 22, 20, 0.54);
+}
+
+.gb-title {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 30px;
+  letter-spacing: 0.34em;
+  padding-left: 0.34em;
+  white-space: nowrap;
+  color: #140602;
+  margin-top: 5px;
+  line-height: 1.06;
+  text-shadow: none;
+}
+
+.gb-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: 88%;
+  margin: 6px 0 5px;
+}
+
+.gb-rule span {
+  flex: 1;
+  height: 3.5px;
+  border-top: 1.15px solid rgba(106, 36, 16, 0.72);
+  border-bottom: 0.7px solid rgba(106, 22, 20, 0.36);
+}
+
+.gb-rule i {
+  font-style: normal;
+  font-size: 6px;
+  color: #701516;
+  line-height: 1;
+}
+
+.gb-sub {
+  font-family: var(--font-editorial);
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.24em;
+  padding-left: 0.24em;
+  white-space: nowrap;
+  color: #3a1705;
+}
+
+/* Friend Keepsake Folio & Add Friend Modals */
+.folio-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  background: rgba(12, 5, 2, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.folio-card {
+  position: relative;
+  width: 660px;
+  max-width: 88%;
+  padding: 26px 30px;
+  border-radius: 10px;
+  background: linear-gradient(175deg, #f7e6c2 0%, #e4c791 100%);
+  border: 3px solid #966024;
+  color: var(--ink-dark);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.85), 0 0 0 8px rgba(48, 22, 9, 0.85);
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  gap: 24px;
+}
+
+.folio-card.add-friend-card {
+  width: 440px;
+  display: block;
+  text-align: center;
+}
+
+.folio-close {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid #8a5620;
+  background: #ead1a2;
+  color: #3a1c08;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.folio-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-right: 1px solid rgba(112, 68, 28, 0.28);
+  padding-right: 20px;
+}
+
+.folio-portrait-frame {
+  width: 156px;
+  height: 186px;
+  border-radius: 6px;
+  background: radial-gradient(circle at 50% 42%, #864d21, #2a1308);
+  border: 3px solid #a8712c;
+  padding: 10px 8px 0;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.folio-nickname {
+  margin-top: 12px;
+  font-size: 21px;
+  font-weight: 700;
+  color: #291306;
+}
+
+.folio-motto {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #6b411c;
+  text-align: center;
+  line-height: 1.45;
+}
+
+.folio-right {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.folio-sec-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #5c3312;
+  border-bottom: 1px solid rgba(112, 68, 28, 0.25);
+  padding-bottom: 4px;
+  margin-bottom: 8px;
+}
+
+.folio-pieces-list, .folio-costumes-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.folio-tag {
+  padding: 5px 12px;
+  border-radius: 5px;
+  background: rgba(138, 86, 32, 0.14);
+  border: 1px solid rgba(138, 86, 32, 0.42);
+  color: #361b08;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.add-friend-heading {
+  font-size: 22px;
+  font-weight: 700;
+  color: #291306;
+}
+
+.add-friend-sub {
+  font-size: 13px;
+  color: #6b411c;
+  margin: 6px 0 16px;
+}
+
+#add-friend-form input {
+  width: 100%;
+  padding: 9px 10px 7px;
+  border: none;
+  border-bottom: 2px solid #8f5016;
+  background: rgba(255, 250, 236, 0.72);
+  color: #1c0b03;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 700;
+  margin-bottom: 10px;
+  outline: none;
+  text-align: center;
+}
+
+#add-friend-form input:focus {
+  border-bottom-color: #9e1e22;
+  background: rgba(255, 253, 245, 0.95);
+}
+
+.add-friend-actions {
+  margin-top: 8px;
+}

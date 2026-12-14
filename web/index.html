@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>penguin orchestra</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%233c1e0c' stroke='%23e8b954' stroke-width='4'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='34' fill='%23ffe28a' font-family='Georgia,serif'%3E%E2%99%AA%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="viewport-shell">
+    <main id="stage-frame" aria-label="penguin orchestra concert hall">
+
+      <!-- ================================================================
+           1. LOGIN / REGISTER SCREEN (Grand Concert Hall + Center Stage Open Guestbook Lectern)
+           ================================================================ -->
+      <section id="screen-login" class="screen" data-screen="login">
+        <div class="scene-bg bg-hall-stage hall-luminous"></div>
+        <div class="curtain-left"></div>
+        <div class="curtain-right"></div>
+        <div class="stage-spotlight-cone" aria-hidden="true"></div>
+        <div class="stage-vignette soft"></div>
+
+        <!-- Grand luminous title floating directly over the golden organ pipes (allowed on Login) -->
+        <header class="login-stage-masthead">
+          <div class="login-masthead-title">高雅人士乐团</div>
+          <div class="login-masthead-ornament" aria-hidden="true">
+            <span></span><i>♪</i><em class="masthead-kicker">金色大厅 · 乐手名帖</em><i>♫</i><span></span>
+          </div>
+        </header>
+
+        <!-- Flanking elegant 3D soloists welcoming players on BOTH sides of the bright wooden stage -->
+        <div class="login-ensemble-stage" aria-hidden="true">
+          <div class="login-wing wing-left">
+            <div class="login-penguin p-outer">
+              <div class="floor-shadow"></div>
+              <img src="assets/penguins3d/flute.png" alt="长笛企鹅" />
+            </div>
+          </div>
+          <div class="login-wing wing-right">
+            <div class="login-penguin p-outer">
+              <div class="floor-shadow"></div>
+              <img src="assets/penguins3d/trombone.png" alt="长号企鹅" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Center-front grounded concert-hall Printed Invitation Book resting on a brass & walnut lectern -->
+        <div class="login-lectern-mount">
+          <form id="login-form" class="guestbook-spread" autocomplete="off">
+            <!-- Left Open Parchment Page: Engraved Concert Program Frontispiece (Login) OR Elegant Cameo Gallery (Register) -->
+            <div class="gb-page gb-page-left gb-folio-illust">
+              <div class="gb-login-emblem" id="login-welcome-emblem">
+                <div class="gb-emblem-ornament-top" aria-hidden="true">
+                  <span></span><em>VIENNA · GOLDEN HALL</em><span></span>
+                </div>
+                <div class="gb-engraved-clef-crest" aria-hidden="true">
+                  <span class="crest-rule"></span>
+                  <svg class="gb-emblem-clef" viewBox="0 0 40 76">
+                    <path d="M23 68c-4.8 0-8-2.8-8-6.4 0-3.2 2.4-5.4 5.3-5.4 2.5 0 4.4 1.8 4.4 4.1 0 2-1.3 3.4-3.1 3.7.8.9 1.9 1.2 3.2.8 2.4-.7 3.6-3.2 3.1-7.2L22.2 14.5C21.3 8.8 19.6 5.5 17.8 5.5c-1.8 0-3.3 3.4-3.3 8.2 0 4.9 1.8 9.8 3.9 14.5-6.6 4.4-11.2 9.8-11.2 16.5 0 6.8 5.3 11.8 12.2 11.8 6.5 0 11.4-4.5 11.4-10.7 0-5.7-4.1-9.8-9.6-9.8-4.4 0-7.7 2.8-7.7 6.8 0 2.9 1.8 5.1 4.4 5.8-1.1-1.3-1.5-2.7-1-4.3.6-2 2.4-3.3 4.5-3.3 3.2 0 5.6 2.5 5.6 6.1 0 4.1-3.3 6.9-7.8 6.9-5.2 0-8.9-3.9-8.9-9.1 0-4.9 3.3-9 9.1-12.7l3 16.4c.7 4.4-.5 9.2-5 10.3" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                  <span class="crest-rule"></span>
+                </div>
+                <div class="gb-emblem-kicker">金色大厅音乐会</div>
+                <div class="gb-emblem-heading">席位已备 · 乐器待鸣</div>
+                <div class="gb-engraved-double-rule" aria-hidden="true"></div>
+                <div class="gb-emblem-copy">十一首典藏乐章 · 分部排练 · 全团齐鸣</div>
+                <div class="gb-staff-vignette" aria-hidden="true">
+                  <span>♩</span><span>♪</span><span>♫</span><span>♬</span>
+                </div>
+              </div>
+
+              <div class="field-group register-only hidden gb-cameo-gallery" id="group-avatar">
+                <div class="gb-cameo-heading">择一高雅乐手形象</div>
+                <div class="avatar-picker" id="avatar-picker"></div>
+              </div>
+            </div>
+
+            <!-- Bound Leather Spine Crease -->
+            <div class="gb-spine" aria-hidden="true"></div>
+
+            <!-- Right Open Parchment Page: Pure Printed Concert Hall Invitation (NO form boxes, NO brackets, NO buttons!) -->
+            <div class="gb-page gb-page-right gb-signature-leaf">
+              <div class="gb-page-head gb-printed-head">
+                <div class="gb-leaf-titles centered">
+                  <div class="gb-leaf-kicker" id="login-leaf-kicker">INVITATION · 维也纳金色大厅</div>
+                  <div class="gb-leaf-title" id="login-leaf-title">首席入席</div>
+                </div>
+                <button type="button" class="mode-tab hidden" id="tab-login" tabindex="-1" aria-hidden="true">首席入席</button>
+                <button type="button" class="mode-tab hidden" id="tab-register" tabindex="-1" aria-hidden="true">新乐手题名</button>
+              </div>
+
+              <div class="gb-invitation-prose" id="login-invitation-prose">
+                <div class="gb-invite-salutation">兹诚邀首席乐手莅临维也纳金色大厅</div>
+
+                <label class="gb-printed-ink-line is-name" for="input-username">
+                  <input id="input-username" type="text" maxlength="20" placeholder="请题乐手名讳" aria-label="乐手名讳" required />
+                </label>
+
+                <label class="gb-printed-ink-line is-name register-only hidden" id="group-nickname" for="input-nickname">
+                  <input id="input-nickname" type="text" maxlength="16" placeholder="节目单舞台艺名" aria-label="舞台艺名" />
+                </label>
+
+                <div class="gb-prose-divider" aria-hidden="true"><span></span><i>♦</i><span></span></div>
+
+                <label class="gb-printed-ink-line is-passphrase" for="input-password">
+                  <input id="input-password" type="password" maxlength="24" placeholder="谨凭火漆密语入席" aria-label="入场密语" required />
+                </label>
+
+                <p class="gb-leaf-epigraph" id="login-leaf-epigraph">管风琴与四部乐谱业已就绪，静候登台。</p>
+              </div>
+
+              <div class="login-error" id="login-error" role="alert"></div>
+
+              <div class="gb-seal-footer">
+                <div class="login-hint">
+                  <span id="login-hint">初赴金色大厅？</span>
+                  <button type="button" class="login-switch-link" id="btn-auth-toggle">翻页题名入团</button>
+                </div>
+                <button type="submit" class="invitation-signoff-mark login-submit-btn" id="btn-auth-submit">
+                  <span class="signoff-flourish" aria-hidden="true">❧</span>
+                  <span class="wax-stamp-text">启幕登台</span>
+                  <svg class="signoff-ink-seal" viewBox="0 0 32 40" aria-hidden="true">
+                    <path d="M16 2.6 C23.6 2.4 29.0 10.0 29.1 20.0 C29.2 30.0 23.8 37.5 16.1 37.6 C8.4 37.7 3.0 30.2 2.9 20.2 C2.8 10.2 8.4 2.8 16 2.6 Z" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-dasharray="38 1.5 26 1.3 32 1.6 20 1.2" opacity="0.96"/>
+                    <path d="M16 5.6 C21.8 5.5 26.0 11.8 26.1 20.0 C26.2 28.2 22.0 34.4 16.1 34.5 C10.2 34.6 6.0 28.4 5.9 20.2 C5.8 12.0 10.2 5.7 16 5.6 Z" fill="none" stroke="currentColor" stroke-width="0.95" stroke-dasharray="22 1.8 24 1.6 18 1.5" opacity="0.72"/>
+                    <text x="16" y="25.8" text-anchor="middle" fill="currentColor" stroke="currentColor" stroke-width="0.38" font-size="16.5" font-weight="800" font-family="'LXGW WenKai', 'Songti SC', 'Noto Serif SC', Georgia, serif" opacity="0.98">印</text>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </form>
+          <div class="gb-lectern-ledge" aria-hidden="true"></div>
+          <div class="gb-lectern-stem" aria-hidden="true"></div>
+          <div class="gb-lectern-foot" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           2. START SCREEN (Approved full orchestra + Diegetic Stage Objects)
+           ================================================================ -->
+      <section id="screen-start" class="screen" data-screen="start">
+        <div class="scene-bg bg-start-stage"></div>
+        <div class="start-atmosphere" aria-hidden="true">
+          <span class="float-note n1">♪</span>
+          <span class="float-note n2">♫</span>
+          <span class="float-note n3">♪</span>
+          <span class="float-note n4">♬</span>
+        </div>
+
+        <!-- Engraved concert-program masthead kicker seated cleanly beneath the hall title -->
+        <div class="start-program-kicker" aria-hidden="true">
+          <span class="kicker-rule"></span>
+          <span class="kicker-diamond">◆</span>
+          <span class="kicker-en">OP. XI · VIENNA GOLDEN HALL · CONCERT PROGRAMME</span>
+          <span class="kicker-diamond">◆</span>
+          <span class="kicker-rule"></span>
+        </div>
+
+        <!-- Subtle circular cameo portrait (NO HUD box) -->
+        <button type="button" class="start-cameo-trigger" id="start-profile-badge" title="乐手档案与切换">
+          <span class="mini-penguin-avatar" id="start-avatar-box"></span>
+          <span class="cameo-kicker" aria-hidden="true">MAESTRO</span>
+          <span class="cameo-rule" aria-hidden="true"><span></span><i>◆</i><span></span></span>
+          <span class="cameo-nick" id="start-nickname">乐手</span>
+        </button>
+
+        <!-- Minimal brass coin emblem & audio wax toggle (NO boxy HUD container) -->
+        <div class="start-corner-ornament">
+          <span class="coin-inline-seal" id="start-coin-badge" title="游戏币">
+            <span class="coin-disc">♪</span>
+            <span class="coin-num" data-coin-value>0</span>
+          </span>
+          <button type="button" class="brass-mute-seal" id="btn-mute-start" title="开关乐声" aria-label="开关乐声">♫</button>
+        </div>
+
+        <!-- Diegetic Entrance 1: Center Front Music Stand (开演) -->
+        <button type="button" class="stage-hotspot stand-center" id="hotspot-play" aria-label="开演 · 进入节目单">
+          <span class="hotspot-halo"></span>
+        </button>
+
+        <!-- Diegetic Entrance 2: Left Music Stand (行头 · Costumes) -->
+        <button type="button" class="stage-hotspot stand-left" id="hotspot-costumes" aria-label="行头 · 乐手装扮">
+          <span class="stand-sheet-card tilt-left">
+            <span class="sheet-kicker-en">ATELIER</span>
+            <span class="sheet-ink-title">行头</span>
+            <span class="sheet-engraved-rule" aria-hidden="true"><span></span><i>◆</i><span></span></span>
+            <span class="sheet-staff-lines"></span>
+          </span>
+        </button>
+
+        <!-- Diegetic Entrance 3: Right Music Stand (排练单 · Score-Sheet Tasks) -->
+        <button type="button" class="stage-hotspot stand-right" id="hotspot-tasks" aria-label="排练单 · 乐谱任务">
+          <span class="stand-sheet-card tilt-right">
+            <span class="sheet-kicker-en">REHEARSAL</span>
+            <span class="sheet-ink-title is-three">排练单</span>
+            <span class="sheet-engraved-rule" aria-hidden="true"><span></span><i>◆</i><span></span></span>
+            <span class="sheet-staff-lines"></span>
+            <span class="claim-dot hidden" id="start-task-dot" aria-label="有可收下的奖赏"></span>
+          </span>
+        </button>
+
+        <!-- Diegetic Entrance 4: Backstage Lounge Door Program Sign (休息室 · Friends Photo Wall) -->
+        <button type="button" class="stage-hotspot lounge-door-sign" id="hotspot-friends" aria-label="乐手休息室 · 照片墙">
+          <span class="lounge-plaque-inner">
+            <span class="lounge-kicker-en">BACKSTAGE SALON</span>
+            <span class="lounge-label">休息室</span>
+            <span class="lounge-engraved-rule" aria-hidden="true"><span></span><i>◆</i><span></span></span>
+            <span class="lounge-sub">乐手留影廊</span>
+          </span>
+        </button>
+
+        <!-- Discreet Profile Popover when clicking musician cameo -->
+        <div class="profile-popover hidden" id="profile-popover">
+          <div class="popover-title" id="popover-user-title">乐手</div>
+          <div class="popover-stat" id="popover-user-stat">已解锁 0 个声部</div>
+          <button type="button" class="popover-link" id="btn-logout">更换乐手 / 退出登录</button>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           3. LEVEL SELECT SCREEN (Open Bound Concert Program Booklet in the Hall — NO card grid!)
+           ================================================================ -->
+      <section id="screen-levels" class="screen" data-screen="levels">
+        <div class="scene-bg bg-hall-stage dimmed"></div>
+        <div class="stage-vignette"></div>
+
+        <div class="program-lectern-wrap">
+          <div class="program-booklet-spread">
+            <!-- Left Open Page: Pieces 1 - 6 -->
+            <div class="folio-page folio-page-left">
+              <div class="folio-page-header">
+                <svg class="folio-clef-svg" viewBox="0 0 40 76" aria-hidden="true">
+                  <path d="M23 68c-4.8 0-8-2.8-8-6.4 0-3.2 2.4-5.4 5.3-5.4 2.5 0 4.4 1.8 4.4 4.1 0 2-1.3 3.4-3.1 3.7.8.9 1.9 1.2 3.2.8 2.4-.7 3.6-3.2 3.1-7.2L22.2 14.5C21.3 8.8 19.6 5.5 17.8 5.5c-1.8 0-3.3 3.4-3.3 8.2 0 4.9 1.8 9.8 3.9 14.5-6.6 4.4-11.2 9.8-11.2 16.5 0 6.8 5.3 11.8 12.2 11.8 6.5 0 11.4-4.5 11.4-10.7 0-5.7-4.1-9.8-9.6-9.8-4.4 0-7.7 2.8-7.7 6.8 0 2.9 1.8 5.1 4.4 5.8-1.1-1.3-1.5-2.7-1-4.3.6-2 2.4-3.3 4.5-3.3 3.2 0 5.6 2.5 5.6 6.1 0 4.1-3.3 6.9-7.8 6.9-5.2 0-8.9-3.9-8.9-9.1 0-4.9 3.3-9 9.1-12.7l3 16.4c.7 4.4-.5 9.2-5 10.3" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <div class="folio-header-titles">
+                  <div class="folio-kicker-en">CONCERT PROGRAMME · VOL. I</div>
+                  <div class="folio-book-title">节目单</div>
+                  <div class="folio-book-sub">上卷 · 序曲至交响</div>
+                </div>
+                <span class="folio-roman-mark">I – VI</span>
+              </div>
+
+              <div class="program-entries-list" id="program-list-left"></div>
+
+              <div class="folio-page-footer left-footer">
+                <span class="folio-footer-note">轻点任意已开启曲目，步入舞台分部排练</span>
+              </div>
+            </div>
+
+            <!-- Bound Spine + Hanging Crimson Silk Ribbon Bookmark (Return to Hall) -->
+            <div class="folio-spine-crease" aria-hidden="true"></div>
+
+            <!-- Right Open Page: Pieces 7 - 11 -->
+            <div class="folio-page folio-page-right">
+              <div class="folio-page-header right-header">
+                <div class="folio-header-titles">
+                  <div class="folio-kicker-en">CONCERT PROGRAMME · VOL. II</div>
+                  <div class="folio-book-title sub-vol">华彩与民谣</div>
+                  <div class="folio-book-sub">下卷 · 弦乐 · 钢琴 · 芭蕾</div>
+                </div>
+                <div class="folio-marginal-coins" title="当前游戏币">
+                  <span class="coin-disc small">♪</span>
+                  <span class="folio-coin-ink" data-coin-value>0</span>
+                </div>
+              </div>
+
+              <div class="program-entries-list" id="program-list-right"></div>
+              <div class="folio-right-motto" aria-hidden="true">
+                <span class="motto-rule"></span>
+                <i>✦</i>
+                <em>十一首典藏乐章 · 逐部合奏齐鸣</em>
+                <i>✦</i>
+                <span class="motto-rule"></span>
+              </div>
+
+              <div class="folio-page-footer right-footer">
+                <span class="folio-colophon" id="program-progress-colophon">已入列声部 0 / 39</span>
+                <button type="button" class="folio-turn-back" data-nav="start">合上节目单 · 回大厅 ↩</button>
+              </div>
+            </div>
+
+            <!-- Authentic woven crimson silk bookmark nestled inside the bound spine fold (part of the book, NOT a button) -->
+            <button type="button" class="folio-silk-ribbon" data-nav="start" aria-label="合上节目单回到大厅" title="合上节目单 · 回到大厅">
+              <span class="silk-stitch" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="lectern-wood-ledge" aria-hidden="true"></div>
+        </div>
+
+        <div class="stage-toast hidden" id="levels-toast"></div>
+      </section>
+
+      <!-- ================================================================
+           4. PIECE STAGE SCREEN (Exact penguins for this piece — NO game title!)
+           ================================================================ -->
+      <section id="screen-stage" class="screen" data-screen="stage">
+        <div class="scene-bg bg-hall-stage hall-luminous"></div>
+        <div class="stage-vignette soft"></div>
+
+        <!-- Frameless engraved brass-hairline return mark (NO UI bar!) -->
+        <button type="button" class="stage-return-mark" data-nav="levels">
+          <span class="strip-back-kicker" aria-hidden="true">PROGRAMME</span>
+          <span class="strip-back-label">‹ 节目单</span>
+        </button>
+
+        <!-- Monumental centered concert-program movement header floating over the golden organ pipes -->
+        <header class="stage-program-masthead">
+          <div class="stage-kicker-row">
+            <span class="stage-kicker-rule" aria-hidden="true"></span>
+            <span class="stage-kicker-diamond" aria-hidden="true">◆</span>
+            <span class="stage-kicker-en" id="stage-piece-kicker">REPERTOIRE · MOVEMENT I</span>
+            <span class="stage-kicker-diamond" aria-hidden="true">◆</span>
+            <span class="stage-kicker-rule" aria-hidden="true"></span>
+          </div>
+          <div class="piece-ribbon-title" id="stage-piece-title">I · 小星星</div>
+          <div class="stage-sub-row">
+            <span class="stage-sub-flourish" aria-hidden="true"></span>
+            <span class="piece-ribbon-sub" id="stage-piece-sub">莫扎特变奏主题</span>
+            <span class="stage-sub-flourish" aria-hidden="true"></span>
+          </div>
+        </header>
+
+        <div class="start-corner-ornament">
+          <span class="coin-inline-seal">
+            <span class="coin-disc">♪</span>
+            <span class="coin-num" data-coin-value>0</span>
+          </span>
+        </div>
+
+        <!-- Semicircle of ONLY this piece's penguins on the warm wooden stage -->
+        <div class="piece-orchestra-floor" id="stage-penguins"></div>
+
+        <!-- Front conductor's baton & brass lyre crest resting on the curved wooden stage apron (NO rectangular card!) -->
+        <div class="conductor-desk" id="stage-ensemble-desk">
+          <button type="button" class="desk-baton-trigger" id="btn-ensemble-play">
+            <span class="desk-baton-visual" aria-hidden="true">
+              <img src="assets/costumes/baton.png" alt="" class="desk-baton-img" />
+              <span class="desk-clef" id="ensemble-clef">♫</span>
+            </span>
+            <span class="desk-copy-stack">
+              <span class="desk-kicker-en" id="ensemble-kicker">ENSEMBLE · REHEARSAL</span>
+              <span class="desk-text" id="ensemble-label">合奏试听</span>
+              <span class="desk-sub" id="ensemble-sub">已入列声部齐鸣 · 余部静候</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="stage-toast hidden" id="stage-toast"></div>
+      </section>
+
+      <!-- ================================================================
+           5. PLAY SCREEN (Pure refs/play-approved.jpg — ZERO corner HUD boxes!)
+           ================================================================ -->
+      <section id="screen-play" class="screen" data-screen="play">
+        <canvas id="play-canvas" width="1280" height="720"></canvas>
+
+        <!-- Invisible-at-rest hover exit cue in far top-left (Esc key also exits to stage) -->
+        <div class="play-whisper-zone">
+          <button type="button" class="play-whisper-exit" id="btn-play-exit" aria-label="返回曲目舞台">‹ 返回舞台</button>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           6. RESULT SCREEN (Stage Curtain Call — Bowing Penguins, Stars & Small Printed Program Colophon)
+           ================================================================ -->
+      <section id="screen-result" class="screen" data-screen="result">
+        <div class="scene-bg bg-hall-stage hall-luminous"></div>
+        <div class="stage-spotlight-cone result-cone" aria-hidden="true"></div>
+        <div class="curtain-call-petals" aria-hidden="true">
+          <span class="applause-mote m1">✦</span>
+          <span class="applause-mote m2">♪</span>
+          <span class="applause-mote m3">✦</span>
+          <span class="applause-mote m4">♫</span>
+          <span class="applause-mote m5">✦</span>
+          <span class="applause-mote m6">♪</span>
+        </div>
+        <div class="stage-vignette soft"></div>
+
+        <!-- Frameless engraved brass-hairline return mark (identical to stage, costumes & friends — NO pill/button!) -->
+        <button type="button" class="stage-return-mark" id="btn-result-stage" aria-label="回到曲目舞台">
+          <span class="strip-back-kicker" aria-hidden="true">CONCERT STAGE</span>
+          <span class="strip-back-label">‹ 曲目舞台</span>
+        </button>
+
+        <!-- Upper-Center Curtain-Call Crown: Printed Concert-Program Header & Sculpted Stars -->
+        <header class="result-stage-banner">
+          <div class="result-kicker-row">
+            <span class="result-kicker-rule" aria-hidden="true"></span>
+            <span class="result-kicker-diamond" aria-hidden="true">◆</span>
+            <span class="result-kicker-en" id="result-kicker-en">VIENNA GOLDEN HALL · CURTAIN CALL</span>
+            <span class="result-kicker-diamond" aria-hidden="true">◆</span>
+            <span class="result-kicker-rule" aria-hidden="true"></span>
+          </div>
+          <div class="result-stars" id="result-stars" aria-label="星级评价">
+            <span class="star-icon star-side">★</span>
+            <span class="star-icon star-center">★</span>
+            <span class="star-icon star-side">★</span>
+          </div>
+          <div class="result-title-row">
+            <div class="result-heading" id="result-heading">曲终谢幕</div>
+          </div>
+          <div class="result-grade-line">
+            <span class="grade-rule" aria-hidden="true"></span>
+            <span class="grade-diamond" aria-hidden="true">◆</span>
+            <span class="rscore-printed-grade" id="res-grade">首席华彩</span>
+            <span class="grade-diamond" aria-hidden="true">◆</span>
+            <span class="grade-rule" aria-hidden="true"></span>
+          </div>
+          <div class="result-sub-line">
+            <span class="sub-flourish" aria-hidden="true"></span>
+            <span class="result-sub-piece" id="result-sub-piece">小星星 · 长笛</span>
+            <span class="sub-flourish" aria-hidden="true"></span>
+          </div>
+          <div class="result-unlock-banner hidden" id="result-unlock-banner">
+            ✦ 新声部已加入乐团合奏！
+          </div>
+        </header>
+
+        <!-- Center-Stage Curtain Call: Bowing Soloists Together Under Warm Golden Spotlights -->
+        <div class="result-stage-wrap curtain-call-lineup">
+          <div class="result-flank flank-left interactive-flank" id="result-action-retry" role="button" tabindex="0" aria-label="再奏一遍">
+            <div class="flank-spotlight"></div>
+            <div class="curtain-brass-ring" aria-hidden="true"></div>
+            <div class="floor-shadow"></div>
+            <div class="result-penguin-mount bow-left" id="result-penguin-left"></div>
+            <div class="stage-floor-cue">
+              <span class="floor-cue-kicker" aria-hidden="true">ENCORE · REPLAY</span>
+              <span class="floor-cue-title">再奏一遍</span>
+              <span class="floor-cue-rule" aria-hidden="true"><span></span><i>◆</i><span></span></span>
+              <span class="floor-cue-sub" id="result-retry-sub">长笛</span>
+            </div>
+          </div>
+
+          <div class="result-flank flank-right interactive-flank" id="result-action-next" role="button" tabindex="0" aria-label="续奏下一声部">
+            <div class="flank-spotlight primary-spot"></div>
+            <div class="curtain-brass-ring primary-ring" aria-hidden="true"></div>
+            <div class="floor-shadow"></div>
+            <div class="result-penguin-mount bow-right" id="result-penguin-right"></div>
+            <div class="stage-floor-cue primary-cue">
+              <span class="floor-cue-kicker" id="result-next-kicker" aria-hidden="true">NEXT MOVEMENT</span>
+              <span class="floor-cue-title" id="result-next-title">续奏下一声部</span>
+              <span class="floor-cue-rule" aria-hidden="true"><span></span><i>◆</i><span></span></span>
+              <span class="floor-cue-sub" id="result-next-sub">单簧管</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Printed Concert-Program Colophon: Single Final-Score Line -->
+        <footer class="result-program-colophon" aria-label="本场成绩">
+          <div class="result-score-line">
+            <span class="program-rule" aria-hidden="true"></span>
+            <span class="program-diamond" aria-hidden="true">◆</span>
+            <span class="result-score-label">本场总分</span>
+            <span class="result-score-value" id="res-score">9,800</span>
+            <span class="program-diamond" aria-hidden="true">◆</span>
+            <span class="program-rule" aria-hidden="true"></span>
+          </div>
+        </footer>
+      </section>
+
+      <!-- ================================================================
+           7. COSTUMES SCREEN (行头 — Organic Stage Stands, NO row of bottom label boxes!)
+           ================================================================ -->
+      <section id="screen-costumes" class="screen" data-screen="costumes">
+        <div class="scene-bg bg-hall-stage hall-luminous"></div>
+        <div class="stage-vignette soft"></div>
+
+        <!-- Frameless engraved brass-hairline return mark (consistent with stage & friends — NO UI bar!) -->
+        <button type="button" class="stage-return-mark" data-nav="start">
+          <span class="strip-back-kicker" aria-hidden="true">CONCERT HALL</span>
+          <span class="strip-back-label">‹ 回到大厅</span>
+        </button>
+
+        <!-- Discreet engraved concert-hall salon frieze high above the organ pipes (no game title, no overlap with tall hat) -->
+        <div class="costumes-top-frieze" aria-hidden="true">
+          <span class="frieze-rule"></span>
+          <span class="frieze-diamond">◆</span>
+          <span class="frieze-en">VIENNA GOLDEN HALL · CONCERT ATELIER</span>
+          <span class="frieze-diamond">◆</span>
+          <span class="frieze-rule"></span>
+        </div>
+
+        <!-- Architectural walnut & gilded brass concert-hall atelier plaque on the left pillar -->
+        <div class="costume-wall-fixture" aria-hidden="true">
+          <div class="vertical-wood-sign">
+            <span class="atelier-plaque-kicker">ATELIER</span>
+            <span class="atelier-plaque-rule"><span></span><i>◆</i><span></span></span>
+            <span class="atelier-plaque-title">行<br/>头</span>
+            <span class="atelier-plaque-rule"><span></span><i>✦</i><span></span></span>
+            <span class="atelier-plaque-sub">礼服间</span>
+          </div>
+        </div>
+
+        <!-- Subtle floating coin emblem (no boxy HUD container) -->
+        <div class="start-corner-ornament">
+          <span class="coin-inline-seal">
+            <span class="coin-disc">♪</span>
+            <span class="coin-num" data-coin-value>0</span>
+          </span>
+        </div>
+
+        <div class="costumes-stage-layout">
+          <div class="costume-stands-side left-arc" id="costume-stands-left"></div>
+
+          <div class="costume-center-pedestal">
+            <div class="dressed-penguin-stage" id="costume-penguin-preview"></div>
+            <!-- Carved round walnut stage podium with engraved parchment tailor's fitting placard -->
+            <div class="round-walnut-podium">
+              <div class="podium-top-ring"></div>
+              <div class="podium-fitting-slip">
+                <div class="fitting-kicker" aria-hidden="true">ATELIER · 礼服行头</div>
+                <div class="fitting-item-title" id="costume-selected-name">绯红丝绸领结</div>
+                <div class="fitting-item-desc" id="costume-selected-desc">经典音乐厅燕尾服的亮眼点缀</div>
+                <div class="fitting-engraved-rule" aria-hidden="true"><span></span><i>♦</i><span></span></div>
+                <button type="button" class="fitting-printed-action" id="btn-costume-action">收下并换上 · 30 币</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="costume-stands-side right-arc" id="costume-stands-right"></div>
+        </div>
+
+        <div class="costume-toast hidden" id="costume-toast"></div>
+      </section>
+
+      <!-- ================================================================
+           8. TASKS SCREEN (排练单 — ONE SHEET OF MUSIC! Integrated corner return)
+           ================================================================ -->
+      <section id="screen-tasks" class="screen" data-screen="tasks">
+        <div class="scene-bg bg-hall-stage dimmed"></div>
+        <div class="stage-vignette"></div>
+
+        <div class="score-sheet-desk">
+          <div class="music-sheet-paper">
+            <div class="sheet-top-flourish">
+              <svg class="sheet-clef-svg" viewBox="0 0 40 76" aria-hidden="true">
+                <path d="M23 68c-4.8 0-8-2.8-8-6.4 0-3.2 2.4-5.4 5.3-5.4 2.5 0 4.4 1.8 4.4 4.1 0 2-1.3 3.4-3.1 3.7.8.9 1.9 1.2 3.2.8 2.4-.7 3.6-3.2 3.1-7.2L22.2 14.5C21.3 8.8 19.6 5.5 17.8 5.5c-1.8 0-3.3 3.4-3.3 8.2 0 4.9 1.8 9.8 3.9 14.5-6.6 4.4-11.2 9.8-11.2 16.5 0 6.8 5.3 11.8 12.2 11.8 6.5 0 11.4-4.5 11.4-10.7 0-5.7-4.1-9.8-9.6-9.8-4.4 0-7.7 2.8-7.7 6.8 0 2.9 1.8 5.1 4.4 5.8-1.1-1.3-1.5-2.7-1-4.3.6-2 2.4-3.3 4.5-3.3 3.2 0 5.6 2.5 5.6 6.1 0 4.1-3.3 6.9-7.8 6.9-5.2 0-8.9-3.9-8.9-9.1 0-4.9 3.3-9 9.1-12.7l3 16.4c.7 4.4-.5 9.2-5 10.3" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <div class="sheet-title-wrap">
+                <div class="sheet-opus-kicker">OP. XI · VIENNA CONCERT REHEARSAL</div>
+                <h1 class="sheet-main-title">排练单</h1>
+                <div class="sheet-subtitle">轻点五线谱或金色音符即可收下赏金</div>
+              </div>
+              <div class="sheet-right-margin">
+                <span class="sheet-tempo-mark">Allegro</span>
+                <span class="folio-marginal-coins">
+                  <span class="coin-disc small">♪</span>
+                  <span class="folio-coin-ink" data-coin-value>0</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="sheet-staves-list" id="tasks-staves-list"></div>
+
+            <!-- Integrated page-corner return on the score sheet itself -->
+            <div class="sheet-bottom-return">
+              <button type="button" class="folio-turn-back" data-nav="start">合上排练单 · 回大厅 ↩</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           9. FRIENDS SCREEN (Backstage Lounge Photo Wall — Strictly Real Local Accounts)
+           ================================================================ -->
+      <section id="screen-friends" class="screen" data-screen="friends">
+        <div class="scene-bg bg-backstage-lounge lounge-luminous"></div>
+        <div class="lounge-lamp-beams" aria-hidden="true">
+          <span class="lamp-beam b1"></span>
+          <span class="lamp-beam b2"></span>
+          <span class="lamp-beam b3"></span>
+        </div>
+        <div class="lounge-vignette"></div>
+
+        <!-- Gilded concert-hall salon frieze resting cleanly over the upper walnut cornice (NO UI banner box!) -->
+        <header class="lounge-wall-crest" aria-hidden="true">
+          <div class="crest-kicker-row">
+            <span class="crest-rule"></span>
+            <span class="crest-diamond">◆</span>
+            <span class="crest-en">VIENNA GOLDEN HALL · BACKSTAGE SALON</span>
+            <span class="crest-diamond">◆</span>
+            <span class="crest-rule"></span>
+          </div>
+          <div class="crest-title">乐友留影墙</div>
+          <div class="crest-bottom-rule"><span></span><i>✦</i><span></span></div>
+        </header>
+
+        <!-- Frameless engraved brass-hairline salon doorway return (NO UI button box!) -->
+        <button type="button" class="lounge-exit-sign" data-nav="start">
+          <span class="lounge-exit-kicker" aria-hidden="true">CONCERT HALL</span>
+          <span class="lounge-exit-label">‹ 回到舞台</span>
+        </button>
+
+        <!-- Framed photos hanging under the 3 brass gallery picture lamps (only real local accounts!) -->
+        <div class="photo-wall-gallery" id="friends-photo-wall"></div>
+
+        <!-- Printed cream-parchment & walnut-spine Salon Guestbook resting on the right side table -->
+        <button type="button" class="lounge-guestbook-trigger" id="btn-open-add-friend">
+          <span class="gb-kicker-en">SALON · GUESTBOOK</span>
+          <span class="gb-title">乐友名册</span>
+          <span class="gb-rule" aria-hidden="true"><span></span><i>◆</i><span></span></span>
+          <span class="gb-sub">题名邀约入墙</span>
+        </button>
+
+        <!-- Friend Detail Keepsake Folio Modal -->
+        <div class="folio-backdrop hidden" id="friend-folio-modal">
+          <div class="folio-card">
+            <button type="button" class="folio-close" id="btn-close-folio" aria-label="关闭">✕</button>
+            <div class="folio-left">
+              <div class="folio-portrait-frame" id="folio-portrait"></div>
+              <div class="folio-nickname" id="folio-nickname">乐友</div>
+              <div class="folio-motto" id="folio-motto"></div>
+              <button type="button" class="folio-remove-link" id="btn-remove-friend">从照片墙取下</button>
+            </div>
+            <div class="folio-right">
+              <div class="folio-section">
+                <div class="folio-sec-title">已演完曲目</div>
+                <div class="folio-pieces-list" id="folio-pieces"></div>
+              </div>
+              <div class="folio-section">
+                <div class="folio-sec-title">演出行头</div>
+                <div class="folio-costumes-list" id="folio-costumes"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Add Friend by Nickname Parchment Card Modal -->
+        <div class="folio-backdrop hidden" id="add-friend-modal">
+          <div class="folio-card add-friend-card">
+            <button type="button" class="folio-close" id="btn-close-add-friend" aria-label="关闭">✕</button>
+            <div class="add-friend-heading">邀请乐友入墙</div>
+            <div class="add-friend-sub">输入已在本地登记的乐手昵称，将其真实演出留影挂上休息室照片墙</div>
+            <form id="add-friend-form" autocomplete="off">
+              <input id="input-friend-nick" type="text" maxlength="18" placeholder="输入已注册乐手的昵称" required />
+              <div class="login-error" id="add-friend-error"></div>
+              <div class="add-friend-actions">
+                <button type="submit" class="wood-plaque primary compact">挂上照片墙</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
