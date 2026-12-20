@@ -124,7 +124,7 @@ func _turn(delta: int) -> void:
 func _draw_card(c: Control, friend: Dictionary) -> void:
 	ConcertUI.draw_glass_panel(c, Rect2(Vector2.ZERO, c.size), 8, false, ConcertUI.DETAIL, 0.89)
 	var avatar: String = friend["avatar"]
-	ConcertUI.draw_soloist(c, avatar, friend["costumes"], friend["aura"], Vector2(126, 141), 126, 67, ConcertUI.ICE, 0.18, 0.0)
+	ConcertUI.draw_soloist(c, avatar, friend["aura"], Vector2(126, 141), 126, 67, ConcertUI.ICE, 0.18, 0.0)
 	var nick: String = friend["nickname"]
 	if nick.length() > 10:
 		nick = nick.left(9) + "…"
@@ -143,7 +143,7 @@ func _draw_contents() -> void:
 		ConcertUI.draw_podium(c, Vector2(424, 439), 164.0, ConcertUI.ICE, 0.17, 0.0)
 		c.draw_texture_rect(ConcertUI.get_tex("res://assets/art/friends.webp"), Rect2(291, 194, 266, 266), false)
 		ConcertUI.draw_centered(c, Vector2(424, 526), "还没有乐友", ConcertUI.font_bold(), 26, ConcertUI.PAPER)
-		ConcertUI.draw_centered(c, Vector2(424, 568), "添加后可以查看对方的演奏记录和装扮", ConcertUI.font_regular(), 18, ConcertUI.DETAIL)
+		ConcertUI.draw_centered(c, Vector2(424, 568), "添加后可以查看对方的演奏记录和舞台风格", ConcertUI.font_regular(), 18, ConcertUI.DETAIL)
 	elif _page_count() > 1:
 		ConcertUI.draw_centered(c, Vector2(424, 655), "%d / %d" % [_page + 1, _page_count()], ConcertUI.font_score(), 24, ConcertUI.GOLD)
 	c.draw_string(ConcertUI.font_bold(), Vector2(875, 143), "邀请乐友", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, ConcertUI.PAPER)
@@ -156,5 +156,7 @@ func _draw_contents() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		var vp := get_viewport()
+		if vp:
+			vp.set_input_as_handled()
 		back_requested.emit()
-		get_viewport().set_input_as_handled()

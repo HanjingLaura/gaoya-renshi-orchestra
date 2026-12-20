@@ -4,12 +4,12 @@
 // ============================================================================
 
 import {
-  COSTUMES,
-  COSTUME_SLOTS,
-  DEFAULT_EQUIPPED,
-  DEFAULT_OWNED_COSTUMES,
+  HIT_EFFECTS,
+  PERFORMANCE_THEMES,
   PIECES,
+  STAGE_AURAS,
   DEFAULT_SETTINGS,
+  getHitFxById,
   getThemeById,
   getAuraById,
 } from './data.js';
@@ -63,13 +63,13 @@ function createFreshProfile(username, password, nickname, avatar = 'flute') {
     nickname: nickname || username,
     avatar,
     coins: 80,
-    ownedCostumes: [...DEFAULT_OWNED_COSTUMES],
-    equipped: { ...DEFAULT_EQUIPPED },
+    ownedHitFx: ['fx_prism'],
+    equippedHitFx: 'fx_prism',
     ownedThemes: ['theme_classic'],
     equippedTheme: 'theme_classic',
     ownedAuras: ['aura_none'],
     equippedAura: 'aura_none',
-    hasEquippedCostume: false,
+    hasCustomizedStage: false,
     playsPassed: 0,
     bestCombo: 0,
     claimedTasks: {},
@@ -130,75 +130,31 @@ function saveAccounts(accounts) {
   }
 }
 
-const LEGACY_COSTUME_MAP = {
-  baton: 'back_crest',
-  crest: 'back_crest',
-  cape: 'outfit_cape',
-  feather: 'hat_plume',
-  monocle: 'face_monocle',
-  rose: 'outfit_tuxedo',
-};
-
-function migrateOwnedCostumes(ownedCostumes) {
-  const valid = new Set(COSTUMES.map((c) => c.id));
-  const out = [...DEFAULT_OWNED_COSTUMES];
-  for (const raw of Array.isArray(ownedCostumes) ? ownedCostumes : []) {
-    const id = LEGACY_COSTUME_MAP[raw] || raw;
-    if (valid.has(id) && !out.includes(id)) out.push(id);
-  }
-  return out;
-}
-
-export function sanitizeEquipped(equipped, ownedCostumes) {
-  const owned = new Set(migrateOwnedCostumes(ownedCostumes));
-  const src = equipped && typeof equipped === 'object' ? equipped : {};
-  const result = { ...DEFAULT_EQUIPPED };
-  // Support new slot-map format ({ outfit, head, face, back }).
-  for (const slot of COSTUME_SLOTS) {
-    const val = src[slot.id];
-    if (typeof val === 'string') {
-      const mapped = LEGACY_COSTUME_MAP[val] || val;
-      if (mapped && owned.has(mapped) && COSTUMES.some((c) => c.id === mapped && c.slot === slot.id)) {
-        result[slot.id] = mapped;
-      } else if (slot.id === 'back' && val === '') {
-        result.back = '';
-      }
-    }
-  }
-  // Migrate legacy boolean-map saves ({ bowtie, hat, baton, cape, rose, feather, tie_clip, crest }).
-  for (const [legacyKey, newId] of Object.entries(LEGACY_COSTUME_MAP)) {
-    if (src[legacyKey] === true && owned.has(newId)) {
-      const item = COSTUMES.find((c) => c.id === newId);
-      if (item) result[item.slot] = newId;
-    }
-  }
-  return result;
-}
-
-export function isDefaultEquipped(equipped) {
-  const eq = equipped && typeof equipped === 'object' ? equipped : {};
-  return (eq.outfit || DEFAULT_EQUIPPED.outfit) === DEFAULT_EQUIPPED.outfit
-    && (eq.head || DEFAULT_EQUIPPED.head) === DEFAULT_EQUIPPED.head
-    && (eq.face || DEFAULT_EQUIPPED.face) === DEFAULT_EQUIPPED.face
-    && !eq.back;
-}
-
 function normalizeUser(user, accounts) {
   if (!user || typeof user !== 'object') return null;
   user.progress = ensureProgressSchema(user.progress);
-  user.ownedCostumes = migrateOwnedCostumes(user.ownedCostumes);
-  user.equipped = sanitizeEquipped(user.equipped, user.ownedCostumes);
-  if (!Array.isArray(user.ownedThemes) || !user.ownedThemes.includes('theme_classic')) {
-    user.ownedThemes = ['theme_classic', ...(Array.isArray(user.ownedThemes) ? user.ownedThemes : [])];
-    user.ownedThemes = [...new Set(user.ownedThemes)];
+  if (user.hasEquippedCostume) {
+    user.hasCustomizedStage = true;
   }
+  delete user.ownedCostumes;
+  delete user.equipped;
+  delete user.hasEquippedCostume;
+  user.hasCustomizedStage = Boolean(user.hasCustomizedStage);
+  const validFx = new Set(HIT_EFFECTS.map((f) => f.id));
+  user.ownedHitFx = ['fx_prism', ...(Array.isArray(user.ownedHitFx) ? user.ownedHitFx : []).filter((id) => validFx.has(id))];
+  user.ownedHitFx = [...new Set(user.ownedHitFx)];
+  if (!user.equippedHitFx || !user.ownedHitFx.includes(user.equippedHitFx)) {
+    user.equippedHitFx = 'fx_prism';
+  }
+  const validThemes = new Set(PERFORMANCE_THEMES.map((t) => t.id));
+  user.ownedThemes = ['theme_classic', ...(Array.isArray(user.ownedThemes) ? user.ownedThemes : []).filter((id) => validThemes.has(id))];
+  user.ownedThemes = [...new Set(user.ownedThemes)];
   if (!user.equippedTheme || !user.ownedThemes.includes(user.equippedTheme)) {
     user.equippedTheme = 'theme_classic';
   }
-  if (!Array.isArray(user.ownedAuras) || !user.ownedAuras.includes('aura_none')) {
-    user.ownedAuras = ['aura_none', ...(Array.isArray(user.ownedAuras) ? user.ownedAuras : [])];
-    user.ownedAuras = [...new Set(user.ownedAuras)];
-  }
+  const validAuras = new Set(STAGE_AURAS.map((a) => a.id));
+  user.ownedAuras = ['aura_none', ...(Array.isArray(user.ownedAuras) ? user.ownedAuras : []).filter((id) => validAuras.has(id))];
+  user.ownedAuras = [...new Set(user.ownedAuras)];
   if (!user.equippedAura || !user.ownedAuras.includes(user.equippedAura)) {
     user.equippedAura = 'aura_none';
   }
@@ -365,52 +321,32 @@ export const storage = {
     return { newlyUnlocked, isNewBest, coinsEarned };
   },
 
-  buyCostume(user, costume) {
-    if (!user || !costume) return { ok: false, error: '无效装扮' };
-    user.ownedCostumes = migrateOwnedCostumes(user.ownedCostumes);
-    user.equipped = sanitizeEquipped(user.equipped, user.ownedCostumes);
-    if (user.ownedCostumes.includes(costume.id)) {
-      user.equipped[costume.slot] = costume.id;
-      user.hasEquippedCostume = true;
+  buyHitFx(user, fx) {
+    if (!user || !fx) return { ok: false, error: '无效特效' };
+    if (!Array.isArray(user.ownedHitFx)) user.ownedHitFx = ['fx_prism'];
+    if (user.ownedHitFx.includes(fx.id)) {
+      user.equippedHitFx = fx.id;
+      if (fx.id !== 'fx_prism') user.hasCustomizedStage = true;
       this.saveUser(user);
       return { ok: true, alreadyOwned: true };
     }
-    if ((user.coins || 0) < costume.price) {
+    if ((user.coins || 0) < fx.price) {
       return { ok: false, error: '游戏币不足，完成演奏与排练单即可获得' };
     }
-    user.coins -= costume.price;
-    user.ownedCostumes.push(costume.id);
-    user.equipped[costume.slot] = costume.id;
-    user.hasEquippedCostume = true;
+    user.coins -= fx.price;
+    user.ownedHitFx.push(fx.id);
+    user.equippedHitFx = fx.id;
+    if (fx.id !== 'fx_prism') user.hasCustomizedStage = true;
     this.saveUser(user);
     return { ok: true };
   },
 
-  toggleEquipCostume(user, costumeId) {
-    if (!user) return false;
-    user.ownedCostumes = migrateOwnedCostumes(user.ownedCostumes);
-    user.equipped = sanitizeEquipped(user.equipped, user.ownedCostumes);
-    const item = COSTUMES.find((c) => c.id === costumeId);
-    if (!item || !user.ownedCostumes.includes(costumeId)) return false;
-    const slotDef = COSTUME_SLOTS.find((s) => s.id === item.slot);
-    const fallback = slotDef ? slotDef.defaultId : '';
-    const isWearing = user.equipped[item.slot] === costumeId;
-    if (isWearing) {
-      if (costumeId === fallback && fallback) return true;
-      user.equipped[item.slot] = fallback;
-      this.saveUser(user);
-      return false;
-    }
-    user.equipped[item.slot] = costumeId;
-    user.hasEquippedCostume = true;
+  equipHitFx(user, fxId) {
+    if (!user || !Array.isArray(user.ownedHitFx) || !user.ownedHitFx.includes(fxId)) return false;
+    user.equippedHitFx = getHitFxById(fxId).id;
+    if (user.equippedHitFx !== 'fx_prism') user.hasCustomizedStage = true;
     this.saveUser(user);
     return true;
-  },
-
-  unequipAllCostumes(user) {
-    if (!user) return;
-    user.equipped = { ...DEFAULT_EQUIPPED };
-    this.saveUser(user);
   },
 
   buyTheme(user, theme) {
@@ -418,6 +354,7 @@ export const storage = {
     if (!Array.isArray(user.ownedThemes)) user.ownedThemes = ['theme_classic'];
     if (user.ownedThemes.includes(theme.id)) {
       user.equippedTheme = theme.id;
+      if (theme.id !== 'theme_classic') user.hasCustomizedStage = true;
       this.saveUser(user);
       return { ok: true, alreadyOwned: true };
     }
@@ -427,6 +364,7 @@ export const storage = {
     user.coins -= theme.price;
     user.ownedThemes.push(theme.id);
     user.equippedTheme = theme.id;
+    if (theme.id !== 'theme_classic') user.hasCustomizedStage = true;
     this.saveUser(user);
     return { ok: true };
   },
@@ -434,6 +372,7 @@ export const storage = {
   equipTheme(user, themeId) {
     if (!user || !Array.isArray(user.ownedThemes) || !user.ownedThemes.includes(themeId)) return false;
     user.equippedTheme = getThemeById(themeId).id;
+    if (user.equippedTheme !== 'theme_classic') user.hasCustomizedStage = true;
     this.saveUser(user);
     return true;
   },
@@ -443,6 +382,7 @@ export const storage = {
     if (!Array.isArray(user.ownedAuras)) user.ownedAuras = ['aura_none'];
     if (user.ownedAuras.includes(aura.id)) {
       user.equippedAura = aura.id;
+      if (aura.id !== 'aura_none') user.hasCustomizedStage = true;
       this.saveUser(user);
       return { ok: true, alreadyOwned: true };
     }
@@ -452,6 +392,7 @@ export const storage = {
     user.coins -= aura.price;
     user.ownedAuras.push(aura.id);
     user.equippedAura = aura.id;
+    if (aura.id !== 'aura_none') user.hasCustomizedStage = true;
     this.saveUser(user);
     return { ok: true };
   },
@@ -459,6 +400,7 @@ export const storage = {
   equipAura(user, auraId) {
     if (!user || !Array.isArray(user.ownedAuras) || !user.ownedAuras.includes(auraId)) return false;
     user.equippedAura = getAuraById(auraId).id;
+    if (user.equippedAura !== 'aura_none') user.hasCustomizedStage = true;
     this.saveUser(user);
     return true;
   },
@@ -509,7 +451,8 @@ export const storage = {
         username: acc.username,
         nickname: acc.nickname || acc.username,
         avatar: acc.avatar || 'flute',
-        equipped: sanitizeEquipped(acc.equipped, acc.ownedCostumes),
+        equippedTheme: acc.equippedTheme || 'theme_classic',
+        equippedHitFx: acc.equippedHitFx || 'fx_prism',
         equippedAura: acc.equippedAura || 'aura_none',
         finishedPieces,
         unlockedParts,

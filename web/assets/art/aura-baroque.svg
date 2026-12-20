@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-160 -160 320 320">
+  <defs>
+    <radialGradient id="baroqueGlow">
+      <stop offset="0%" stop-color="#fff4c4" stop-opacity=".18"/>
+      <stop offset="56%" stop-color="#ffca55" stop-opacity=".16"/>
+      <stop offset="76%" stop-color="#ffd978" stop-opacity=".55"/>
+      <stop offset="92%" stop-color="#d49328" stop-opacity=".22"/>
+      <stop offset="100%" stop-color="#a86d10" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rayGold" x1="0" y1="0" x2="0" y2="-1">
+      <stop offset="0%" stop-color="#d6952e" stop-opacity=".35"/>
+      <stop offset="55%" stop-color="#ffe188" stop-opacity=".95"/>
+      <stop offset="100%" stop-color="#fff8d6" stop-opacity="1"/>
+    </linearGradient>
+    <polygon id="rayLong" points="-6,-74 0,-150 6,-74" fill="url(#rayGold)"/>
+    <polygon id="rayShort" points="-4.5,-82 0,-128 4.5,-82" fill="#ffd970" fill-opacity=".86"/>
+    <path id="pearlStar" d="M0 -13Q1.6 -1.6 10 0Q1.6 1.6 0 13Q-1.6 1.6 -10 0Q-1.6 -1.6 0 -13Z" fill="#fffbe6"/>
+    <g id="sector">
+      <use xlink:href="#rayLong"/>
+      <use xlink:href="#rayShort" transform="rotate(22.5)"/>
+      <circle cx="0" cy="-124" r="3.2" fill="#fff6cc"/>
+      <path d="M-24,-108 Q0,-120 24,-108" fill="none" stroke="#ffdf82" stroke-width="1.8" stroke-linecap="round"/>
+      <use xlink:href="#pearlStar" transform="translate(0 -114) scale(.75)"/>
+    </g>
+  </defs>
+  <circle r="160" fill="url(#baroqueGlow)"/>
+  <g>
+    <use xlink:href="#sector"/>
+    <use xlink:href="#sector" transform="rotate(45)"/>
+    <use xlink:href="#sector" transform="rotate(90)"/>
+    <use xlink:href="#sector" transform="rotate(135)"/>
+    <use xlink:href="#sector" transform="rotate(180)"/>
+    <use xlink:href="#sector" transform="rotate(225)"/>
+    <use xlink:href="#sector" transform="rotate(270)"/>
+    <use xlink:href="#sector" transform="rotate(315)"/>
+  </g>
+  <circle r="108" fill="none" stroke="#ffdf80" stroke-width="2.6" stroke-opacity=".88"/>
+  <circle r="102" fill="none" stroke="#fff3c4" stroke-width="1.2" stroke-dasharray="3 5" stroke-opacity=".8"/>
+  <circle r="88" fill="none" stroke="#f0b646" stroke-width="2" stroke-opacity=".75"/>
+</svg>

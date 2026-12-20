@@ -380,27 +380,22 @@ button.glass-pill:hover {
   justify-content: center;
 }
 
-/* Unified 1:1 2D Paper-Doll Layered Sprite System (feet uniformly at y=88.5%) */
-.dressed-penguin { transform-origin: 50% 88.5%; }
+/* Canonical whole-drawn penguin sprite container (zero layering, zero clipping) */
+.dressed-penguin { transform-origin: 50% 96%; }
 .penguin-sprite-box {
   position: relative;
-  height: 112%;
-  aspect-ratio: 1 / 1;
-  top: 9%;
+  height: 100%;
+  top: 0;
   flex-shrink: 0;
   display: block;
 }
 
-.paperdoll-layer {
-  position: absolute;
-  inset: 0;
+.penguin-base-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  display: block;
   pointer-events: none;
-}
-
-.penguin-base-img {
   filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.55));
 }
 
@@ -426,6 +421,12 @@ button.glass-pill:hover {
   background: center / contain no-repeat url('../assets/art/aura-starlight.svg');
   filter: drop-shadow(0 0 6px #12cdffb5);
   animation: auraPulse 2.8s ease-in-out infinite;
+}
+
+.penguin-inline-aura.aura_baroque {
+  background: center / contain no-repeat url('../assets/art/aura-baroque.svg');
+  filter: drop-shadow(0 0 8px #ffcb52b8);
+  animation: auraSpin 36s linear infinite;
 }
 .musician-figure .penguin-inline-aura,
 .showcase-penguin-fig .penguin-inline-aura { height: 100%; max-width: 110%; width: auto; opacity: .72; }
@@ -1017,30 +1018,18 @@ button.glass-pill:hover {
   padding: 5px;
   margin-inline: -5px;
 }
-.shop-slot-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+.shop-fx-preview {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  width: 380px;
+  height: 220px;
+  pointer-events: none;
+  z-index: 6;
 }
-.shop-slot-tabs.hidden { display: none; }
-.slot-pill-btn {
-  padding: 6px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 240, 200, 0.16);
-  background: rgba(8, 21, 52, 0.72);
-  color: var(--ivory);
-  font-family: var(--font-serif);
-  font-size: 15px;
-  cursor: pointer;
-  transition: border-color 0.14s ease, background 0.14s ease;
-}
-.slot-pill-btn:hover { border-color: rgba(244, 201, 107, 0.55); }
-.slot-pill-btn.active {
-  border-color: var(--gold-main);
-  background: rgba(244, 201, 107, 0.22);
-  color: var(--gold-bright);
-}
-.shop-items-grid[data-tab="costumes"] { grid-template-columns: repeat(2, 1fr); }
+.shop-fx-preview.hidden { display: none; }
+.shop-items-grid[data-tab="hitfx"] { grid-template-columns: repeat(2, 1fr); }
 .shop-items-grid[data-tab="themes"] { grid-template-columns: repeat(2, 1fr); }
 .shop-items-grid[data-tab="themes"] .shop-card {
   display: grid;
@@ -1050,8 +1039,45 @@ button.glass-pill:hover {
   gap: 6px;
   padding: 10px 14px;
 }
-.shop-items-grid[data-tab="auras"] { align-content: stretch; }
-.shop-items-grid[data-tab="auras"] .shop-card { gap: 15px; }
+.shop-items-grid[data-tab="auras"] { grid-template-columns: repeat(2, 1fr); }
+.shop-items-grid[data-tab="auras"] .shop-card { gap: 10px; }
+.shop-card-fx-badge {
+  position: relative;
+  width: 104px;
+  height: 76px;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 78%, var(--fx-col), rgba(8, 21, 52, 0.85) 68%), rgba(6, 16, 42, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.45);
+}
+.shop-card-fx-badge::before {
+  content: '';
+  position: absolute;
+  bottom: 11px;
+  width: 66px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--fx-col);
+  box-shadow: 0 0 12px var(--fx-col);
+}
+.shop-card-fx-badge::after {
+  content: '';
+  position: absolute;
+  bottom: 19px;
+  width: 28px;
+  height: 50px;
+  background: linear-gradient(to top, var(--fx-sec), transparent);
+  clip-path: polygon(22% 0%, 78% 0%, 100% 100%, 0% 100%);
+  opacity: 0.72;
+}
+.shop-card-fx-badge.fx_gold_notes i::after { content: '♫'; font-style: normal; font-size: 26px; color: #fff5d1; text-shadow: 0 0 12px #ffd670; position: relative; z-index: 2; }
+.shop-card-fx-badge.fx_petal i::after { content: '✿'; font-style: normal; font-size: 24px; color: #ff8aa8; text-shadow: 0 0 12px #e62b5c; position: relative; z-index: 2; }
+.shop-card-fx-badge.fx_celestial i::after { content: '✦'; font-style: normal; font-size: 28px; color: #eef9ff; text-shadow: 0 0 14px #80d8ff; position: relative; z-index: 2; }
+.shop-card-fx-badge.fx_prism i::after { content: '◆'; font-style: normal; font-size: 24px; color: #fff9e4; text-shadow: 0 0 14px #61deff; position: relative; z-index: 2; }
 .shop-card {
   position: relative;
   padding: 14px 10px;

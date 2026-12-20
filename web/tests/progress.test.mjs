@@ -1,7 +1,7 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { storage } from '../js/storage.js';
-import { COSTUMES, isPartPlayable, isPieceUnlocked, PIECES, TASKS } from '../js/data.js';
+import { HIT_EFFECTS, PERFORMANCE_THEMES, STAGE_AURAS, isPartPlayable, isPieceUnlocked, PIECES, TASKS } from '../js/data.js';
 
 const key = 'penguin_orchestra_accounts_v2';
 let files;
@@ -93,42 +93,49 @@ test('only real parts unlock in order, with a single first-pass bonus and one cl
   assert.equal(restored.progress[song.id].parts[firstPart].bestScore, 18550);
 });
 
-test('paper-doll costumes buy, swap by slot, revert to default, and migrate legacy saves', () => {
+test('stage customization buys hit FX, themes, and auras and migrates legacy costume saves cleanly', () => {
   const visitor = storage.enterGuest();
-  const tuxedo = COSTUMES.find(c => c.id === 'outfit_tuxedo');
-  const monocle = COSTUMES.find(c => c.id === 'face_monocle');
-  assert.ok(tuxedo && monocle);
-  assert.deepEqual(visitor.equipped, { outfit: 'outfit_classic', head: 'hat_fedora', face: 'face_shades', back: '' });
-  assert.equal(storage.buyCostume(visitor, tuxedo).ok, true);
-  assert.equal(storage.buyCostume(visitor, monocle).ok, true);
-  assert.equal(visitor.coins, 0);
-  assert.equal(visitor.equipped.outfit, 'outfit_tuxedo');
-  assert.equal(visitor.equipped.face, 'face_monocle');
-  // Toggling an equipped non-default item reverts its slot to the free classic default
-  assert.equal(storage.toggleEquipCostume(visitor, 'outfit_tuxedo'), false);
-  assert.equal(visitor.equipped.outfit, 'outfit_classic');
-  assert.equal(storage.toggleEquipCostume(visitor, 'outfit_tuxedo'), true);
-  assert.equal(visitor.equipped.outfit, 'outfit_tuxedo');
-  storage.unequipAllCostumes(visitor);
-  assert.deepEqual(visitor.equipped, { outfit: 'outfit_classic', head: 'hat_fedora', face: 'face_shades', back: '' });
+  const goldNotes = HIT_EFFECTS.find(f => f.id === 'fx_gold_notes');
+  const baroque = STAGE_AURAS.find(a => a.id === 'aura_baroque');
+  const swan = PERFORMANCE_THEMES.find(t => t.id === 'theme_swan');
+  assert.ok(goldNotes && baroque && swan);
+  assert.equal(visitor.equippedHitFx, 'fx_prism');
+  assert.equal(visitor.equippedTheme, 'theme_classic');
+  assert.equal(visitor.equippedAura, 'aura_none');
+  assert.equal(storage.buyHitFx(visitor, goldNotes).ok, true);
+  assert.equal(visitor.coins, 30);
+  assert.equal(visitor.equippedHitFx, 'fx_gold_notes');
+  assert.equal(storage.buyAura(visitor, baroque).ok, false);
+  visitor.coins += 160;
+  assert.equal(storage.buyAura(visitor, baroque).ok, true);
+  assert.equal(storage.buyTheme(visitor, swan).ok, true);
+  assert.equal(visitor.equippedAura, 'aura_baroque');
+  assert.equal(visitor.equippedTheme, 'theme_swan');
+  const customTask = TASKS.find(t => t.id === 'equip_costume');
+  assert.equal(customTask.getProgress(visitor), 1);
 
-  // Legacy migration: baton->back_crest, cape->outfit_cape, feather->hat_plume, monocle->face_monocle, obsolete dropped
+  // Legacy migration: drop obsolete dress-up keys while keeping coins, themes, auras & progress.
   files.set(key, JSON.stringify({
     legacy_player: {
       username: 'legacy_player',
       coins: 120,
-      ownedCostumes: ['bowtie', 'hat', 'scarf', 'monocle', 'baton', 'cape'],
-      equipped: { bowtie: true, hat: true, baton: true, cape: true, monocle: true },
+      ownedCostumes: ['bowtie', 'hat', 'cape'],
+      equipped: { bowtie: true, hat: true, cape: true },
+      ownedThemes: ['theme_jade'],
+      equippedTheme: 'theme_jade',
+      ownedAuras: ['aura_staff'],
+      equippedAura: 'aura_staff',
     },
   }));
   const loginRes = storage.login({ username: 'legacy_player', password: '' });
   assert.equal(loginRes.ok, true);
   const loaded = loginRes.user;
-  assert.ok(loaded.ownedCostumes.includes('outfit_classic'));
-  assert.ok(loaded.ownedCostumes.includes('back_crest'));
-  assert.ok(loaded.ownedCostumes.includes('outfit_cape'));
-  assert.ok(loaded.ownedCostumes.includes('face_monocle'));
-  assert.equal(loaded.ownedCostumes.includes('bowtie'), false);
-  assert.equal(loaded.ownedCostumes.includes('hat'), false);
-  assert.deepEqual(loaded.equipped, { outfit: 'outfit_cape', head: 'hat_fedora', face: 'face_monocle', back: 'back_crest' });
+  assert.equal(loaded.coins, 120);
+  assert.equal('ownedCostumes' in loaded, false);
+  assert.equal('equipped' in loaded, false);
+  assert.equal(loaded.equippedHitFx, 'fx_prism');
+  assert.equal(loaded.equippedTheme, 'theme_jade');
+  assert.equal(loaded.equippedAura, 'aura_staff');
+  assert.ok(loaded.ownedThemes.includes('theme_classic'));
+  assert.ok(loaded.ownedAuras.includes('aura_none'));
 });

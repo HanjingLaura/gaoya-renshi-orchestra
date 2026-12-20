@@ -35,8 +35,8 @@ func _ready() -> void:
 	profile.last_instrument = INSTRUMENT
 	GameData.selected_level_index = LEVEL
 	GameData.selected_instrument = INSTRUMENT
-	profile.owned_costumes = GameData.DEFAULT_COSTUMES + ["outfit_cape", "hat_plume", "face_monocle"]
-	profile.equipped_costumes = ["outfit_cape", "hat_plume", "face_monocle"]
+	profile.owned_hit_fx = ["fx_prism", "fx_gold_notes", "fx_petal", "fx_celestial"]
+	profile.equipped_hit_fx = "fx_prism"
 	profile.owned_auras.append("aura_starlight")
 	profile.equipped_aura = "aura_starlight"
 	AudioSynth.sync_from_settings()

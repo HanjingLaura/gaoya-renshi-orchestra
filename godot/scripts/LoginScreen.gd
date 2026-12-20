@@ -118,8 +118,10 @@ func _submit_form() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and GameData.is_logged_in():
+		var vp := get_viewport()
+		if vp:
+			vp.set_input_as_handled()
 		back_requested.emit()
-		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	_t += minf(0.05, delta)
@@ -133,7 +135,7 @@ func _draw_contents() -> void:
 	var prof: Dictionary = GameData.accounts.get(_nickname.text, {}) if not _register else {}
 	var inst: String = prof.get("avatar", GameData.AVATAR_CHOICES[_avatar_idx])
 	var pulse := 0.5 + 0.5 * sin(_t * 2.1)
-	ConcertUI.draw_soloist(c, inst, prof.get("equipped_costumes", []), prof.get("equipped_aura", "aura_none"), Vector2(321, 520), 372, 195, ConcertUI.GOLD, pulse, _t)
+	ConcertUI.draw_soloist(c, inst, prof.get("equipped_aura", "aura_none"), Vector2(321, 520), 372, 195, ConcertUI.GOLD, pulse, _t)
 	var caption: String = GameData.INSTRUMENT_NAMES.get(inst, "长笛")
 	if _register:
 		caption += "   %d / %d" % [_avatar_idx + 1, GameData.AVATAR_CHOICES.size()]

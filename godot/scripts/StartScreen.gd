@@ -55,7 +55,7 @@ func _ready() -> void:
 	_current_song.tooltip_text = "更换曲目"
 	_current_song.draw.connect(_draw_current_song)
 	var links := [
-		["levels", "曲库", open_levels], ["costumes", "装扮", open_costumes],
+		["levels", "曲库", open_levels], ["costumes", "定制", open_costumes],
 		["tasks", "任务", open_tasks], ["friends", "乐友", open_friends],
 	]
 	for i in links.size():
@@ -143,7 +143,13 @@ func _draw_player(button: Button) -> void:
 	var ctr := Vector2(32, 32)
 	button.draw_circle(ctr, 25.0, Color("#28477f"), true, -1, true)
 	var inst: String = prof.get("avatar", "flute")
-	ConcertUI.draw_dressed_penguin(button, Rect2(32.0 - 29.0, 32.0 - 28.0, 58.0, 58.0), inst, prof["equipped_costumes"])
+	var av_tex := ConcertUI.penguin_tex(inst)
+	if av_tex != null:
+		var asp := av_tex.get_size().aspect()
+		var max_side := 44.0
+		var av_w := max_side if asp >= 1.0 else max_side * asp
+		var av_h := max_side / asp if asp >= 1.0 else max_side
+		button.draw_texture_rect(av_tex, Rect2(ctr.x - av_w * 0.5, ctr.y - av_h * 0.5 + 1.0, av_w, av_h), false)
 	button.draw_arc(ctr, 25.0, 0, TAU, 64, accent, 1.6, true)
 	var nick := str(prof["nickname"])
 	if nick.length() > 6:

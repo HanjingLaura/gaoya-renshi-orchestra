@@ -1,5 +1,5 @@
 import { assetURL } from './assets.js';
-import { DEFAULT_EQUIPPED, INSTRUMENTS, paperdollInstKey } from './data.js';
+import { INSTRUMENTS } from './data.js';
 import { audio } from './audio.js';
 import { W, H, FAR_Y, LINE_Y, KEYS, APPROACH, clamp, projectY, rail, widthAt } from './play-geometry.js';
 import { FEVER_COMBO } from './play-score.js';
@@ -105,8 +105,7 @@ export class PlayStage {
       this.backdrop = null;
       this.feverBackdrop = null;
     }
-    this.instKey = paperdollInstKey(engine.instrumentId);
-    this.bodyTorso = this._image('assets/paperdoll/body_torso.png');
+    this.performerImg = this._image((INSTRUMENTS[engine.instrumentId] || INSTRUMENTS.flute).sprite);
     this._resize(engine.theme);
     this.draw(engine);
   }
@@ -306,8 +305,7 @@ export class PlayStage {
     const jump = age < 0.31 ? Math.sin(age / 0.31 * Math.PI) : 0;
     const shift = jump * ((this.latest?.lane ?? 1.5) - 1.5);
     const hold = e.activeHolds.some(Boolean);
-    const instKey = this.instKey || paperdollInstKey(e.instrumentId);
-    const planted = ['piano', 'snare_drum', 'drum_kit', 'cello'].includes(instKey);
+    const planted = ['piano', 'snare-drum', 'drum-kit', 'cello'].includes(e.instrumentId);
     const col = e.aura.color;
     const strength = this.fever || hold ? 0.7 : 0.32 + beat * 0.22;
     glow(ctx, halos[0], x, y - h * 0.57, 175, 198, 0.52);
@@ -330,6 +328,22 @@ export class PlayStage {
         polygon(ctx, [-22,0, 22,0, 1,r], rgba(col, 0.62));
         glint(ctx, 0, r, i % 2 ? 5 : 9, WHITE, 1.6);
       }
+    } else if (e.aura.id === 'aura_baroque') {
+      ctx.rotate(moving ? this.time * 0.12 : 0);
+      for (let i = 0; i < 16; i++) {
+        const longRay = i % 2 === 0;
+        const innerR = longRay ? 64 : 74;
+        const outerR = (longRay ? 136 : 112) + beat * 8;
+        const hw = longRay ? 7 : 5;
+        ctx.rotate(TAU / 16);
+        polygon(ctx, [-hw, -innerR, 0, -outerR, hw, -innerR], rgba(longRay ? '#ffd670' : '#e09934', longRay ? 0.68 : 0.48));
+      }
+      ellipse(ctx, 0, 0, 102 + beat * 5, 102 + beat * 5, null, rgba('#ffd670', 0.72), 2.2);
+      ellipse(ctx, 0, 0, 120 + beat * 6, 120 + beat * 6, null, rgba('#fff5d1', 0.48), 1.4);
+      for (let i = 0; i < 8; i++) {
+        ctx.rotate(TAU / 8);
+        glint(ctx, 0, 120 + beat * 6, 7 + beat * 2, '#fffbe6', 1.5);
+      }
     }
     ctx.restore();
     glow(ctx, halos[0], x, y + 23, 161, 45, 0.48);
@@ -338,37 +352,24 @@ export class PlayStage {
     }
     glow(ctx, halos[2], x, y - 1, 133, 17, strength * 0.6);
     glow(ctx, this.textures.shadow, x, y - 2, planted ? 105 : 79, 14, 0.88 - jump * 0.21);
-    const box = 316;
     const lift = planted ? 0 : (isMiss ? -4 : 7) * jump + (hold ? 2 : 0) + beat * 1.8;
-    const eq = e.equipped || {};
-    const outfit = eq.outfit || DEFAULT_EQUIPPED.outfit;
-    const head = eq.head || DEFAULT_EQUIPPED.head;
-    const face = eq.face || DEFAULT_EQUIPPED.face;
-    const back = eq.back || '';
-    const order = [
-      back && `assets/paperdoll/${back}.png`,
-      `assets/paperdoll/${outfit}_back.png`,
-      `assets/paperdoll/inst_${instKey}_back.png`,
-      'assets/paperdoll/body_torso.png',
-      `assets/paperdoll/${outfit}_front.png`,
-      face && `assets/paperdoll/${face}.png`,
-      head && `assets/paperdoll/${head}.png`,
-      `assets/paperdoll/inst_${instKey}_front.png`,
-    ].filter(Boolean);
-    ctx.save();
-    ctx.translate(x, y + 2 - lift);
-    if (!planted) {
-      ctx.rotate(shift * 0.04 + (moving ? Math.sin(this.beat * Math.PI) * 0.018 : 0));
-    }
-    for (const path of order) {
-      // Skip optional *_back.png probes that don't exist in this build
-      if (path.endsWith('classic_back.png') || (path.includes('inst_') && path.endsWith('_back.png') && instKey !== 'trombone')) {
-        continue;
+    const img = this.performerImg;
+    if (img?.naturalWidth) {
+      const asp = img.naturalWidth / img.naturalHeight;
+      let drawH = 236;
+      let drawW = drawH * asp;
+      if (drawW > 240) {
+        drawW = 240;
+        drawH = drawW / asp;
       }
-      const img = this._image(path);
-      if (img?.naturalWidth) ctx.drawImage(img, -box / 2, -box * 0.885, box, box);
+      ctx.save();
+      ctx.translate(x, y + 5 - lift);
+      if (!planted) {
+        ctx.rotate(shift * 0.04 + (moving ? Math.sin(this.beat * Math.PI) * 0.018 : 0));
+      }
+      ctx.drawImage(img, -drawW / 2, -drawH * 0.97, drawW, drawH);
+      ctx.restore();
     }
-    ctx.restore();
     if (jump && !isMiss) {
       for (let j = 0; j < 5; j++) {
         const a = (j / 4 * 0.9 + 0.05) * Math.PI;
@@ -707,36 +708,131 @@ export class PlayStage {
       }
       const strength = perfect ? 1 : hit.rating === 'good' ? 0.67 : 0.43;
       const scale = this.reduced ? 0.52 : strength * (0.74 + k * 0.66);
-      // Translucent vertical energy pillar surging upward on hit.
-      const pillarH = (perfect ? 290 : 185) * (1 - k * 0.35);
-      const pillarW = (perfect ? 86 : 58) * (1 - k * 0.45);
-      const pGrad = gradient(ctx, 0, -pillarH, 0, 0, [[0, rgba(col, 0)], [1, rgba(col, power * 0.36 * strength)]]);
-      polygon(ctx, [-pillarW * 0.65, -pillarH, pillarW * 0.65, -pillarH, pillarW, 0, -pillarW, 0], pGrad);
-      ctx.globalAlpha = power * strength * 0.92;
-      ctx.drawImage(bursts[index], -195*scale, -180*scale, 390*scale, 242*scale);
-      ctx.globalCompositeOperation = 'lighter';
-      const r = 52 + (1 - (1 - k) ** 3) * (perfect ? 104 : 66);
-      ellipse(ctx, 0, 0, r, r * 0.34, null, col, 3.4);
-      if (perfect) {
-        ellipse(ctx, 0, 0, r * 0.81, r * 0.23, null, WHITE, 2.0);
-        ellipse(ctx, 0, 0, r * 1.24, r * 0.40, null, rgba(tints[pair(hit.lane)], 0.72), 1.8);
-        glow(ctx, halos[2], 0, -8, 128, 52, 0.44);
-        for (const s of [-1, 1]) {
-          polygon(ctx, [s * 18, -5 * power, s * (148 + k * 42), 0, s * 18, 5 * power], rgba(WHITE, power * 0.82));
+      const fxId = this.engine?.hitFx?.id || 'fx_prism';
+      if (fxId === 'fx_gold_notes') {
+        const gold = '#ffd670';
+        const champ = '#fff4cf';
+        const pillarH = (perfect ? 275 : 180) * (1 - k * 0.30);
+        const pillarW = (perfect ? 84 : 56) * (1 - k * 0.40);
+        const pGrad = gradient(ctx, 0, -pillarH, 0, 0, [[0, rgba(gold, 0)], [1, rgba(gold, power * 0.42 * strength)]]);
+        polygon(ctx, [-pillarW * 0.58, -pillarH, pillarW * 0.58, -pillarH, pillarW, 0, -pillarW, 0], pGrad);
+        ctx.globalCompositeOperation = 'lighter';
+        glow(ctx, halos[2], 0, -8, 165 * strength, 62, power * 0.88);
+        for (let ri = 0; ri < 3; ri++) {
+          const rr = (32 + ri * 18) + k * (74 + ri * 20);
+          ellipse(ctx, 0, 0, rr, rr * 0.33, null, rgba(ri === 1 ? champ : gold, power * (0.95 - ri * 0.2)), (2.8 - ri * 0.6) * strength);
         }
-      }
-      if (!this.reduced) {
-        const count = perfect ? 20 : 9;
-        for (let j = 0; j < count; j++) {
-          const a = j * 2.39996 + hit.lane * 0.65;
-          const spread = 0.65 + (j % 5) * 0.12;
-          const radius = (18 + 156 * (1 - (1 - k) ** 2)) * spread * strength;
-          const dx = radius * Math.cos(a);
-          const dy = radius * (-0.38 + 0.74 * Math.sin(a)) + k*k * 72 - 12;
-          const size = 4.5 + j % 7;
-          if (j % 3 === 0) glint(ctx, dx, dy, size, WHITE, 1.45);
-          else if (perfect && j % 5 === 0) type(ctx, '♪', dx, dy - 6, 17, rgba(GOLD_INK, power), 'center', ZH_FONT);
-          else diamond(ctx, dx, dy, size * 0.34, size * 0.88, j % 2 ? col : GOLD_INK);
+        if (!this.reduced) {
+          const ncount = perfect ? 10 : 6;
+          for (let j = 0; j < ncount; j++) {
+            const spread = (j - (ncount - 1) * 0.5) * (perfect ? 20 : 16);
+            const lift = 22 + k * (92 + ((j * 19) % 72));
+            const px = spread * (0.6 + k * 0.65) + Math.sin(k * 7 + j) * 8;
+            type(ctx, j % 3 === 0 ? '♫' : '♪', px, -lift, j % 2 === 0 ? 24 : 19, rgba(j % 2 === 0 ? champ : gold, power), 'center', ZH_FONT);
+          }
+          for (let j = 0; j < 10; j++) {
+            const a = -Math.PI * (0.08 + 0.84 * ((j * 0.618) % 1));
+            glint(ctx, Math.cos(a) * (45 + k * 112), Math.sin(a) * (26 + k * 66), (7 + j % 4 * 2) * power, champ, 1.4);
+          }
+        }
+        diamond(ctx, 0, 0, 38 * power * strength, 24 * power * strength, rgba(champ, power * 0.9));
+        glint(ctx, 0, 0, 34 * power * strength, WHITE, 1.3);
+      } else if (fxId === 'fx_petal') {
+        const crimson = '#ff5c8a';
+        const ruby = '#e62b5c';
+        const warm = '#ffbe6b';
+        const pillarH = (perfect ? 265 : 175) * (1 - k * 0.34);
+        const pillarW = (perfect ? 82 : 56) * (1 - k * 0.44);
+        const pGrad = gradient(ctx, 0, -pillarH, 0, 0, [[0, rgba(warm, 0)], [1, rgba(ruby, power * 0.38 * strength)]]);
+        polygon(ctx, [-pillarW * 0.62, -pillarH, pillarW * 0.62, -pillarH, pillarW, 0, -pillarW, 0], pGrad);
+        ctx.globalCompositeOperation = 'lighter';
+        glow(ctx, halos[1], 0, -6, 155 * strength, 58, power * 0.82);
+        ellipse(ctx, 0, 0, 48 + k * 96, 16 + k * 34, null, rgba(crimson, power), 3.4 * strength);
+        ellipse(ctx, 0, 0, 30 + k * 124, 10 + k * 42, null, rgba(warm, power * 0.86), 2.2);
+        if (!this.reduced) {
+          const pcount = perfect ? 16 : 9;
+          for (let j = 0; j < pcount; j++) {
+            const ba = -Math.PI * (0.04 + 0.92 * ((j * 0.547) % 1));
+            const drift = Math.sin(k * 8 + j * 1.3) * 14;
+            const dist = (50 + ((j * 23.1) % 102)) * strength * k;
+            const px = Math.cos(ba) * dist + drift;
+            const py = Math.sin(ba) * dist * 0.78 + k * k * 42;
+            const ps = (9 + (j % 4) * 2.5) * (0.65 + 0.35 * power);
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(ba + k * 2.8 * (j % 2 === 0 ? 1 : -1));
+            ctx.scale(1, 0.58);
+            polygon(ctx, [-ps, 0, -ps * 0.25, -ps * 0.85, ps * 1.15, 0, -ps * 0.25, ps * 0.85], rgba(j % 3 === 0 ? crimson : j % 3 === 1 ? ruby : warm, power));
+            ctx.restore();
+          }
+        }
+        glint(ctx, 0, 0, 30 * power * strength, '#fff9e4', 1.3);
+      } else if (fxId === 'fx_celestial') {
+        const cyan = '#80d8ff';
+        const violet = '#b88cff';
+        const starW = '#eef9ff';
+        const pillarH = (perfect ? 310 : 200) * (1 - k * 0.28);
+        const pillarW = (perfect ? 88 : 58) * (1 - k * 0.42);
+        const pGrad = gradient(ctx, 0, -pillarH, 0, 0, [[0, rgba(violet, 0)], [1, rgba(cyan, power * 0.42 * strength)]]);
+        polygon(ctx, [-pillarW * 0.5, -pillarH, pillarW * 0.5, -pillarH, pillarW, 0, -pillarW, 0], pGrad);
+        ctx.globalCompositeOperation = 'lighter';
+        glow(ctx, halos[0], 0, -8, 165 * strength, 64, power * 0.82);
+        for (let oi = 0; oi < 3; oi++) {
+          ctx.save();
+          ctx.rotate(-0.28 + oi * 0.28);
+          const orx = (48 + oi * 20) + k * (86 + oi * 20);
+          ellipse(ctx, 0, 0, orx, orx * 0.30, null, rgba(oi % 2 === 0 ? cyan : violet, power * 0.9), 2.4 - oi * 0.3);
+          const sa = k * 4.5 + oi * 2.1;
+          glint(ctx, Math.cos(sa) * orx, Math.sin(sa) * orx * 0.30, 10 * power, starW, 1.3);
+          ctx.restore();
+        }
+        if (!this.reduced) {
+          const ccount = perfect ? 16 : 9;
+          for (let j = 0; j < ccount; j++) {
+            const a = -Math.PI * (0.04 + 0.92 * ((j * 0.635) % 1));
+            const dx = Math.cos(a);
+            const dy = Math.sin(a) * 0.82;
+            const dist = (68 + ((j * 21.7) % 94)) * strength * k;
+            const px = dx * dist;
+            const py = dy * dist;
+            const tl = (1 - k) * 42 + 10;
+            polygon(ctx, [px - dx * tl, py - dy * tl, px, py], null, rgba(j % 2 === 0 ? cyan : violet, power * 0.82), 2.5);
+            glint(ctx, px, py, (8 + j % 3 * 3) * power, starW, 1.35);
+          }
+        }
+        glint(ctx, 0, 0, 42 * power * strength, WHITE, 1.3);
+      } else {
+        // Default: fx_prism
+        const pillarH = (perfect ? 290 : 185) * (1 - k * 0.35);
+        const pillarW = (perfect ? 86 : 58) * (1 - k * 0.45);
+        const pGrad = gradient(ctx, 0, -pillarH, 0, 0, [[0, rgba(col, 0)], [1, rgba(col, power * 0.36 * strength)]]);
+        polygon(ctx, [-pillarW * 0.65, -pillarH, pillarW * 0.65, -pillarH, pillarW, 0, -pillarW, 0], pGrad);
+        ctx.globalAlpha = power * strength * 0.92;
+        ctx.drawImage(bursts[index], -195*scale, -180*scale, 390*scale, 242*scale);
+        ctx.globalCompositeOperation = 'lighter';
+        const r = 52 + (1 - (1 - k) ** 3) * (perfect ? 104 : 66);
+        ellipse(ctx, 0, 0, r, r * 0.34, null, col, 3.4);
+        if (perfect) {
+          ellipse(ctx, 0, 0, r * 0.81, r * 0.23, null, WHITE, 2.0);
+          ellipse(ctx, 0, 0, r * 1.24, r * 0.40, null, rgba(tints[pair(hit.lane)], 0.72), 1.8);
+          glow(ctx, halos[2], 0, -8, 128, 52, 0.44);
+          for (const s of [-1, 1]) {
+            polygon(ctx, [s * 18, -5 * power, s * (148 + k * 42), 0, s * 18, 5 * power], rgba(WHITE, power * 0.82));
+          }
+        }
+        if (!this.reduced) {
+          const count = perfect ? 20 : 9;
+          for (let j = 0; j < count; j++) {
+            const a = j * 2.39996 + hit.lane * 0.65;
+            const spread = 0.65 + (j % 5) * 0.12;
+            const radius = (18 + 156 * (1 - (1 - k) ** 2)) * spread * strength;
+            const dx = radius * Math.cos(a);
+            const dy = radius * (-0.38 + 0.74 * Math.sin(a)) + k*k * 72 - 12;
+            const size = 4.5 + j % 7;
+            if (j % 3 === 0) glint(ctx, dx, dy, size, WHITE, 1.45);
+            else if (perfect && j % 5 === 0) type(ctx, '♪', dx, dy - 6, 17, rgba(GOLD_INK, power), 'center', ZH_FONT);
+            else diamond(ctx, dx, dy, size * 0.34, size * 0.88, j % 2 ? col : GOLD_INK);
+          }
         }
       }
       ctx.restore();

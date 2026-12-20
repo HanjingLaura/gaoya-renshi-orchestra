@@ -12,9 +12,7 @@ static var _sys_bold: Font
 static var _tex_cache: Dictionary = {}
 static var _radial_glow_tex: Texture2D = null
 
-# Unified 1:1 2D Paper-Doll Layered Avatar System (512x512 registration canvas).
-# Feet baseline sits uniformly at y = 0.885 of square canvas height; crown sits at y = 0.230.
-const PAPERDOLL_FEET_Y := 0.885
+# Canonical whole-drawn penguin musicians (zero layering, zero clipping).
 
 static func _system_font_fallback(bold: bool) -> Font:
 	if bold:
@@ -94,21 +92,13 @@ static func get_tex(path: String) -> Texture2D:
 			_tex_cache[path] = null
 	return _tex_cache[path]
 
-static func paperdoll_tex(layer_name: String) -> Texture2D:
-	if layer_name.is_empty():
-		return null
-	var path := "res://assets/paperdoll/%s.png" % layer_name
-	return get_tex(path if ResourceLoader.exists(path) else "")
-
-static func costume_icon_tex(cid: String) -> Texture2D:
-	var path := "res://assets/paperdoll/icons/%s.png" % cid
-	return get_tex(path if ResourceLoader.exists(path) else "")
-
-static func penguin_tex(_inst: String) -> Texture2D:
-	return paperdoll_tex("body_base")
-
-static func costume_tex(cid: String) -> Texture2D:
-	return costume_icon_tex(cid)
+static func penguin_tex(inst: String) -> Texture2D:
+	var safe := "flute" if inst.is_empty() else inst
+	var path := "res://assets/penguins/%s.png" % safe
+	var tex := get_tex(path if ResourceLoader.exists(path) else "res://assets/penguins/flute.png")
+	if tex == null:
+		tex = get_tex("res://assets/penguins/flute.png")
+	return tex
 
 # Smooth band-free radial glow texture (128x128 RGBA8)
 static func _get_radial_glow_tex() -> Texture2D:
@@ -185,41 +175,203 @@ static func draw_stage_aura(c: CanvasItem, center: Vector2, radius: float, aura_
 			draw_smooth_glow(c, pt, 10.0, 10.0, Color(m_col.r, m_col.g, m_col.b, 0.42 + p * 0.24))
 			c.draw_circle(pt, 2.6 + p * 0.8, Color(1.0, 0.98, 0.94, 0.92))
 
-# ---- 9-Layer 1:1 Paper-Doll Layered Avatar Renderer (zero drift, split back/front!) ----
-static func _draw_pd_layer(canvas: CanvasItem, rect: Rect2, layer_name: String, mod: Color) -> void:
-	var tex := paperdoll_tex(layer_name)
-	if tex != null:
-		canvas.draw_texture_rect(tex, rect, false, mod)
+	elif aura_id == "aura_baroque":
+		var gold := Color(1.0, 0.84, 0.44)
+		var ivory := Color(1.0, 0.96, 0.82)
+		var amber := Color(0.88, 0.60, 0.20)
+		draw_smooth_glow(c, center, radius * (1.38 + p * 0.14), radius * (1.12 + p * 0.12), Color(gold.r, gold.g, gold.b, 0.28 + p * 0.16))
+		for k in range(16):
+			var ang := TAU * float(k) / 16.0
+			var is_long := (k % 2 == 0)
+			var inner_r := radius * (0.48 if is_long else 0.56)
+			var outer_r := radius * ((1.04 if is_long else 0.86) + p * 0.07)
+			var half_w := (0.068 if is_long else 0.048)
+			var p_left := center + Vector2.from_angle(ang - half_w) * inner_r
+			var p_tip := center + Vector2.from_angle(ang) * outer_r
+			var p_right := center + Vector2.from_angle(ang + half_w) * inner_r
+			var ray_col := Color(gold if is_long else amber, (0.68 if is_long else 0.48) + p * 0.20)
+			c.draw_colored_polygon(PackedVector2Array([p_left, p_tip, p_right]), ray_col)
+		c.draw_arc(center, radius * (0.78 + p * 0.04), 0.0, TAU, 56, Color(gold.r, gold.g, gold.b, 0.72 + p * 0.20), 2.2, true)
+		c.draw_arc(center, radius * (0.92 + p * 0.05), 0.0, TAU, 56, Color(ivory.r, ivory.g, ivory.b, 0.46 + p * 0.18), 1.4, true)
+		for k in range(8):
+			var ang := TAU * float(k) / 8.0 + PI / 8.0
+			var pt := center + Vector2.from_angle(ang) * (radius * (0.92 + p * 0.05))
+			draw_twinkle(c, pt, 6.5 + p * 3.5, Color(ivory, 0.88))
 
-static func draw_dressed_penguin(canvas: CanvasItem, rect: Rect2, inst: String, equipped: Array = [], mod: Color = Color.WHITE, aura_id: String = "aura_none", beat_pulse: float = 0.0, _base_xform: Transform2D = Transform2D.IDENTITY) -> void:
-	var slots := GameData.resolve_equipped_slots(equipped)
-	draw_stage_aura(canvas, rect.position + rect.size * Vector2(0.5, 0.54), rect.size.y * 0.42, aura_id, beat_pulse)
-	var outfit := str(slots["outfit"])
-	var head := str(slots["head"])
-	var face := str(slots["face"])
-	var back := str(slots["back"])
-	var has_inst := not inst.is_empty()
-	# Layer 2: Back accessory (wings / golden laurel crest)
-	if not back.is_empty():
-		_draw_pd_layer(canvas, rect, back, mod)
-	# Layer 3: Outfit back layer (cape drapery / swallowtails)
-	_draw_pd_layer(canvas, rect, "%s_back" % outfit, mod)
-	# Layer 4: Instrument back layer (e.g. trombone rear bell behind collar)
-	if has_inst:
-		_draw_pd_layer(canvas, rect, "inst_%s_back" % inst, mod)
-	# Layer 5: Canonical body base (armless torso when holding an instrument so zero 4-arm glitch!)
-	_draw_pd_layer(canvas, rect, "body_torso" if has_inst else "body_base", mod)
-	# Layer 6: Outfit front layer (shoulder mantle / collar / tuxedo vest / royal tunic)
-	_draw_pd_layer(canvas, rect, "%s_front" % outfit, mod)
-	# Layer 7: Face eyewear (shades / monocle / gold glasses)
-	if not face.is_empty():
-		_draw_pd_layer(canvas, rect, face, mod)
-	# Layer 8: Headwear (fedora / plume / top hat / crown)
-	if not head.is_empty():
-		_draw_pd_layer(canvas, rect, head, mod)
-	# Layer 9: Instrument front layer + gripping flipper-arms
-	if has_inst:
-		_draw_pd_layer(canvas, rect, "inst_%s_front" % inst, mod)
+static func _fx_ellipse(c: CanvasItem, pos: Vector2, rx: float, ry: float, color: Color, weight: float, start: float = 0.0, end: float = TAU) -> void:
+	var points := PackedVector2Array()
+	var segments := maxi(10, ceili(absf(end - start) * 7.0))
+	for k in range(segments + 1):
+		var a := lerpf(start, end, float(k) / float(segments))
+		points.append(pos + Vector2(cos(a) * rx, sin(a) * ry))
+	c.draw_polyline(points, color, weight, true)
+
+static func _fx_spark(c: CanvasItem, pos: Vector2, radius: float, color: Color) -> void:
+	if radius < 1.2:
+		return
+	var shape := PackedVector2Array()
+	for i in range(8):
+		var angle := PI * float(i) * 0.25
+		var r := radius * (1.0 if i % 2 == 0 else 0.22)
+		shape.append(pos + Vector2(cos(angle) * 0.80, sin(angle)) * r)
+	c.draw_colored_polygon(shape, color)
+
+static func draw_hit_fx_burst(c: CanvasItem, center: Vector2, fx_id: String, lane_col: Color, col: Color, progress: float, strength: float = 1.0) -> void:
+	var prog := clampf(progress, 0.0, 1.0)
+	var k := 1.0 - pow(1.0 - prog, 2.3)
+	var fade := pow(1.0 - prog, 1.45)
+	if fade <= 0.01:
+		return
+	var flare := 0.70 + strength * 0.36
+	var cream := Color("fff9e4")
+	var gold := Color("ffd670")
+	match fx_id:
+		"fx_gold_notes":
+			var champ := Color("fff4cf")
+			var pillar_h := (275.0 if strength >= 1.0 else 180.0) * (1.0 - k * 0.30)
+			var pillar_w := (84.0 if strength >= 1.0 else 56.0) * (1.0 - k * 0.40)
+			var top_pt := center + Vector2(0.0, -pillar_h)
+			c.draw_polygon(
+				PackedVector2Array([top_pt + Vector2(-pillar_w * 0.58, 0), top_pt + Vector2(pillar_w * 0.58, 0), center + Vector2(pillar_w, 0), center + Vector2(-pillar_w, 0)]),
+				PackedColorArray([Color(gold, 0.0), Color(gold, 0.0), Color(gold, fade * 0.42), Color(gold, fade * 0.42)])
+			)
+			draw_smooth_glow(c, center, 185.0 * flare, 74.0, Color(gold, fade * 0.96))
+			draw_smooth_glow(c, center, 92.0, 38.0, Color(champ, fade))
+			# Three golden staff concentric wave rings.
+			for ri in range(3):
+				var rr := (32.0 + float(ri) * 18.0) + k * (74.0 + float(ri) * 20.0)
+				_fx_ellipse(c, center, rr, rr * 0.33, Color(champ if ri == 1 else gold, fade * (0.95 - float(ri) * 0.2)), (2.8 - float(ri) * 0.6) * flare)
+			# Rising glowing musical notes & golden dust.
+			var f_note := font_bold()
+			var ncount := 10 if strength >= 1.0 else 6
+			for i in range(ncount):
+				var spread := (float(i) - float(ncount - 1) * 0.5) * (20.0 if strength >= 1.0 else 16.0)
+				var lift := 22.0 + k * (92.0 + float((i * 19) % 72))
+				var pt := center + Vector2(spread * (0.6 + k * 0.65) + sin(prog * 7.0 + float(i)) * 8.0, -lift)
+				var glyph := "♫" if (i % 3 == 0) else "♪"
+				var sz := (24 if (i % 2 == 0) else 19)
+				draw_smooth_glow(c, pt, 16.0, 16.0, Color(gold, fade * 0.48))
+				c.draw_string(f_note, pt + Vector2(-7.0, 7.0), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(champ if i % 2 == 0 else gold, fade))
+			for j in range(12):
+				var a := -PI * (0.08 + 0.84 * fposmod(float(j) * 0.618, 1.0))
+				var pt := center + Vector2(cos(a) * (45.0 + k * 112.0), sin(a) * (26.0 + k * 66.0))
+				_fx_spark(c, pt, (8.0 + float(j % 4) * 2.0) * fade, Color(champ, fade))
+			# Warm ivory core diamond burst.
+			var dr := 34.0 * fade * flare
+			c.draw_colored_polygon(PackedVector2Array([center + Vector2(0, -dr), center + Vector2(dr * 1.4, 0), center + Vector2(0, dr), center + Vector2(-dr * 1.4, 0)]), Color(champ, fade * 0.90))
+			_fx_spark(c, center, 44.0 * fade * strength, Color(Color.WHITE, fade))
+		"fx_petal":
+			var crimson := Color("ff5c8a")
+			var ruby := Color("e62b5c")
+			var warm := Color("ffbe6b")
+			var pillar_h := (265.0 if strength >= 1.0 else 175.0) * (1.0 - k * 0.34)
+			var pillar_w := (82.0 if strength >= 1.0 else 56.0) * (1.0 - k * 0.44)
+			var top_pt := center + Vector2(0.0, -pillar_h)
+			c.draw_polygon(
+				PackedVector2Array([top_pt + Vector2(-pillar_w * 0.62, 0), top_pt + Vector2(pillar_w * 0.62, 0), center + Vector2(pillar_w, 0), center + Vector2(-pillar_w, 0)]),
+				PackedColorArray([Color(warm, 0.0), Color(warm, 0.0), Color(ruby, fade * 0.38), Color(ruby, fade * 0.38)])
+			)
+			draw_smooth_glow(c, center, 180.0 * flare, 72.0, Color(crimson, fade * 0.94))
+			draw_smooth_glow(c, center, 86.0, 36.0, Color(warm, fade * 0.85))
+			_fx_ellipse(c, center, 48.0 + k * 96.0, 16.0 + k * 34.0, Color(crimson, fade), 3.4 * flare)
+			_fx_ellipse(c, center, 30.0 + k * 124.0, 10.0 + k * 42.0, Color(warm, fade * 0.86), 2.2)
+			# 16 fluttering curved rose petals with angular drift.
+			var pcount := 16 if strength >= 1.0 else 9
+			for i in range(pcount):
+				var base_a := -PI * (0.04 + 0.92 * fposmod(float(i) * 0.547, 1.0))
+				var drift := sin(prog * 8.0 + float(i) * 1.3) * 14.0
+				var dist := (50.0 + fposmod(float(i) * 23.1, 102.0)) * flare * k
+				var pt := center + Vector2(cos(base_a) * dist + drift, sin(base_a) * dist * 0.78 + prog * prog * 42.0)
+				var rot := base_a + prog * 2.8 * (1.0 if i % 2 == 0 else -1.0)
+				var ps := (9.5 + float(i % 4) * 2.5) * (0.65 + 0.35 * fade)
+				var petal := PackedVector2Array([
+					pt + Vector2(-ps, 0).rotated(rot),
+					pt + Vector2(-ps * 0.25, -ps * 0.85 * 0.58).rotated(rot),
+					pt + Vector2(ps * 1.15, 0).rotated(rot),
+					pt + Vector2(-ps * 0.25, ps * 0.85 * 0.58).rotated(rot),
+				])
+				var pcol := crimson if (i % 3 == 0) else (ruby if (i % 3 == 1) else warm)
+				c.draw_colored_polygon(petal, Color(pcol, fade))
+			for j in range(10):
+				var a := -PI * (0.1 + 0.8 * float(j) / 9.0)
+				var pt := center + Vector2(cos(a) * (40.0 + k * 90.0), sin(a) * (24.0 + k * 56.0))
+				c.draw_circle(pt, 3.0 * fade, Color(warm, fade), true, -1.0, true)
+			_fx_spark(c, center, 42.0 * fade * strength, Color(cream, fade))
+		"fx_celestial":
+			var cyan := Color("80d8ff")
+			var violet := Color("b88cff")
+			var star_w := Color("eef9ff")
+			var pillar_h := (310.0 if strength >= 1.0 else 200.0) * (1.0 - k * 0.28)
+			var pillar_w := (88.0 if strength >= 1.0 else 58.0) * (1.0 - k * 0.42)
+			var top_pt := center + Vector2(0.0, -pillar_h)
+			c.draw_polygon(
+				PackedVector2Array([top_pt + Vector2(-pillar_w * 0.50, 0), top_pt + Vector2(pillar_w * 0.50, 0), center + Vector2(pillar_w, 0), center + Vector2(-pillar_w, 0)]),
+				PackedColorArray([Color(violet, 0.0), Color(violet, 0.0), Color(cyan, fade * 0.42), Color(cyan, fade * 0.42)])
+			)
+			draw_smooth_glow(c, center, 195.0 * flare, 78.0, Color(violet, fade * 0.84))
+			draw_smooth_glow(c, center, 130.0 * flare, 54.0, Color(cyan, fade * 0.90))
+			# Three tilted star-orbit rings (pure point transform so caller transforms remain intact).
+			for oi in range(3):
+				var tilt := (-0.28 + float(oi) * 0.28)
+				var orx := (48.0 + float(oi) * 20.0) + k * (86.0 + float(oi) * 20.0)
+				var ory := orx * 0.30
+				var ring_pts := PackedVector2Array()
+				for si in range(41):
+					var ra := TAU * float(si) / 40.0
+					ring_pts.append(center + Vector2(cos(ra) * orx, sin(ra) * ory).rotated(tilt))
+				c.draw_polyline(ring_pts, Color(cyan if oi % 2 == 0 else violet, fade * 0.90), 2.4 - float(oi) * 0.3, true)
+				var star_ang := prog * 4.5 + float(oi) * 2.1
+				_fx_spark(c, center + Vector2(cos(star_ang) * orx, sin(star_ang) * ory).rotated(tilt), 11.0 * fade, Color(star_w, fade))
+			# Streaming comet-tail rays & sharp diamond starbursts.
+			var ccount := 16 if strength >= 1.0 else 9
+			for i in range(ccount):
+				var a := -PI * (0.04 + 0.92 * fposmod(float(i) * 0.635, 1.0))
+				var dir := Vector2(cos(a), sin(a) * 0.82)
+				var dist := (68.0 + fposmod(float(i) * 21.7, 94.0)) * flare
+				var p := center + dir * dist * k
+				var tail := p - dir * ((1.0 - k) * 42.0 + 10.0)
+				var rcol := cyan if (i % 2 == 0) else violet
+				c.draw_line(tail, p, Color(rcol, fade * 0.82), 2.6, true)
+				_fx_spark(c, p, (9.0 + float(i % 3) * 3.0) * fade, Color(star_w, fade))
+			_fx_spark(c, center, 56.0 * fade * strength, Color(Color.WHITE, fade))
+			_fx_spark(c, center, 34.0 * fade * strength, Color(cyan, fade))
+		_:
+			# Default: "fx_prism" — crisp crystal pillar, double shockwaves, shards & flare wings.
+			var pillar_h := (290.0 if strength >= 1.0 else 190.0) * (1.0 - k * 0.35)
+			var pillar_w := (86.0 if strength >= 1.0 else 60.0) * (1.0 - k * 0.45)
+			var top_pt := center + Vector2(0.0, -pillar_h)
+			c.draw_polygon(
+				PackedVector2Array([top_pt + Vector2(-pillar_w * 0.65, 0), top_pt + Vector2(pillar_w * 0.65, 0), center + Vector2(pillar_w, 0), center + Vector2(-pillar_w, 0)]),
+				PackedColorArray([Color(lane_col, 0.0), Color(lane_col, 0.0), Color(col, fade * 0.34), Color(col, fade * 0.34)])
+			)
+			draw_smooth_glow(c, center, 190.0 * flare, 78, Color(col, fade * 0.98))
+			draw_smooth_glow(c, center, 98, 42, Color(cream, fade))
+			_fx_ellipse(c, center, 52 + k * 98, 17 + k * 42, Color(col, fade), 3.8 * flare)
+			_fx_ellipse(c, center, 34 + k * 84, 11 + k * 30, Color(Color.WHITE, fade * 0.94), 2.2)
+			if strength >= 1.0:
+				_fx_ellipse(c, center, 68 + k * 126, 22 + k * 54, Color(lane_col, fade * 0.72), 2.0)
+			for i in range(18 if strength >= 1.0 else 9):
+				var a := -PI * (0.05 + 0.90 * fposmod(float(i) * 0.58, 1.0))
+				var dir := Vector2(cos(a), sin(a) * 0.76)
+				var dist := (64.0 + fposmod(i * 19.37, 86.0)) * flare
+				var p := center + dir * dist * k + Vector2(0, prog * prog * 34)
+				var ray := Color(col if i % 3 else lane_col, fade)
+				var streak := (1.0 - k) * (24.0 + float(i % 3) * 12)
+				var side := dir.orthogonal() * 2.5
+				c.draw_colored_polygon(PackedVector2Array([p - side, p - dir * streak, p + side, p + dir * 6.0]), ray)
+				if i % 3 == 0:
+					_fx_spark(c, p + dir * 11, 9.5 * fade, Color(cream, fade))
+				elif strength >= 1.0 and i % 5 == 0:
+					c.draw_string(font_bold(), p + Vector2(-5.0, -4.0), "♪", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(gold, fade))
+			_fx_spark(c, center, fade * 48.0 * strength, Color(Color.WHITE, fade))
+			if strength >= 1.0:
+				for sx in [-1.0, 1.0]:
+					c.draw_colored_polygon(PackedVector2Array([
+						center + Vector2(sx * 16.0, -5.0 * fade),
+						center + Vector2(sx * (148.0 + k * 42.0), 0.0),
+						center + Vector2(sx * 16.0, 5.0 * fade),
+					]), Color(cream, fade * 0.82))
+			c.draw_line(center - Vector2(126, 0), center + Vector2(126, 0), Color(cream, fade), 3.2, true)
 
 const GOLD := Color("#ffe298")
 const ICE := Color("#8af2ff")
@@ -289,19 +441,28 @@ static func draw_podium(c: CanvasItem, feet: Vector2, radius: float, tint: Color
 		draw_twinkle(c, pos, 3.0 + 3.0 * pulse, PAPER)
 
 static func foot_drop(_inst: String) -> float:
-	# Canonical 1:1 paper-doll canvas plants all feet uniformly at y = PAPERDOLL_FEET_Y.
+	# All 10 whole-drawn penguin sprites are bottom-trimmed uniformly.
 	return 0.0
 
-static func draw_soloist(c: CanvasItem, inst: String, equipped: Array, aura: String, feet: Vector2, h: float, radius: float, tint: Color, pulse: float, t: float) -> void:
-	# h is the visible body height (~0.66 of the 1:1 registration square); size square uniformly so hats/wings/drums fit!
-	var box := minf(h * 1.48, radius * (2.60 if inst == "drum_kit" else 2.50))
+static func draw_soloist(c: CanvasItem, inst: String, aura: String, feet: Vector2, h: float, radius: float, tint: Color, pulse: float, t: float, mod: Color = Color.WHITE) -> void:
+	var tex := penguin_tex(inst)
+	if tex == null:
+		return
+	var asp := tex.get_size().aspect()
+	var draw_h := h
+	var draw_w := draw_h * asp
+	var max_w := radius * 2.25
+	if draw_w > max_w:
+		var k := max_w / draw_w
+		draw_w *= k
+		draw_h *= k
 	var grounded := inst in ["piano", "snare_drum", "drum_kit", "cello"]
-	draw_stage_spotlight(c, feet - Vector2(0.0, box * 0.36), radius * 1.45, box * 0.56, 0.19 + pulse * 0.08, tint)
+	draw_stage_spotlight(c, feet - Vector2(0.0, draw_h * 0.45), radius * 1.45, draw_h * 0.62, 0.19 + pulse * 0.08, tint)
 	draw_podium(c, feet, radius, tint, pulse, t)
-	var position := Vector2(-box * 0.5, -box * PAPERDOLL_FEET_Y)
 	var base := Transform2D(0.0, feet) if grounded else Transform2D(sin(t * 2.5) * 0.009, feet + Vector2(0.0, -pulse * 3.6))
 	c.draw_set_transform_matrix(base)
-	draw_dressed_penguin(c, Rect2(position, Vector2(box, box)), inst, equipped, Color.WHITE, aura, pulse, base)
+	draw_stage_aura(c, Vector2(0.0, -draw_h * 0.50), draw_h * 0.56, aura, pulse)
+	c.draw_texture_rect(tex, Rect2(-draw_w * 0.5, -draw_h * 0.97, draw_w, draw_h), false, mod)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 static func action(parent: Control, rect: Rect2, text: String, callback: Callable, variant: String = "secondary", font_size: int = 19) -> Button:

@@ -168,30 +168,12 @@ const AVATAR_CHOICES := [
 	"oboe", "violin", "cello", "piano", "snare_drum",
 ]
 
-# Unified 4-slot 2D Paper-Doll wardrobe (identical IDs & prices across Godot & Web).
-const DEFAULT_COSTUMES := ["outfit_classic", "hat_fedora", "face_shades"]
-
-const COSTUME_SLOTS := [
-	{"id": "outfit", "label": "礼服披风", "default": "outfit_classic"},
-	{"id": "head", "label": "礼帽头饰", "default": "hat_fedora"},
-	{"id": "face", "label": "眼镜面饰", "default": "face_shades"},
-	{"id": "back", "label": "荣耀背饰", "default": ""},
-]
-
-const COSTUMES := [
-	{"id": "outfit_classic", "name": "经典白领领带", "price": 0, "slot": "outfit", "has_back": false, "is_default": true, "desc": "笔挺白衬衫领与丝绸黑领带，高雅人士经典标志"},
-	{"id": "outfit_tuxedo", "name": "绯红玫瑰燕尾服", "price": 40, "slot": "outfit", "has_back": true, "is_default": false, "desc": "缎面翻领无袖燕尾马甲，配白褶衬衫与绯红胸花"},
-	{"id": "outfit_cape", "name": "交响大师披风", "price": 60, "slot": "outfit", "has_back": true, "is_default": false, "desc": "藏蓝丝绒金纹披肩搭深红里衬，贴合双肩随演奏舒展"},
-	{"id": "outfit_royal", "name": "皇家金色指挥服", "price": 80, "slot": "outfit", "has_back": true, "is_default": false, "desc": "象牙白双排扣鎏金指挥礼服，斜佩绯红礼仪绶带"},
-	{"id": "hat_fedora", "name": "经典黑礼帽", "price": 0, "slot": "head", "has_back": false, "is_default": true, "desc": "哑光羊毛呢绅士礼帽配深缎帽带，经典造型标配"},
-	{"id": "hat_plume", "name": "孔雀翎羽礼帽", "price": 35, "slot": "head", "has_back": false, "is_default": false, "desc": "黑礼帽帽带斜插翡翠孔雀翎羽与金色高音谱号别针"},
-	{"id": "hat_tophat", "name": "维也纳高顶礼帽", "price": 55, "slot": "head", "has_back": false, "is_default": false, "desc": "丝光黑高顶礼帽配香槟金缎带与精致竖琴扣"},
-	{"id": "hat_crown", "name": "首席金桂冠冕", "price": 75, "slot": "head", "has_back": false, "is_default": false, "desc": "绯红丝绒穹顶与古金雕花冠冕，镶嵌蓝宝与珍珠"},
-	{"id": "face_shades", "name": "经典黑墨镜", "price": 0, "slot": "face", "has_back": false, "is_default": true, "desc": "高光黑框墨镜配柔和反光镜片，淡定绅士气场"},
-	{"id": "face_monocle", "name": "维也纳单片镜", "price": 40, "slot": "face", "has_back": false, "is_default": false, "desc": "古金圆框单片镜配细金垂链，典雅学院派风范"},
-	{"id": "face_gold_glasses", "name": "金丝演奏眼镜", "price": 50, "slot": "face", "has_back": false, "is_default": false, "desc": "纤细香槟金圆框平光镜，清晰映出灵动双眸"},
-	{"id": "back_crest", "name": "金桂乐章背环", "price": 70, "slot": "back", "has_back": true, "is_default": false, "desc": "金桂高音谱号与指挥棒荣耀背饰，环映于乐手身后"},
-	{"id": "back_wings", "name": "星辉交响音翼", "price": 90, "slot": "back", "has_back": true, "is_default": false, "desc": "藏蓝丝绒与鎏金羽翼对称绽放，随节拍熠熠生辉"},
+# Stage customization: 4 zero-clipping procedural Hit FX styles, 4 concert themes, and 4 stage auras.
+const HIT_FX := [
+	{"id": "fx_prism", "name": "星辉棱镜", "price": 0, "color": Color(0.38, 0.87, 1.0), "secondary": Color(1.0, 0.44, 0.75), "desc": "冰蓝与玫粉水晶光柱、双层星芒与棱镜碎片爆闪"},
+	{"id": "fx_gold_notes", "name": "金色乐章", "price": 50, "color": Color(1.0, 0.84, 0.44), "secondary": Color(1.0, 0.96, 0.82), "desc": "击打迸发鎏金音符粒子、暖金五线波纹与香槟光柱"},
+	{"id": "fx_petal", "name": "绯红花雨", "price": 75, "color": Color(1.0, 0.42, 0.56), "secondary": Color(1.0, 0.78, 0.48), "desc": "歌剧院绯红玫瑰花瓣、暖金星火与红金双环冲击波"},
+	{"id": "fx_celestial", "name": "银河星爆", "price": 100, "color": Color(0.54, 0.80, 1.0), "secondary": Color(0.76, 0.56, 1.0), "desc": "璀璨星轨双环、极光彗星拖尾与钻石四角星爆"},
 ]
 
 const THEMES := [
@@ -241,6 +223,7 @@ const AURAS := [
 	{"id": "aura_none", "name": "素雅聚光", "price": 0, "color": Color(0.957, 0.788, 0.420), "desc": "经典暖金舞台顶光柔和烘托"},
 	{"id": "aura_staff", "name": "金色音符环", "price": 45, "color": Color(0.961, 0.808, 0.455), "desc": "金色五线乐环与律动音符环绕企鹅"},
 	{"id": "aura_starlight", "name": "星辉礼赞", "price": 75, "color": Color(0.608, 0.847, 1.0), "desc": "璀璨星辰光束随演奏节拍绽放"},
+	{"id": "aura_baroque", "name": "殿堂金芒", "price": 100, "color": Color(1.0, 0.84, 0.44), "desc": "巴洛克放射金轮与暖金光尘加冕独奏舞台"},
 ]
 
 const TASK_DEFS := [
@@ -267,10 +250,10 @@ const TASK_DEFS := [
 	},
 	{
 		"id": "task_dress_up",
-		"title": "为乐手换一次装扮",
+		"title": "更换一次舞台定制",
 		"reward": 30,
 		"target": 1,
-		"metric": "costumes_equipped_count",
+		"metric": "customizations_equipped_count",
 	},
 	{
 		"id": "task_three_star",
@@ -318,8 +301,8 @@ func _make_default_profile(nickname: String, password: String, avatar: String) -
 		"password": password,
 		"avatar": avatar,
 		"coins": 80,
-		"owned_costumes": DEFAULT_COSTUMES.duplicate(),
-		"equipped_costumes": DEFAULT_COSTUMES.duplicate(),
+		"owned_hit_fx": ["fx_prism"],
+		"equipped_hit_fx": "fx_prism",
 		"owned_themes": ["theme_classic"],
 		"equipped_theme": "theme_classic",
 		"owned_auras": ["aura_none"],
@@ -333,7 +316,7 @@ func _make_default_profile(nickname: String, password: String, avatar: String) -
 		"claimed_tasks": [],
 		"stats": {
 			"plays_passed": 0,
-			"costumes_equipped_count": 0,
+			"customizations_equipped_count": 0,
 			"three_star_clears": 0,
 		},
 		"friends": [], # Array of real local account nicknames ONLY (no mocks!)
@@ -367,44 +350,50 @@ func load_save() -> void:
 				prof[field] = defaults[field]
 		if not prof["avatar"] in AVATAR_CHOICES:
 			prof["avatar"] = "flute"
-		var legacy_map := {
-			"baton": "back_crest",
-			"crest": "back_crest",
-			"cape": "outfit_cape",
-			"feather": "hat_plume",
-			"monocle": "face_monocle",
-			"rose": "outfit_tuxedo",
-		}
-		var valid_ids := {}
-		for c in COSTUMES:
-			valid_ids[c["id"]] = true
-		var owned_migrated: Array = DEFAULT_COSTUMES.duplicate()
-		for raw_cid in prof.get("owned_costumes", []):
-			var cid := str(raw_cid)
-			cid = str(legacy_map.get(cid, cid))
-			if valid_ids.has(cid) and not (cid in owned_migrated):
-				owned_migrated.append(cid)
-		prof["owned_costumes"] = owned_migrated
-		var eq_slots := {"outfit": "outfit_classic", "head": "hat_fedora", "face": "face_shades", "back": ""}
-		for raw_cid in prof.get("equipped_costumes", []):
-			var cid := str(raw_cid)
-			cid = str(legacy_map.get(cid, cid))
-			if cid in owned_migrated:
-				var cdef := get_costume_by_id(cid)
-				if not cdef.is_empty():
-					eq_slots[str(cdef["slot"])] = cid
-		var eq_clean: Array = [eq_slots["outfit"], eq_slots["head"], eq_slots["face"]]
-		if not str(eq_slots["back"]).is_empty():
-			eq_clean.append(eq_slots["back"])
-		prof["equipped_costumes"] = eq_clean
-		if not "theme_classic" in prof["owned_themes"]:
-			prof["owned_themes"].append("theme_classic")
-		if not str(prof["equipped_theme"]) in prof["owned_themes"]:
+		# Cleanly drop obsolete character dress-up keys while keeping progress, coins, themes, auras & friends.
+		prof.erase("owned_costumes")
+		prof.erase("equipped_costumes")
+		var valid_fx := {}
+		for fx in HIT_FX:
+			valid_fx[str(fx["id"])] = true
+		var owned_fx: Array = ["fx_prism"]
+		for raw_fid in prof.get("owned_hit_fx", []):
+			var fid := str(raw_fid)
+			if valid_fx.has(fid) and not (fid in owned_fx):
+				owned_fx.append(fid)
+		prof["owned_hit_fx"] = owned_fx
+		if not (str(prof.get("equipped_hit_fx", "fx_prism")) in owned_fx):
+			prof["equipped_hit_fx"] = "fx_prism"
+		var valid_themes := {}
+		for th in THEMES:
+			valid_themes[str(th["id"])] = true
+		var clean_themes: Array = ["theme_classic"]
+		for raw_tid in prof.get("owned_themes", []):
+			var tid := str(raw_tid)
+			if valid_themes.has(tid) and not (tid in clean_themes):
+				clean_themes.append(tid)
+		prof["owned_themes"] = clean_themes
+		if not (str(prof.get("equipped_theme", "theme_classic")) in clean_themes):
 			prof["equipped_theme"] = "theme_classic"
-		if not "aura_none" in prof["owned_auras"]:
-			prof["owned_auras"].append("aura_none")
-		if not str(prof["equipped_aura"]) in prof["owned_auras"]:
+		var valid_auras := {}
+		for au in AURAS:
+			valid_auras[str(au["id"])] = true
+		var clean_auras: Array = ["aura_none"]
+		for raw_aid in prof.get("owned_auras", []):
+			var aid := str(raw_aid)
+			if valid_auras.has(aid) and not (aid in clean_auras):
+				clean_auras.append(aid)
+		prof["owned_auras"] = clean_auras
+		if not (str(prof.get("equipped_aura", "aura_none")) in clean_auras):
 			prof["equipped_aura"] = "aura_none"
+		var stats_dict: Dictionary = prof.get("stats", {})
+		var migrated_custom := maxi(
+			int(stats_dict.get("customizations_equipped_count", 0)),
+			int(stats_dict.get("costumes_equipped_count", 0))
+		)
+		stats_dict["customizations_equipped_count"] = migrated_custom
+		stats_dict.erase("costumes_equipped_count")
+		prof["stats"] = stats_dict
 		var raw_friends = prof.get("friends", [])
 		var clean_friends: Array = []
 		if typeof(raw_friends) == TYPE_ARRAY:
@@ -573,6 +562,12 @@ func get_total_stars() -> Dictionary:
 			earned += get_part_stars(lid, str(inst))
 	return {"earned": earned, "max": max_s}
 
+func get_hit_fx_by_id(fid: String) -> Dictionary:
+	for fx in HIT_FX:
+		if fx["id"] == fid:
+			return fx
+	return HIT_FX[0]
+
 func get_theme_by_id(tid: String) -> Dictionary:
 	for th in THEMES:
 		if th["id"] == tid:
@@ -584,6 +579,10 @@ func get_aura_by_id(aid: String) -> Dictionary:
 		if au["id"] == aid:
 			return au
 	return AURAS[0]
+
+func get_equipped_hit_fx() -> Dictionary:
+	var prof := get_profile()
+	return get_hit_fx_by_id(str(prof.get("equipped_hit_fx", "fx_prism")))
 
 func get_equipped_theme() -> Dictionary:
 	var prof := get_profile()
@@ -619,6 +618,29 @@ func update_settings(partial: Dictionary) -> Dictionary:
 		save_data()
 	return cur
 
+func buy_or_equip_hit_fx(fid: String) -> Dictionary:
+	var prof := get_profile()
+	var owned: Array = prof.get("owned_hit_fx", ["fx_prism"])
+	var fx := get_hit_fx_by_id(fid)
+	if fx["id"] != fid:
+		return {"ok": false, "msg": "未找到该打击特效"}
+	if not (fid in owned):
+		var price := int(fx["price"])
+		var coins := int(prof.get("coins", 0))
+		if coins < price:
+			return {"ok": false, "msg": "游戏币不足，还差 %d 枚" % (price - coins)}
+		prof["coins"] = coins - price
+		owned.append(fid)
+		prof["owned_hit_fx"] = owned
+	prof["equipped_hit_fx"] = fid
+	if fid != "fx_prism":
+		var stats: Dictionary = prof.get("stats", {})
+		stats["customizations_equipped_count"] = maxi(1, int(stats.get("customizations_equipped_count", 0)))
+		prof["stats"] = stats
+	if is_logged_in():
+		save_data()
+	return {"ok": true, "msg": "已启用打击特效「%s」" % fx["name"]}
+
 func buy_or_equip_theme(tid: String) -> Dictionary:
 	var prof := get_profile()
 	var owned: Array = prof.get("owned_themes", ["theme_classic"])
@@ -636,7 +658,7 @@ func buy_or_equip_theme(tid: String) -> Dictionary:
 	prof["equipped_theme"] = tid
 	if tid != "theme_classic":
 		var stats: Dictionary = prof.get("stats", {})
-		stats["costumes_equipped_count"] = maxi(1, int(stats.get("costumes_equipped_count", 0)))
+		stats["customizations_equipped_count"] = maxi(1, int(stats.get("customizations_equipped_count", 0)))
 		prof["stats"] = stats
 	if is_logged_in():
 		save_data()
@@ -659,7 +681,7 @@ func buy_or_equip_aura(aid: String) -> Dictionary:
 	prof["equipped_aura"] = aid
 	if aid != "aura_none":
 		var stats: Dictionary = prof.get("stats", {})
-		stats["costumes_equipped_count"] = maxi(1, int(stats.get("costumes_equipped_count", 0)))
+		stats["customizations_equipped_count"] = maxi(1, int(stats.get("customizations_equipped_count", 0)))
 		prof["stats"] = stats
 	if is_logged_in():
 		save_data()
@@ -780,8 +802,8 @@ func get_task_progress(task_def: Dictionary) -> int:
 	match metric:
 		"plays_passed":
 			return int(stats.get("plays_passed", 0))
-		"costumes_equipped_count":
-			return int(stats.get("costumes_equipped_count", 0))
+		"customizations_equipped_count", "costumes_equipped_count":
+			return maxi(int(stats.get("customizations_equipped_count", 0)), int(stats.get("costumes_equipped_count", 0)))
 		"three_star_clears":
 			return int(stats.get("three_star_clears", 0))
 		"unlocked_parts":
@@ -818,91 +840,6 @@ func claim_task(task_id: String) -> bool:
 				return true
 	return false
 
-func get_costume_by_id(costume_id: String) -> Dictionary:
-	for c in COSTUMES:
-		if c["id"] == costume_id:
-			return c
-	return {}
-
-func get_default_for_slot(slot_id: String) -> String:
-	for s in COSTUME_SLOTS:
-		if s["id"] == slot_id:
-			return str(s["default"])
-	return ""
-
-func resolve_equipped_slots(equipped: Array) -> Dictionary:
-	var slots := {"outfit": "outfit_classic", "head": "hat_fedora", "face": "face_shades", "back": ""}
-	for raw_cid in equipped:
-		var item := get_costume_by_id(str(raw_cid))
-		if not item.is_empty():
-			slots[str(item["slot"])] = str(item["id"])
-	return slots
-
-func is_default_costumes(equipped: Array) -> bool:
-	var s := resolve_equipped_slots(equipped)
-	return s["outfit"] == "outfit_classic" and s["head"] == "hat_fedora" and s["face"] == "face_shades" and str(s["back"]).is_empty()
-
-func buy_or_toggle_costume(costume_id: String) -> Dictionary:
-	var prof := get_profile()
-	var owned: Array = prof.get("owned_costumes", DEFAULT_COSTUMES.duplicate())
-	var equipped: Array = prof.get("equipped_costumes", DEFAULT_COSTUMES.duplicate())
-	var item := get_costume_by_id(costume_id)
-	if item.is_empty():
-		return {"ok": false, "msg": "未找到该装扮"}
-
-	if not (costume_id in owned):
-		var price := int(item["price"])
-		var coins := int(prof.get("coins", 0))
-		if coins < price:
-			return {"ok": false, "msg": "游戏币不足，还差 %d 枚" % (price - coins)}
-		prof["coins"] = coins - price
-		owned.append(costume_id)
-		prof["owned_costumes"] = owned
-		_equip_slot(equipped, item)
-		prof["equipped_costumes"] = equipped
-		var stats: Dictionary = prof.get("stats", {})
-		stats["costumes_equipped_count"] = int(stats.get("costumes_equipped_count", 0)) + 1
-		prof["stats"] = stats
-		if is_logged_in():
-			save_data()
-		return {"ok": true, "action": "bought", "msg": "已收下并穿戴「%s」" % item["name"]}
-	else:
-		if costume_id in equipped:
-			var slot := str(item["slot"])
-			var fallback := get_default_for_slot(slot)
-			if costume_id == fallback and not fallback.is_empty():
-				return {"ok": true, "action": "kept", "msg": "已是默认经典装扮"}
-			equipped.erase(costume_id)
-			if not fallback.is_empty() and not (fallback in equipped):
-				equipped.append(fallback)
-			prof["equipped_costumes"] = equipped
-			if is_logged_in():
-				save_data()
-			var tip := "已卸下「%s」" % item["name"] if fallback.is_empty() else "已切回经典默认装扮"
-			return {"ok": true, "action": "unequipped", "msg": tip}
-		else:
-			_equip_slot(equipped, item)
-			prof["equipped_costumes"] = equipped
-			var stats: Dictionary = prof.get("stats", {})
-			stats["costumes_equipped_count"] = int(stats.get("costumes_equipped_count", 0)) + 1
-			prof["stats"] = stats
-			if is_logged_in():
-				save_data()
-			return {"ok": true, "action": "equipped", "msg": "已穿戴「%s」" % item["name"]}
-
-func unequip_all_costumes() -> void:
-	var prof := get_profile()
-	prof["equipped_costumes"] = DEFAULT_COSTUMES.duplicate()
-	if is_logged_in():
-		save_data()
-
-func _equip_slot(equipped: Array, item: Dictionary) -> void:
-	var slot: String = item["slot"]
-	for c in COSTUMES:
-		if c["slot"] == slot and c["id"] in equipped:
-			equipped.erase(c["id"])
-	equipped.append(item["id"])
-
 # Live friend card resolution from REAL registered local accounts ONLY (NO fake guests!).
 func get_friend_cards() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -931,7 +868,8 @@ func _build_account_card(acc: Dictionary) -> Dictionary:
 	return {
 		"nickname": str(acc.get("nickname", "")),
 		"avatar": str(acc.get("avatar", "flute")),
-		"costumes": (acc.get("equipped_costumes", []) as Array).duplicate(),
+		"theme": str(acc.get("equipped_theme", "theme_classic")),
+		"hit_fx": str(acc.get("equipped_hit_fx", "fx_prism")),
 		"aura": str(acc.get("equipped_aura", "aura_none")),
 		"finished": fin,
 		"stars": total_stars,

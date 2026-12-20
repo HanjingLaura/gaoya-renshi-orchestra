@@ -125,7 +125,7 @@
           </button>
           <nav class="lobby-dock" aria-label="大厅">
             <button type="button" id="hotspot-levels" title="曲库 (L)" aria-keyshortcuts="l" data-nav="levels"><img src="assets/art/levels.webp" alt="">曲库</button>
-            <button type="button" id="hotspot-costumes" data-nav="costumes"><img src="assets/art/costumes.webp" alt="">装扮</button>
+            <button type="button" id="hotspot-costumes" data-nav="costumes"><img src="assets/art/costumes.webp" alt="">定制</button>
             <button type="button" id="hotspot-tasks" data-nav="tasks"><img src="assets/art/tasks.webp" alt="">任务<span class="claim-dot hidden" id="start-task-dot" aria-label="有可领取奖励"></span></button>
             <button type="button" id="hotspot-friends" data-nav="friends"><img src="assets/art/friends.webp" alt="">乐友</button>
           </nav>
@@ -258,7 +258,7 @@
             <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
           </div>
           <button type="button" class="conductor-btn glass-panel" id="btn-ensemble-play">
-            <img src="assets/paperdoll/icons/back_crest.png" alt="" class="conductor-crest-img" />
+            <img src="assets/art/medal.webp" alt="" class="conductor-crest-img" />
             <span class="conductor-copy">
               <span class="conductor-kicker" id="ensemble-kicker"></span>
               <span class="conductor-label" id="ensemble-label">合奏试听</span>
@@ -419,7 +419,7 @@
         <header class="top-bar">
           <div class="top-bar-left">
             <button type="button" class="glass-pill back-pill" data-nav="start">‹ 返回大厅</button>
-            <span class="top-title">装扮工坊</span>
+            <span class="top-title">舞台定制</span>
           </div>
           <div class="top-bar-right">
             <div class="coin-pill glass-pill">
@@ -434,6 +434,7 @@
           <!-- Left 45% Turntable Showcase -->
           <div class="costume-showcase-col glass-panel" id="costume-showcase-panel">
             <div class="turntable-penguin-mount" id="costume-penguin-preview"></div>
+            <canvas id="shop-fx-preview" class="shop-fx-preview hidden" width="380" height="220"></canvas>
             <div class="turntable-pedestal"></div>
             <div class="inst-preview-switcher" id="costume-inst-switcher" aria-label="试穿乐手切换"></div>
           </div>
@@ -441,21 +442,19 @@
           <!-- Right 55% 3-Tab Workshop -->
           <div class="costume-shop-col glass-panel">
             <div class="segmented-tabs shop-tabs" id="shop-tabs">
-              <button type="button" class="seg-tab active" data-shop-tab="costumes">乐手行头</button>
+              <button type="button" class="seg-tab active" data-shop-tab="hitfx">打击特效</button>
               <button type="button" class="seg-tab" data-shop-tab="themes">演出皮肤</button>
               <button type="button" class="seg-tab" data-shop-tab="auras">舞台光环</button>
             </div>
 
-            <div class="shop-slot-tabs" id="shop-slot-tabs"></div>
             <div class="shop-items-grid" id="shop-items-grid"></div>
 
             <div class="shop-detail-footer">
               <div class="shop-detail-copy">
-                <div class="shop-detail-title" id="costume-selected-name">经典白领领带</div>
-                <div class="shop-detail-desc" id="costume-selected-desc">笔挺白衬衫领与丝绸黑领带，高雅人士经典标志</div>
+                <div class="shop-detail-title" id="costume-selected-name">星辉棱镜</div>
+                <div class="shop-detail-desc" id="costume-selected-desc">冰蓝与玫粉水晶光柱、双层星芒与棱镜碎片爆闪</div>
               </div>
-              <button type="button" class="game-btn subtle compact" id="btn-costume-unequip-all" hidden>恢复经典</button>
-              <button type="button" class="game-btn primary" id="btn-costume-action">默认穿戴中</button>
+              <button type="button" class="game-btn primary" id="btn-costume-action">使用中</button>
             </div>
           </div>
         </div>
@@ -525,7 +524,7 @@
                 <div class="folio-tags-list" id="folio-pieces"></div>
               </div>
               <div class="folio-section">
-                <div class="folio-sec-title">当前装扮</div>
+                <div class="folio-sec-title">舞台定制</div>
                 <div class="folio-tags-list" id="folio-costumes"></div>
               </div>
             </div>

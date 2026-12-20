@@ -8,8 +8,8 @@ export const INSTRUMENTS = {
     id: 'flute',
     name: '长笛',
     en: 'Flute',
-    sprite: 'assets/paperdoll/body_base.png',
-    aspect: 1,
+    sprite: 'assets/penguins3d/flute.png',
+    aspect: 0.764,
     accent: '#e8d5a3',
     role: '主旋律 · 木管',
   },
@@ -17,8 +17,8 @@ export const INSTRUMENTS = {
     id: 'clarinet',
     name: '单簧管',
     en: 'Clarinet',
-    sprite: 'assets/paperdoll/body_base.png',
-    aspect: 1,
+    sprite: 'assets/penguins3d/clarinet.png',
+    aspect: 0.591,
     accent: '#d4b483',
     role: '和声 · 木管',
   },
@@ -26,8 +26,8 @@ export const INSTRUMENTS = {
     id: 'trombone',
     name: '长号',
     en: 'Trombone',
-    sprite: 'assets/paperdoll/body_base.png',
-    aspect: 1,
+    sprite: 'assets/penguins3d/trombone.png',
+    aspect: 0.845,
     accent: '#e0a94c',
     role: '低音 · 铜管',
   },
@@ -35,8 +35,8 @@ export const INSTRUMENTS = {
     id: 'french-horn',
     name: '圆号',
     en: 'French Horn',
-    sprite: 'assets/paperdoll/body_base.png',
-    aspect: 1,
+    sprite: 'assets/penguins3d/french-horn.png',
+    aspect: 0.759,
     accent: '#f0b85a',
     role: '中音 · 铜管',
   },
@@ -44,8 +44,8 @@ export const INSTRUMENTS = {
     id: 'drum-kit',
     name: '爵士鼓',
     en: 'Drum Kit',
-    sprite: 'assets/paperdoll/body_base.png',
-    aspect: 1,
+    sprite: 'assets/penguins3d/drum-kit.png',
+    aspect: 0.988,
     accent: '#d97b54',
     role: '节拍 · 打击乐',
   },
@@ -53,8 +53,8 @@ export const INSTRUMENTS = {
     id: 'oboe',
     name: '双簧管',
     en: 'Oboe',
-    sprite: 'assets/paperdoll/body_base.png',
-    aspect: 1,
+    sprite: 'assets/penguins3d/oboe.png',
+    aspect: 0.502,
     accent: '#d6b67c',
     role: '副旋律 · 木管',
   },
@@ -62,8 +62,8 @@ export const INSTRUMENTS = {
     id: 'violin',
     name: '小提琴',
     en: 'Violin',
-    sprite: 'assets/paperdoll/body_base.png',
-    aspect: 1,
+    sprite: 'assets/penguins3d/violin.png',
+    aspect: 0.841,
     accent: '#e69b53',
     role: '华彩 · 弦乐',
   },
@@ -71,8 +71,8 @@ export const INSTRUMENTS = {
     id: 'cello',
     name: '大提琴',
     en: 'Cello',
-    sprite: 'assets/paperdoll/body_base.png',
-    aspect: 1,
+    sprite: 'assets/penguins3d/cello.png',
+    aspect: 0.632,
     accent: '#c98642',
     role: '低音 · 弦乐',
   },
@@ -80,8 +80,8 @@ export const INSTRUMENTS = {
     id: 'piano',
     name: '钢琴',
     en: 'Piano',
-    sprite: 'assets/paperdoll/body_base.png',
-    aspect: 1,
+    sprite: 'assets/penguins3d/piano.png',
+    aspect: 0.957,
     accent: '#e5be78',
     role: '伴奏 · 键盘',
   },
@@ -89,66 +89,64 @@ export const INSTRUMENTS = {
     id: 'snare-drum',
     name: '小军鼓',
     en: 'Snare Drum',
-    sprite: 'assets/paperdoll/body_base.png',
-    aspect: 1,
+    sprite: 'assets/penguins3d/snare-drum.png',
+    aspect: 0.582,
     accent: '#d69054',
     role: '进行曲 · 打击乐',
   },
 };
 
-export function getPenguinSprite(_instrumentId) {
-  return 'assets/paperdoll/body_base.png';
+export function getPenguinSprite(instrumentId) {
+  return (INSTRUMENTS[instrumentId] || INSTRUMENTS.flute).sprite;
 }
-
-export function paperdollInstKey(instrumentId) {
-  const map = { 'french-horn': 'french_horn', 'drum-kit': 'drum_kit', 'snare-drum': 'snare_drum' };
-  return map[instrumentId] || instrumentId || 'flute';
-}
-
-// Unified 4-slot 2D Paper-Doll wardrobe (identical IDs & prices across Web & Godot).
-export const DEFAULT_EQUIPPED = {
-  outfit: 'outfit_classic',
-  head: 'hat_fedora',
-  face: 'face_shades',
-  back: '',
-};
-
-export const DEFAULT_OWNED_COSTUMES = ['outfit_classic', 'hat_fedora', 'face_shades'];
-
-export const COSTUME_SLOTS = [
-  { id: 'outfit', label: '礼服披风', defaultId: 'outfit_classic' },
-  { id: 'head', label: '礼帽头饰', defaultId: 'hat_fedora' },
-  { id: 'face', label: '眼镜面饰', defaultId: 'face_shades' },
-  { id: 'back', label: '荣耀背饰', defaultId: '' },
-];
 
 export const AVATAR_OPTIONS = [
-  { id: 'flute', label: '长笛绅士', sprite: 'assets/paperdoll/body_base.png' },
-  { id: 'clarinet', label: '单簧管乐手', sprite: 'assets/paperdoll/body_base.png' },
-  { id: 'trombone', label: '铜管长号', sprite: 'assets/paperdoll/body_base.png' },
-  { id: 'french-horn', label: '金色圆号', sprite: 'assets/paperdoll/body_base.png' },
-  { id: 'drum-kit', label: '节奏爵士鼓', sprite: 'assets/paperdoll/body_base.png' },
-  { id: 'oboe', label: '木管双簧管', sprite: 'assets/paperdoll/body_base.png' },
-  { id: 'violin', label: '首席小提琴', sprite: 'assets/paperdoll/body_base.png' },
-  { id: 'cello', label: '深沉大提琴', sprite: 'assets/paperdoll/body_base.png' },
-  { id: 'piano', label: '优雅钢琴家', sprite: 'assets/paperdoll/body_base.png' },
-  { id: 'snare-drum', label: '进行曲军鼓', sprite: 'assets/paperdoll/body_base.png' },
+  { id: 'flute', label: '长笛绅士', sprite: 'assets/penguins3d/flute.png' },
+  { id: 'clarinet', label: '单簧管乐手', sprite: 'assets/penguins3d/clarinet.png' },
+  { id: 'trombone', label: '铜管长号', sprite: 'assets/penguins3d/trombone.png' },
+  { id: 'french-horn', label: '金色圆号', sprite: 'assets/penguins3d/french-horn.png' },
+  { id: 'drum-kit', label: '节奏爵士鼓', sprite: 'assets/penguins3d/drum-kit.png' },
+  { id: 'oboe', label: '木管双簧管', sprite: 'assets/penguins3d/oboe.png' },
+  { id: 'violin', label: '首席小提琴', sprite: 'assets/penguins3d/violin.png' },
+  { id: 'cello', label: '深沉大提琴', sprite: 'assets/penguins3d/cello.png' },
+  { id: 'piano', label: '优雅钢琴家', sprite: 'assets/penguins3d/piano.png' },
+  { id: 'snare-drum', label: '进行曲军鼓', sprite: 'assets/penguins3d/snare-drum.png' },
 ];
 
-export const COSTUMES = [
-  { id: 'outfit_classic', name: '经典白领领带', shortName: '经典白领领带', price: 0, slot: 'outfit', slotLabel: '礼服披风', hasBack: false, isDefault: true, image: 'assets/paperdoll/icons/outfit_classic.png', desc: '笔挺白衬衫领与丝绸黑领带，高雅人士经典标志' },
-  { id: 'outfit_tuxedo', name: '绯红玫瑰燕尾服', shortName: '绯红玫瑰燕尾服', price: 40, slot: 'outfit', slotLabel: '礼服披风', hasBack: true, isDefault: false, image: 'assets/paperdoll/icons/outfit_tuxedo.png', desc: '缎面翻领无袖燕尾马甲，配白褶衬衫与绯红胸花' },
-  { id: 'outfit_cape', name: '交响大师披风', shortName: '交响大师披风', price: 60, slot: 'outfit', slotLabel: '礼服披风', hasBack: true, isDefault: false, image: 'assets/paperdoll/icons/outfit_cape.png', desc: '藏蓝丝绒金纹披肩搭深红里衬，贴合双肩随演奏舒展' },
-  { id: 'outfit_royal', name: '皇家金色指挥服', shortName: '皇家金色指挥服', price: 80, slot: 'outfit', slotLabel: '礼服披风', hasBack: true, isDefault: false, image: 'assets/paperdoll/icons/outfit_royal.png', desc: '象牙白双排扣鎏金指挥礼服，斜佩绯红礼仪绶带' },
-  { id: 'hat_fedora', name: '经典黑礼帽', shortName: '经典黑礼帽', price: 0, slot: 'head', slotLabel: '礼帽头饰', hasBack: false, isDefault: true, image: 'assets/paperdoll/icons/hat_fedora.png', desc: '哑光羊毛呢绅士礼帽配深缎帽带，经典造型标配' },
-  { id: 'hat_plume', name: '孔雀翎羽礼帽', shortName: '孔雀翎羽礼帽', price: 35, slot: 'head', slotLabel: '礼帽头饰', hasBack: false, isDefault: false, image: 'assets/paperdoll/icons/hat_plume.png', desc: '黑礼帽帽带斜插翡翠孔雀翎羽与金色高音谱号别针' },
-  { id: 'hat_tophat', name: '维也纳高顶礼帽', shortName: '维也纳高顶礼帽', price: 55, slot: 'head', slotLabel: '礼帽头饰', hasBack: false, isDefault: false, image: 'assets/paperdoll/icons/hat_tophat.png', desc: '丝光黑高顶礼帽配香槟金缎带与精致竖琴扣' },
-  { id: 'hat_crown', name: '首席金桂冠冕', shortName: '首席金桂冠冕', price: 75, slot: 'head', slotLabel: '礼帽头饰', hasBack: false, isDefault: false, image: 'assets/paperdoll/icons/hat_crown.png', desc: '绯红丝绒穹顶与古金雕花冠冕，镶嵌蓝宝与珍珠' },
-  { id: 'face_shades', name: '经典黑墨镜', shortName: '经典黑墨镜', price: 0, slot: 'face', slotLabel: '眼镜面饰', hasBack: false, isDefault: true, image: 'assets/paperdoll/icons/face_shades.png', desc: '高光黑框墨镜配柔和反光镜片，淡定绅士气场' },
-  { id: 'face_monocle', name: '维也纳单片镜', shortName: '维也纳单片镜', price: 40, slot: 'face', slotLabel: '眼镜面饰', hasBack: false, isDefault: false, image: 'assets/paperdoll/icons/face_monocle.png', desc: '古金圆框单片镜配细金垂链，典雅学院派风范' },
-  { id: 'face_gold_glasses', name: '金丝演奏眼镜', shortName: '金丝演奏眼镜', price: 50, slot: 'face', slotLabel: '眼镜面饰', hasBack: false, isDefault: false, image: 'assets/paperdoll/icons/face_gold_glasses.png', desc: '纤细香槟金圆框平光镜，清晰映出灵动双眸' },
-  { id: 'back_crest', name: '金桂乐章背环', shortName: '金桂乐章背环', price: 70, slot: 'back', slotLabel: '荣耀背饰', hasBack: true, isDefault: false, image: 'assets/paperdoll/icons/back_crest.png', desc: '金桂高音谱号与指挥棒荣耀背饰，环映于乐手身后' },
-  { id: 'back_wings', name: '星辉交响音翼', shortName: '星辉交响音翼', price: 90, slot: 'back', slotLabel: '荣耀背饰', hasBack: true, isDefault: false, image: 'assets/paperdoll/icons/back_wings.png', desc: '藏蓝丝绒与鎏金羽翼对称绽放，随节拍熠熠生辉' },
+// Stage customization: 4 zero-clipping procedural Hit FX styles (identical IDs & prices across Web & Godot).
+export const HIT_EFFECTS = [
+  {
+    id: 'fx_prism',
+    name: '星辉棱镜',
+    price: 0,
+    color: '#61deff',
+    secondary: '#ff70bf',
+    desc: '冰蓝与玫粉水晶光柱、双层星芒与棱镜碎片爆闪',
+  },
+  {
+    id: 'fx_gold_notes',
+    name: '金色乐章',
+    price: 50,
+    color: '#ffd670',
+    secondary: '#fff5d1',
+    desc: '击打迸发鎏金音符粒子、暖金五线波纹与香槟光柱',
+  },
+  {
+    id: 'fx_petal',
+    name: '绯红花雨',
+    price: 75,
+    color: '#ff6b8f',
+    secondary: '#ffc77a',
+    desc: '歌剧院绯红玫瑰花瓣、暖金星火与红金双环冲击波',
+  },
+  {
+    id: 'fx_celestial',
+    name: '银河星爆',
+    price: 100,
+    color: '#8accff',
+    secondary: '#c28fff',
+    desc: '璀璨星轨双环、极光彗星拖尾与钻石四角星爆',
+  },
 ];
 
 export const PERFORMANCE_THEMES = [
@@ -216,6 +214,13 @@ export const STAGE_AURAS = [
     color: '#9bd8ff',
     desc: '璀璨星辰光束随演奏节拍绽放',
   },
+  {
+    id: 'aura_baroque',
+    name: '殿堂金芒',
+    price: 100,
+    color: '#ffd670',
+    desc: '巴洛克放射金轮与暖金光尘加冕独奏舞台',
+  },
 ];
 
 export const DEFAULT_SETTINGS = {
@@ -224,6 +229,10 @@ export const DEFAULT_SETTINGS = {
   volume: 0.85,
   muted: false,
 };
+
+export function getHitFxById(id) {
+  return HIT_EFFECTS.find((f) => f.id === id) || HIT_EFFECTS[0];
+}
 
 export function getThemeById(id) {
   return PERFORMANCE_THEMES.find((t) => t.id === id) || PERFORMANCE_THEMES[0];
@@ -254,26 +263,21 @@ export const TASKS = [
     id: 'finish_piece',
     title: '通关一首曲子的全部声部',
     reward: 50,
-    icon: 'assets/paperdoll/icons/back_crest.png',
+    icon: 'assets/art/medal.webp',
     target: 1,
     getProgress: (state) => countCompletedPieces(state),
   },
   {
     id: 'equip_costume',
-    title: '换上新配饰、演出皮肤或光环',
+    title: '更换一次打击特效、演出皮肤或光环',
     reward: 30,
     icon: 'assets/art/costumes.webp',
     target: 1,
     getProgress: (state) => {
-      const eq = state.equipped || {};
-      const customLook = (eq.outfit && eq.outfit !== 'outfit_classic')
-        || (eq.head && eq.head !== 'hat_fedora')
-        || (eq.face && eq.face !== 'face_shades')
-        || Boolean(eq.back);
-      const woreCostume = Boolean(state.hasEquippedCostume || customLook);
+      const customFx = state.equippedHitFx && state.equippedHitFx !== 'fx_prism';
       const customTheme = state.equippedTheme && state.equippedTheme !== 'theme_classic';
       const customAura = state.equippedAura && state.equippedAura !== 'aura_none';
-      return woreCostume || customTheme || customAura ? 1 : 0;
+      return state.hasCustomizedStage || customFx || customTheme || customAura ? 1 : 0;
     },
   },
   {

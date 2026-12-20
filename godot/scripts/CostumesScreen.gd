@@ -4,17 +4,14 @@ signal back_requested()
 
 var _t := 0.0
 var _tab := 0
-var _slot_idx := 0
 var _selection: Dictionary
-var _trying_on := false
+var _previewing := false
 var _inst_index := 0
 var _canvas: Control
 var _backdrop: TextureRect
 var _tabs: Array[Button] = []
-var _slot_tabs: Array[Button] = []
 var _items: Array[Button] = []
 var _action: Button
-var _unequip_all: Button
 var _notice := ""
 var _notice_color := ConcertUI.ICE
 
@@ -32,43 +29,25 @@ func _ready() -> void:
 	ConcertUI.add_mute(self)
 	ConcertUI.action(self, Rect2(95, 604, 54, 50), "‹", _cycle_inst.bind(-1), "ghost", 24)
 	ConcertUI.action(self, Rect2(439, 604, 54, 50), "›", _cycle_inst.bind(1), "ghost", 24)
-	var labels := ["配饰", "演出皮肤", "舞台光环"]
+	var labels := ["打击特效", "演出皮肤", "舞台光环"]
 	for i in labels.size():
 		var button := ConcertUI.action(self, Rect2(586 + 218 * i, 107, 204, 48), labels[i], _switch_tab.bind(i))
 		_tabs.append(button)
 	_action = ConcertUI.action(self, Rect2(586, 623, 640, 60), "", _equip, "primary", 22)
-	_unequip_all = ConcertUI.action(self, Rect2(1070, 514, 156, 38), "恢复经典", _clear_all, "ghost", 16)
-	for si in GameData.COSTUME_SLOTS.size():
-		var slot_def: Dictionary = GameData.COSTUME_SLOTS[si]
-		var sbtn := ConcertUI.action(self, Rect2(586 + 163 * si, 165, 151, 34), str(slot_def["label"]), _switch_slot.bind(si), "ghost", 15)
-		_slot_tabs.append(sbtn)
 	_switch_tab(0)
-
-func _switch_slot(slot_i: int) -> void:
-	_slot_idx = clampi(slot_i, 0, GameData.COSTUME_SLOTS.size() - 1)
-	if _tab == 0:
-		_rebuild_items()
-
-func _clear_all() -> void:
-	GameData.unequip_all_costumes()
-	_trying_on = false
-	_notice = "已恢复经典高雅装扮"
-	_notice_color = ConcertUI.ICE
-	AudioSynth.play_ui_chime(false)
-	_sync_controls()
 
 func _cycle_inst(step: int) -> void:
 	_inst_index = posmod(_inst_index + step, GameData.AVATAR_CHOICES.size())
 	AudioSynth.play_note(GameData.AVATAR_CHOICES[_inst_index], 72, 0.30, 0.31)
 
 func _owned(id: String) -> bool:
-	var property: String = ["owned_costumes", "owned_themes", "owned_auras"][_tab]
+	var property: String = ["owned_hit_fx", "owned_themes", "owned_auras"][_tab]
 	return id in GameData.get_profile()[property]
 
 func _equipped(id: String) -> bool:
 	var profile := GameData.get_profile()
 	match _tab:
-		0: return id in profile["equipped_costumes"]
+		0: return id == profile["equipped_hit_fx"]
 		1: return id == profile["equipped_theme"]
 		_: return id == profile["equipped_aura"]
 
@@ -76,45 +55,34 @@ func _switch_tab(tab: int) -> void:
 	_tab = tab
 	for i in _tabs.size():
 		ConcertUI.style_glass_button(_tabs[i], 19, "primary" if i == _tab else "ghost")
-	for i in _slot_tabs.size():
-		_slot_tabs[i].visible = (_tab == 0)
 	_rebuild_items()
 
 func _visible_options() -> Array:
-	if _tab == 0:
-		var slot_id := str(GameData.COSTUME_SLOTS[_slot_idx]["id"])
-		var filtered := []
-		for item in GameData.COSTUMES:
-			if str(item["slot"]) == slot_id:
-				filtered.append(item)
-		return filtered
-	return [GameData.THEMES, GameData.AURAS][_tab - 1]
+	return [GameData.HIT_FX, GameData.THEMES, GameData.AURAS][_tab]
 
 func _rebuild_items() -> void:
 	for old in _items:
 		old.hide()
 		old.queue_free()
 	_items.clear()
-	for i in _slot_tabs.size():
-		_slot_tabs[i].visible = (_tab == 0)
-		ConcertUI.style_glass_button(_slot_tabs[i], 15, "secondary" if i == _slot_idx else "ghost")
 	var options := _visible_options()
-	var columns := 2 if _tab != 2 else 3
-	var width := 314.0 if columns == 2 else 204.0
-	var gap := 12.0 if columns == 2 else 14.0
-	var top_y := 210.0 if _tab == 0 else 181.0
-	var height := 296.0 if _tab == 2 else (136.0 if _tab == 0 else 142.0)
+	var columns := 2
+	var width := 314.0
+	var gap := 12.0
+	var top_y := 180.0
+	var height := 148.0
 	var current: Dictionary = options[0]
 	for i in options.size():
 		var item: Dictionary = options[i]
 		var button := Button.new()
-		button.position = Vector2(586.0 + (width + gap) * (i % columns), top_y + (height + 12.0) * floorf(float(i) / columns))
+		button.position = Vector2(586.0 + (width + gap) * (i % columns), top_y + (height + gap) * floorf(float(i) / columns))
 		button.size = Vector2(width, height)
 		button.flat = true
+		button.clip_contents = true
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		for state in ["normal", "pressed", "hover", "focus"]:
 			button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-		button.draw.connect(_draw_item.bind(button, item))
+		button.draw.connect(_draw_item.bind(button, item, i))
 		button.pressed.connect(_choose.bind(item))
 		_items.append(button)
 		add_child(button)
@@ -122,56 +90,30 @@ func _rebuild_items() -> void:
 			current = item
 	_select(current, false)
 
-func select_costume_by_id(cid: String) -> void:
-	for item in GameData.COSTUMES:
-		if item["id"] == cid:
-			for si in GameData.COSTUME_SLOTS.size():
-				if GameData.COSTUME_SLOTS[si]["id"] == item["slot"]:
-					_slot_idx = si
-					break
-			_tab = 0
-			for i in _tabs.size():
-				ConcertUI.style_glass_button(_tabs[i], 19, "primary" if i == 0 else "ghost")
-			_rebuild_items()
-			_select(item, not _equipped(cid))
-			return
-
 func _choose(item: Dictionary) -> void:
 	AudioSynth.play_ui_chime(true)
 	_select(item, not _equipped(item["id"]))
 
 func _select(item: Dictionary, preview: bool) -> void:
 	_selection = item
-	_trying_on = preview
+	_previewing = preview
 	_notice = ""
 	_sync_controls()
 
 func _sync_controls() -> void:
 	var id: String = _selection["id"]
-	_backdrop.texture = ConcertUI.stage_texture(id if _tab == 1 and _trying_on else "")
+	_backdrop.texture = ConcertUI.stage_texture(id if _tab == 1 and _previewing else "")
 	_action.disabled = false
 	var variant := "primary"
 	if not _owned(id):
-		_action.text = "购买并%s   ·   %d 金币" % ["穿戴" if _tab == 0 else "启用", int(_selection["price"])]
+		_action.text = "购买并启用   ·   %d 金币" % int(_selection["price"])
 	elif _equipped(id):
 		variant = "secondary"
-		if _tab == 0:
-			var is_def := bool(_selection.get("is_default", false))
-			if is_def:
-				_action.text = "默认穿戴中"
-				_action.disabled = true
-			elif str(_selection.get("slot", "")) == "back":
-				_action.text = "卸下背饰"
-			else:
-				_action.text = "切回经典默认"
-		else:
-			_action.text = "已启用"
-			_action.disabled = true
+		_action.text = "已启用"
+		_action.disabled = true
 	else:
-		_action.text = "穿戴装扮" if _tab == 0 else "启用"
+		_action.text = "启用"
 	ConcertUI.style_glass_button(_action, 22, variant)
-	var eq_list: Array = GameData.get_profile().get("equipped_costumes", [])
-	_unequip_all.visible = (_tab == 0 and not GameData.is_default_costumes(eq_list))
 	for item in _items:
 		item.queue_redraw()
 
@@ -179,12 +121,12 @@ func _equip() -> void:
 	var id: String = _selection["id"]
 	var result := {}
 	match _tab:
-		0: result = GameData.buy_or_toggle_costume(id)
+		0: result = GameData.buy_or_equip_hit_fx(id)
 		1: result = GameData.buy_or_equip_theme(id)
 		2: result = GameData.buy_or_equip_aura(id)
 	_notice = str(result.get("msg", ""))
 	if result.get("ok", false):
-		_trying_on = false
+		_previewing = false
 		_notice_color = ConcertUI.ICE
 		AudioSynth.play_coin_chime()
 	else:
@@ -192,43 +134,58 @@ func _equip() -> void:
 		AudioSynth.play_ui_chime(false)
 	_sync_controls()
 
-func _draw_item(button: Button, item: Dictionary) -> void:
+func _draw_item(button: Button, item: Dictionary, idx: int) -> void:
 	var id: String = item["id"]
 	var selected: bool = id == _selection["id"]
 	var equipped := _equipped(id)
 	var tint: Color = item.get("accent", item.get("color", ConcertUI.GOLD))
+	var secondary: Color = item.get("secondary", tint)
 	var lit := button.is_hovered() or button.has_focus()
 	var rect := Rect2(Vector2.ZERO, button.size)
 	var focus_color := tint if selected or lit else ConcertUI.DETAIL
 	ConcertUI.draw_glass_panel(button, rect, 7, selected or lit, focus_color, 0.9)
-	var center := Vector2(rect.size.x * 0.5, 46.0 if _tab != 2 else 119.0)
-	ConcertUI.draw_smooth_glow(button, center, rect.size.x * 0.57, rect.size.y * 0.54, Color(tint, 0.21 if selected else 0.11))
+	var center := Vector2(rect.size.x * 0.5, 49.0)
+	ConcertUI.draw_smooth_glow(button, center, rect.size.x * 0.52, rect.size.y * 0.50, Color(tint, 0.22 if selected else 0.11))
 	if _tab == 0:
-		var icon := ConcertUI.costume_icon_tex(id)
-		if icon != null:
-			var side := 74.0 if lit else 68.0
-			button.draw_texture_rect(icon, Rect2(center - Vector2(side * 0.5, side * 0.52), Vector2(side, side)), false)
+		var preview_rect := Rect2(8, 8, button.size.x - 16, 78)
+		button.draw_rect(preview_rect, Color("#051029c4"), true)
+		var ring_pos := Vector2(center.x, 68.0)
+		button.draw_set_transform(ring_pos, 0.0, Vector2(1.0, 0.34))
+		button.draw_circle(Vector2.ZERO, 34.0, Color("#0d1f49e8"), true, -1.0, true)
+		button.draw_arc(Vector2.ZERO, 34.0, 0.0, TAU, 28, Color(tint, 0.85), 2.2, true)
+		button.draw_set_transform_matrix(Transform2D.IDENTITY)
+		var phase := 0.16 + fposmod(_t * 0.55 + float(idx) * 0.14, 0.50)
+		button.draw_set_transform(ring_pos, 0.0, Vector2(0.36, 0.34))
+		ConcertUI.draw_hit_fx_burst(button, Vector2.ZERO, id, tint, secondary, phase, 0.92)
+		button.draw_set_transform_matrix(Transform2D.IDENTITY)
 	elif _tab == 1:
 		_draw_skin(button, center, item)
 	else:
 		var preview_inst: String = GameData.AVATAR_CHOICES[_inst_index]
-		var eq_arr: Array = GameData.get_profile().get("equipped_costumes", GameData.DEFAULT_COSTUMES)
-		ConcertUI.draw_stage_spotlight(button, center, 80, 95, 0.46, tint)
-		ConcertUI.draw_dressed_penguin(button, Rect2(center - Vector2(82, 84), Vector2(164, 164)), preview_inst, eq_arr, Color.WHITE, id, 0.45)
-	var ty := 98 if _tab == 0 else (100 if _tab == 1 else 216)
-	var sy := 121 if _tab == 0 else (125 if _tab == 1 else 252)
-	ConcertUI.draw_centered(button, Vector2(center.x, ty), item["name"], ConcertUI.font_bold(), 18, ConcertUI.PAPER)
+		ConcertUI.draw_stage_spotlight(button, center, 56, 48, 0.42, tint)
+		ConcertUI.draw_stage_aura(button, center - Vector2(0, 4), 40.0, id, 0.45 + 0.35 * sin(_t * 2.5))
+		var tex := ConcertUI.penguin_tex(preview_inst)
+		if tex != null:
+			var asp := tex.get_size().aspect()
+			var dh := 72.0
+			var dw := dh * asp
+			if dw > 86.0:
+				var sc := 86.0 / dw
+				dw *= sc
+				dh *= sc
+			button.draw_texture_rect(tex, Rect2(center.x - dw * 0.5, 86.0 - dh, dw, dh), false)
+	ConcertUI.draw_centered(button, Vector2(center.x, 105), item["name"], ConcertUI.font_bold(), 19, ConcertUI.PAPER)
 	if equipped or _owned(id):
-		var label := ("已穿戴" if _tab == 0 else "已启用") if equipped else "已拥有"
-		ConcertUI.draw_centered(button, Vector2(center.x, sy), label, ConcertUI.font_bold(), 15, ConcertUI.ICE if equipped else ConcertUI.DETAIL)
+		var label := "已启用" if equipped else "已拥有"
+		ConcertUI.draw_centered(button, Vector2(center.x, 130), label, ConcertUI.font_bold(), 15, ConcertUI.ICE if equipped else ConcertUI.DETAIL)
 	else:
-		ConcertUI.draw_coin_medallion(button, Vector2(center.x - 16, sy), 8.7)
-		ConcertUI.draw_centered(button, Vector2(center.x + 9, sy), str(item["price"]), ConcertUI.font_score(), 19, ConcertUI.GOLD)
+		ConcertUI.draw_coin_medallion(button, Vector2(center.x - 16, 130), 8.7)
+		ConcertUI.draw_centered(button, Vector2(center.x + 9, 130), str(item["price"]), ConcertUI.font_score(), 19, ConcertUI.GOLD)
 
 func _draw_skin(button: Button, center: Vector2, item: Dictionary) -> void:
 	var tint: Color = item["accent"]
 	var texture := ConcertUI.stage_texture(item["id"])
-	var image_rect := Rect2(7, 6, button.size.x - 14, 80)
+	var image_rect := Rect2(7, 6, button.size.x - 14, 82)
 	var region := Rect2(Vector2(0, 0.26), Vector2(1.0, 0.474))
 	button.draw_texture_rect_region(texture, image_rect, Rect2(region.position * texture.get_size(), region.size * texture.get_size()))
 	ConcertUI.draw_fade(button, image_rect, Color("#01062400"), Color("#0106249a"), false)
@@ -277,35 +234,44 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_t += minf(delta, 0.05)
 	_canvas.queue_redraw()
+	if _tab == 0 or _tab == 2:
+		for item in _items:
+			item.queue_redraw()
 
 func _draw_shop() -> void:
 	var c := _canvas
 	var profile := GameData.get_profile()
-	var equipped: Array = profile["equipped_costumes"]
 	var aura: String = profile["equipped_aura"]
+	var fx_data := GameData.get_equipped_hit_fx()
 	var theme_data := GameData.get_equipped_theme()
-	if _trying_on:
+	if _previewing:
 		match _tab:
-			0:
-				var eq_copy := equipped.duplicate()
-				var target_slot := str(_selection.get("slot", ""))
-				for cd in GameData.COSTUMES:
-					if str(cd["slot"]) == target_slot and cd["id"] in eq_copy:
-						eq_copy.erase(cd["id"])
-				eq_copy.append(_selection["id"])
-				equipped = eq_copy
+			0: fx_data = _selection
 			1: theme_data = _selection
 			2: aura = _selection["id"]
 	var tint: Color = theme_data["accent"]
 	ConcertUI.draw_menu_shade(c, 666.0)
-	ConcertUI.draw_header(c, "装扮", int(profile["coins"]))
+	ConcertUI.draw_header(c, "舞台定制", int(profile["coins"]))
 	var inst: String = GameData.AVATAR_CHOICES[_inst_index]
-	ConcertUI.draw_soloist(c, inst, equipped, aura, Vector2(294, 522), 383, 183, tint, 0.45 + 0.40 * sin(_t * 2.5), _t)
+	var pulse := 0.45 + 0.40 * sin(_t * 2.5)
+	ConcertUI.draw_soloist(c, inst, aura, Vector2(294, 522), 344, 178, tint, pulse, _t)
+	if _tab == 0:
+		# Live animated receptor & hit-FX showcase right over the podium foreground.
+		var fx_pos := Vector2(294, 522)
+		var fx_col: Color = fx_data["color"]
+		var fx_sec: Color = fx_data.get("secondary", fx_col)
+		var phase := fposmod(_t / 0.85, 1.0)
+		c.draw_set_transform(fx_pos, 0.0, Vector2(1.0, 0.34))
+		c.draw_circle(Vector2.ZERO, 88.0, Color("#0a1638d8"), true, -1.0, true)
+		c.draw_arc(Vector2.ZERO, 88.0, 0.0, TAU, 40, fx_col, 3.0, true)
+		c.draw_arc(Vector2.ZERO, 76.0, 0.0, TAU, 36, Color(Color.WHITE, 0.72), 1.4, true)
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		ConcertUI.draw_hit_fx_burst(c, fx_pos, str(fx_data["id"]), fx_col, fx_sec, phase, 1.0)
 	var label := "%s   %d / %d" % [GameData.INSTRUMENT_NAMES[inst], _inst_index + 1, GameData.AVATAR_CHOICES.size()]
 	ConcertUI.draw_centered(c, Vector2(294, 628), label, ConcertUI.font_bold(), 20, ConcertUI.PAPER, 1.0)
-	if _trying_on:
-		ConcertUI.draw_centered(c, Vector2(294, 109), "试穿中" if _tab == 0 else "预览中", ConcertUI.font_bold(), 18, ConcertUI.GOLD, 2.0)
-	ConcertUI.draw_fade(c, Rect2(586, 501, 640, 1), Color(tint, 0.88), Color(tint, 0.07))
-	c.draw_string(ConcertUI.font_bold(), Vector2(586, 539), _selection["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 25, ConcertUI.PAPER)
-	c.draw_string(ConcertUI.font_regular(), Vector2(586, 570), _selection["desc"], HORIZONTAL_ALIGNMENT_LEFT, 635, 17, ConcertUI.DETAIL)
-	c.draw_string(ConcertUI.font_bold(), Vector2(586, 602), _notice, HORIZONTAL_ALIGNMENT_LEFT, 635, 17, _notice_color)
+	if _previewing:
+		ConcertUI.draw_centered(c, Vector2(294, 109), "预览中", ConcertUI.font_bold(), 18, ConcertUI.GOLD, 2.0)
+	ConcertUI.draw_fade(c, Rect2(586, 508, 640, 1), Color(tint, 0.88), Color(tint, 0.07))
+	c.draw_string(ConcertUI.font_bold(), Vector2(586, 543), _selection["name"], HORIZONTAL_ALIGNMENT_LEFT, -1, 25, ConcertUI.PAPER)
+	c.draw_string(ConcertUI.font_regular(), Vector2(586, 574), _selection["desc"], HORIZONTAL_ALIGNMENT_LEFT, 635, 17, ConcertUI.DETAIL)
+	c.draw_string(ConcertUI.font_bold(), Vector2(586, 604), _notice, HORIZONTAL_ALIGNMENT_LEFT, 635, 17, _notice_color)

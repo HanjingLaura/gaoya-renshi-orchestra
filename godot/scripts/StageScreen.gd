@@ -138,14 +138,14 @@ func _draw_performer(button: Button, inst: String, idx: int) -> void:
 	var feet := Vector2(button.size.x * 0.5, 310)
 	var colour := ConcertUI.GOLD if selected or hovering else (ConcertUI.ICE if unlocked else Color("#7394c6"))
 	var profile := GameData.get_profile()
-	var costume: Array = profile["equipped_costumes"] if unlocked else []
 	var aura: String = profile["equipped_aura"] if selected else "aura_none"
-	var h := 288.0 if _insts.size() < 4 else 259.0
+	var h := 272.0 if _insts.size() < 4 else 244.0
 	if hovering:
 		h += 6.0
 	if selected:
 		h += 9.0
-	ConcertUI.draw_soloist(button, inst, costume, aura, feet, h, radius, colour, pulse, _t + idx * 0.63)
+	var pmod := Color.WHITE if unlocked else Color(0.68, 0.76, 0.90, 0.86)
+	ConcertUI.draw_soloist(button, inst, aura, feet, h, radius, colour, pulse, _t + idx * 0.63, pmod)
 	var center := feet + Vector2(0, maxf(65.0, radius * 0.28 + 40.0))
 	var bounds := Rect2(center - Vector2(87, 34), Vector2(174, 68))
 	button.draw_style_box(ConcertUI.make_glass_stylebox(Color("#142d57ed") if selected else Color("#071632e3"), Color(colour, 0.98 if hovering or selected else 0.43), 8, 1, 0), bounds)

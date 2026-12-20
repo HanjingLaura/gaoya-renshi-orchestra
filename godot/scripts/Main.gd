@@ -249,18 +249,21 @@ func _run_self_test() -> void:
 	var bad_f := GameData.add_friend_by_nickname("不存在的假好友")
 	assert(not bad_f["ok"], "Must reject non-existent friend nickname!")
 
-	# Buy & wear outfit_tuxedo (40 coins) + face_monocle (40 coins) = 80 starting coins total
-	var c1 := GameData.buy_or_toggle_costume("outfit_tuxedo")
-	var c2 := GameData.buy_or_toggle_costume("face_monocle")
-	assert(c1["ok"] and c2["ok"], "Costume purchase failed")
-	assert("outfit_tuxedo" in GameData.get_profile()["equipped_costumes"], "outfit_tuxedo not equipped")
-	assert("face_monocle" in GameData.get_profile()["equipped_costumes"], "face_monocle not equipped")
+	# Buy & equip hit FX (fx_gold_notes = 50 coins -> 30 left)
+	var c1 := GameData.buy_or_equip_hit_fx("fx_gold_notes")
+	assert(c1["ok"], "Hit FX purchase failed")
+	assert(GameData.get_profile()["equipped_hit_fx"] == "fx_gold_notes", "fx_gold_notes not equipped")
+	assert(int(GameData.get_profile()["coins"]) == 30, "Unexpected coin balance after buying hit FX")
 
-	# Play & pass Twinkle flute -> unlocks clarinet & piece 2
+	# Play & pass Twinkle flute -> unlocks clarinet & piece 2 (+70 coins -> 100 total)
 	var res := GameData.record_play_result(0, "flute", 8400, 94.0, 20, {"perfect": 20, "good": 2, "offset": 0, "miss": 0})
 	assert(res["passed"] and res["stars"] == 3, "Play result failed")
 	assert(GameData.is_part_unlocked("twinkle", "clarinet"), "Clarinet should unlock")
 	assert(GameData.is_level_unlocked(1), "Ode to Joy should unlock")
+
+	# Buy & equip aura_staff (45 coins -> 55 left)
+	var c2 := GameData.buy_or_equip_aura("aura_staff")
+	assert(c2["ok"] and GameData.get_profile()["equipped_aura"] == "aura_staff", "Aura purchase failed")
 
 	# Register second real local account & add first user as real friend, then test remove_friend!
 	var r2 := GameData.register_account("钢琴伙伴乙", "5678", "piano")
@@ -269,13 +272,13 @@ func _run_self_test() -> void:
 	assert(ok_f["ok"], "Adding real local account as friend failed")
 	var cards := GameData.get_friend_cards()
 	assert(cards.size() == 1 and cards[0]["nickname"] == "测试乐手甲", "Friend card mismatch")
-	assert("outfit_tuxedo" in cards[0]["costumes"], "Friend live costumes not reflected!")
+	assert(cards[0]["hit_fx"] == "fx_gold_notes" and cards[0]["aura"] == "aura_staff", "Friend live stage customization not reflected!")
 
-	# Reload from disk and confirm costumes + unlocks + friends persisted!
+	# Reload from disk and confirm hit FX + aura + unlocks + friends persisted!
 	GameData.load_save()
 	assert(GameData.login_account("测试乐手甲", "1234")["ok"], "Re-login failed after reload")
-	assert("outfit_tuxedo" in GameData.get_profile()["equipped_costumes"], "Costume did not persist across reload!")
-	assert("face_monocle" in GameData.get_profile()["equipped_costumes"], "Monocle did not persist across reload!")
+	assert(GameData.get_profile()["equipped_hit_fx"] == "fx_gold_notes", "Hit FX did not persist across reload!")
+	assert(GameData.get_profile()["equipped_aura"] == "aura_staff", "Aura did not persist across reload!")
 	assert(GameData.is_part_unlocked("twinkle", "clarinet"), "Unlock did not persist!")
 
 	# Clean up temporary self-test file and restore user's real save!
@@ -293,8 +296,10 @@ func _prepare_ephemeral_qa_state() -> void:
 	GameData.selected_instrument = "flute"
 	var p1 := GameData._make_default_profile("乐手小雪", "1234", "flute")
 	p1["coins"] = 145
-	p1["owned_costumes"] = []
-	p1["equipped_costumes"] = []
+	p1["owned_hit_fx"] = ["fx_prism", "fx_gold_notes", "fx_petal", "fx_celestial"]
+	p1["equipped_hit_fx"] = "fx_prism"
+	p1["owned_auras"] = ["aura_none", "aura_staff", "aura_starlight", "aura_baroque"]
+	p1["equipped_aura"] = "aura_staff"
 	p1["unlocked_parts"] = {
 		"twinkle": ["flute", "clarinet"],
 		"ode_to_joy": ["flute", "clarinet", "trombone"],
@@ -306,7 +311,7 @@ func _prepare_ephemeral_qa_state() -> void:
 		"ode_to_joy:flute": 2,
 	}
 	p1["part_best_score"] = {"twinkle:flute": 38400, "twinkle:clarinet": 25800, "ode_to_joy:flute": 18300}
-	p1["stats"] = {"plays_passed": 3, "costumes_equipped_count": 1, "three_star_clears": 2}
+	p1["stats"] = {"plays_passed": 3, "customizations_equipped_count": 1, "three_star_clears": 2}
 	p1["claimed_tasks"] = ["task_first_play"]
 	p1["friends"] = []
 
@@ -348,27 +353,26 @@ func _run_next_qa_screen() -> void:
 			_ensure_qa_state()
 			GameData.selected_level_index = 0
 			GameData.selected_instrument = "flute"
-			GameData.accounts["乐手小雪"]["equipped_costumes"] = []
 			show_levels()
 		"levels-five", "stage-five":
 			_prepare_fresh_qa_account()
 			var prof := GameData.get_profile()
 			prof["unlocked_parts"]["new_world"] = GameData.LEVELS[5]["instruments"].duplicate()
 			prof["part_stars"]["spring:flute"] = 3
-			prof["equipped_costumes"] = ["outfit_cape", "hat_plume", "face_monocle", "back_crest"]
+			prof["equipped_aura"] = "aura_baroque"
 			GameData.selected_level_index = 5
 			GameData.selected_instrument = "clarinet"
 			if _qa_current_name == "levels-five":
 				show_levels()
 			else:
 				show_stage()
-		"stage-hats-three", "stage-hats-four":
+		"stage-three", "stage-hats-three", "stage-hats-four":
 			_prepare_fresh_qa_account()
-			var idx := 7 if _qa_current_name == "stage-hats-three" else 8
+			var idx := 8 if _qa_current_name == "stage-hats-four" else 7
 			var level := GameData.get_level(idx)
 			var prof := GameData.get_profile()
 			prof["unlocked_parts"][level["id"]] = level["instruments"].duplicate()
-			prof["equipped_costumes"] = ["outfit_cape", "hat_plume", "face_monocle", "back_crest"]
+			prof["equipped_aura"] = "aura_baroque"
 			GameData.selected_level_index = idx
 			GameData.selected_instrument = "piano"
 			show_stage()
@@ -384,8 +388,14 @@ func _run_next_qa_screen() -> void:
 			show_play()
 			if _current_screen.has_method("setup_qa_showcase_frame"):
 				_current_screen.setup_qa_showcase_frame()
-		"hit":
+		"hit", "hit-gold", "hit-petal", "hit-celestial":
 			_prepare_fresh_qa_account()
+			var fx_map := {"hit": "fx_prism", "hit-gold": "fx_gold_notes", "hit-petal": "fx_petal", "hit-celestial": "fx_celestial"}
+			var fid: String = fx_map[_qa_current_name]
+			var prof := GameData.get_profile()
+			if not (fid in prof["owned_hit_fx"]):
+				prof["owned_hit_fx"].append(fid)
+			prof["equipped_hit_fx"] = fid
 			GameData.selected_level_index = 0
 			GameData.selected_instrument = "flute"
 			show_play()
@@ -429,43 +439,18 @@ func _run_next_qa_screen() -> void:
 			show_result()
 			if _current_screen.has_method("setup_qa_result_frame"):
 				_current_screen.setup_qa_result_frame()
-		"costumes":
+		"costumes", "studio-fx":
 			_ensure_qa_state()
-			GameData.accounts["乐手小雪"]["owned_costumes"] = GameData.DEFAULT_COSTUMES.duplicate()
-			GameData.accounts["乐手小雪"]["equipped_costumes"] = GameData.DEFAULT_COSTUMES.duplicate()
+			GameData.accounts["乐手小雪"]["equipped_hit_fx"] = "fx_gold_notes"
 			show_costumes()
-		"costumes_cape":
-			_ensure_qa_state()
-			GameData.accounts["乐手小雪"]["owned_costumes"] = GameData.DEFAULT_COSTUMES + ["outfit_cape", "outfit_tuxedo", "outfit_royal", "hat_plume", "hat_tophat", "hat_crown", "face_monocle", "face_gold_glasses", "back_crest", "back_wings"]
-			GameData.accounts["乐手小雪"]["equipped_costumes"] = ["outfit_cape", "hat_plume", "face_monocle", "back_crest"]
-			show_costumes()
-			if _current_screen.has_method("select_costume_by_id"):
-				_current_screen.select_costume_by_id("outfit_cape")
-		"costumes_hats":
-			_ensure_qa_state()
-			GameData.accounts["乐手小雪"]["owned_costumes"] = GameData.DEFAULT_COSTUMES + ["outfit_cape", "hat_plume", "hat_tophat", "hat_crown", "face_monocle"]
-			GameData.accounts["乐手小雪"]["equipped_costumes"] = ["outfit_cape", "hat_tophat", "face_monocle"]
-			show_costumes()
-			if _current_screen.has_method("select_costume_by_id"):
-				_current_screen.select_costume_by_id("hat_tophat")
-		"costumes_face":
-			_ensure_qa_state()
-			GameData.accounts["乐手小雪"]["owned_costumes"] = GameData.DEFAULT_COSTUMES + ["outfit_tuxedo", "hat_crown", "face_monocle", "face_gold_glasses"]
-			GameData.accounts["乐手小雪"]["equipped_costumes"] = ["outfit_tuxedo", "hat_crown", "face_monocle"]
-			show_costumes()
-			if _current_screen.has_method("select_costume_by_id"):
-				_current_screen.select_costume_by_id("face_monocle")
-		"costumes_back":
-			_ensure_qa_state()
-			GameData.accounts["乐手小雪"]["owned_costumes"] = GameData.DEFAULT_COSTUMES + ["outfit_royal", "hat_crown", "face_gold_glasses", "back_crest", "back_wings"]
-			GameData.accounts["乐手小雪"]["equipped_costumes"] = ["outfit_royal", "hat_crown", "face_gold_glasses", "back_wings"]
-			show_costumes()
-			if _current_screen.has_method("select_costume_by_id"):
-				_current_screen.select_costume_by_id("back_wings")
+			_current_screen._switch_tab(0)
+			_current_screen._choose(GameData.get_hit_fx_by_id("fx_gold_notes"))
 		"themes", "auras":
 			_ensure_qa_state()
 			show_costumes()
 			_current_screen._switch_tab(1 if _qa_current_name == "themes" else 2)
+			if _qa_current_name == "auras":
+				_current_screen._choose(GameData.get_aura_by_id("aura_baroque"))
 		"theme-swan", "theme-crimson", "theme-jade":
 			_prepare_fresh_qa_account()
 			show_costumes()
@@ -476,18 +461,17 @@ func _run_next_qa_screen() -> void:
 			show_levels(10, "cello", 0)
 		"tasks":
 			_ensure_qa_state()
-			GameData.accounts["乐手小雪"]["equipped_costumes"] = []
 			show_tasks()
 		"friends":
 			_ensure_qa_state()
-			GameData.accounts["乐手小雪"]["equipped_costumes"] = []
 			show_friends()
 		"friends-page":
 			_prepare_fresh_qa_account()
+			var aura_cycle := ["aura_none", "aura_staff", "aura_starlight", "aura_baroque"]
 			for i in 8:
 				var nick := "乐手 %02d" % (i + 1)
 				var profile := GameData._make_default_profile(nick, "", GameData.AVATAR_CHOICES[i])
-				profile["equipped_costumes"] = ["outfit_cape", "hat_plume", "face_monocle"] if (i % 2 == 0) else ["outfit_tuxedo", "hat_tophat", "face_gold_glasses", "back_wings"]
+				profile["equipped_aura"] = aura_cycle[i % aura_cycle.size()]
 				GameData.accounts[nick] = profile
 				if i < 7:
 					GameData.get_profile()["friends"].append(nick)

@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, getAuraById, getThemeById } from './data.js';
+import { DEFAULT_SETTINGS, getAuraById, getHitFxById, getThemeById } from './data.js';
 import { clamp, hitLane } from './play-geometry.js';
 import { FEVER_COMBO, RunScore, TAIL_LATE, WINDOWS, rateHead } from './play-score.js';
 import { PlaySound } from './play-sound.js';
@@ -131,13 +131,13 @@ export class PlayEngine {
     return time - this.settings.audioOffsetMs / 1000;
   }
 
-  start({ piece, instrumentId, equipped, theme, aura, settings, demo = false }) {
+  start({ piece, instrumentId, theme, aura, hitFx, settings, demo = false }) {
     this.stop();
     this.piece = piece;
     this.instrumentId = instrumentId;
-    this.equipped = { ...equipped };
     this.theme = getThemeById(theme?.id || theme);
     this.aura = getAuraById(aura?.id || aura);
+    this.hitFx = getHitFxById(hitFx?.id || hitFx);
     this.setSettings(settings);
     this.secPerBeat = 60 / piece.bpm;
     this.notes = (piece.tracks[instrumentId] || []).map(note => ({

@@ -62,8 +62,10 @@ func _claim(id: String) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		var vp := get_viewport()
+		if vp:
+			vp.set_input_as_handled()
 		back_requested.emit()
-		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	_t += minf(0.05, delta)
@@ -75,7 +77,7 @@ func _draw_contents() -> void:
 	ConcertUI.draw_menu_shade(c, 553.0)
 	ConcertUI.draw_header(c, "任务", int(profile["coins"]))
 	var pulse := 0.5 + 0.5 * sin(_t * 2.0)
-	ConcertUI.draw_soloist(c, profile["avatar"], profile["equipped_costumes"], profile["equipped_aura"], Vector2(243, 467), 322, 164, ConcertUI.GOLD, pulse, _t)
+	ConcertUI.draw_soloist(c, profile["avatar"], profile["equipped_aura"], Vector2(243, 467), 322, 164, ConcertUI.GOLD, pulse, _t)
 	var progress := "已完成   %d / %d" % [_completed, GameData.TASK_DEFS.size()]
 	ConcertUI.draw_centered(c, Vector2(243, 547), progress, ConcertUI.font_bold(), 24, ConcertUI.PAPER, 1.0)
 	for i in GameData.TASK_DEFS.size():

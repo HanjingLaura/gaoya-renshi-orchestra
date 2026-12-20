@@ -342,7 +342,7 @@ func _draw_stage() -> void:
 	c.draw_string(ConcertUI.font_regular(), Vector2(1055, 180), "最高分", HORIZONTAL_ALIGNMENT_RIGHT, 77, 16, ConcertUI.DETAIL)
 	c.draw_string(ConcertUI.font_score(), Vector2(1138, 183), "%06d" % best, HORIZONTAL_ALIGNMENT_RIGHT, 89, 24, ConcertUI.GOLD)
 	var lift := pow(1.0 - _arrival, 3.0) * 18.0
-	ConcertUI.draw_soloist(c, _selected_inst, prof["equipped_costumes"], prof["equipped_aura"], Vector2(908, 470 + lift), 272, 167, tint, pulse, _t)
+	ConcertUI.draw_soloist(c, _selected_inst, prof["equipped_aura"], Vector2(908, 470 + lift), 272, 167, tint, pulse, _t)
 	if AudioSynth.is_ensemble_playing():
 		for i in 9:
 			var h := (10.0 + 7.0 * sin(_t * 8.0 + i * 3.0) + pulse * 15.0) * (1.0 + cos(i * 0.35) * 0.60)

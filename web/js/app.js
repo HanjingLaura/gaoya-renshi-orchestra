@@ -4,10 +4,8 @@
 
 import {
   AVATAR_OPTIONS,
-  COSTUMES,
-  COSTUME_SLOTS,
-  DEFAULT_EQUIPPED,
   DEFAULT_SETTINGS,
+  HIT_EFFECTS,
   INSTRUMENTS,
   PERFORMANCE_THEMES,
   PIECES,
@@ -16,16 +14,16 @@ import {
   countUnlockedParts,
   getAuraById,
   getClearedParts,
+  getHitFxById,
   getPieceTotalStars,
   getThemeById,
   isPartPlayable,
   isPieceComplete,
   isPieceUnlocked,
-  paperdollInstKey,
 } from './data.js';
 import { audio } from './audio.js';
 import { assetURL } from './assets.js';
-import { storage, sanitizeEquipped, isDefaultEquipped } from './storage.js';
+import { storage } from './storage.js';
 import { PlayEngine, getVenueImage } from './play-engine.js';
 import { WINDOWS } from './play-score.js';
 
@@ -45,9 +43,8 @@ const state = {
   difficulty: 0,
   demo: false,
   lastResult: null,
-  shopTab: 'costumes', // 'costumes' | 'themes' | 'auras'
-  costumeSlotTab: 'outfit', // 'outfit' | 'head' | 'face' | 'back'
-  selectedCostumeId: 'outfit_classic',
+  shopTab: 'hitfx', // 'hitfx' | 'themes' | 'auras'
+  selectedHitFxId: 'fx_prism',
   selectedThemeId: 'theme_classic',
   selectedAuraId: 'aura_none',
   costumePreviewInst: null,
@@ -60,6 +57,7 @@ let playEngine = null;
 let eqRafId = null;
 let resultAnimRaf = null;
 let resultStarTimers = [];
+let fxPreviewRaf = null;
 
 // ============================================================================
 // Viewport 16:9 Aspect-Locked Scaling (Fixed 1280x720 Stage Frame)
@@ -76,22 +74,16 @@ function updateStageScale() {
 }
 
 // ============================================================================
-// Unified 9-Layer 1:1 2D Paper-Doll Renderer (identical stack to Godot)
+// Canonical Whole-Drawn Penguin Renderer (zero layering, zero clipping)
 // ============================================================================
-function renderDressedPenguin(container, instrumentId, equipped = {}, options = {}) {
+function renderPenguin(container, instrumentId, options = {}) {
   if (!container) return;
-  const inst = instrumentId ? (INSTRUMENTS[instrumentId] || INSTRUMENTS.flute) : null;
-  const instKey = inst ? paperdollInstKey(inst.id) : '';
-  const eq = equipped && typeof equipped === 'object' ? equipped : {};
-  const outfit = eq.outfit || DEFAULT_EQUIPPED.outfit;
-  const head = eq.head || DEFAULT_EQUIPPED.head;
-  const face = eq.face || DEFAULT_EQUIPPED.face;
-  const back = eq.back || '';
+  const inst = INSTRUMENTS[instrumentId] || INSTRUMENTS.flute;
   container.innerHTML = '';
 
   const wrap = document.createElement('div');
   wrap.className = 'dressed-penguin';
-  if (inst) wrap.dataset.instrument = inst.id;
+  wrap.dataset.instrument = inst.id;
 
   if (options.auraId && options.auraId !== 'aura_none') {
     const auraRing = document.createElement('div');
@@ -101,29 +93,185 @@ function renderDressedPenguin(container, instrumentId, equipped = {}, options = 
 
   const spriteBox = document.createElement('div');
   spriteBox.className = 'penguin-sprite-box';
+  spriteBox.style.aspectRatio = String(inst.aspect || 0.76);
 
-  const layerPaths = [
-    back && `assets/paperdoll/${back}.png`,
-    outfit !== 'outfit_classic' && `assets/paperdoll/${outfit}_back.png`,
-    instKey === 'trombone' && 'assets/paperdoll/inst_trombone_back.png',
-    instKey ? 'assets/paperdoll/body_torso.png' : 'assets/paperdoll/body_base.png',
-    `assets/paperdoll/${outfit}_front.png`,
-    face && `assets/paperdoll/${face}.png`,
-    head && `assets/paperdoll/${head}.png`,
-    instKey && `assets/paperdoll/inst_${instKey}_front.png`,
-  ].filter(Boolean);
-
-  layerPaths.forEach((path, idx) => {
-    const img = document.createElement('img');
-    img.className = path.includes('body_') ? 'paperdoll-layer penguin-base-img' : 'paperdoll-layer';
-    img.style.zIndex = String(idx + 1);
-    img.src = assetURL(path);
-    img.alt = path.includes('body_') && inst ? inst.name : '';
-    spriteBox.appendChild(img);
-  });
+  const img = document.createElement('img');
+  img.className = 'penguin-base-img';
+  img.src = assetURL(inst.sprite);
+  img.alt = inst.name;
+  spriteBox.appendChild(img);
 
   wrap.appendChild(spriteBox);
   container.appendChild(wrap);
+}
+
+function stopFxPreviewLoop() {
+  if (fxPreviewRaf) {
+    cancelAnimationFrame(fxPreviewRaf);
+    fxPreviewRaf = null;
+  }
+  document.getElementById('shop-fx-preview')?.classList.add('hidden');
+}
+
+function drawPreviewSpark(ctx, x, y, r, color) {
+  if (r < 1) return;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (Math.PI * i) / 4;
+    const rad = i % 2 === 0 ? r : r * 0.22;
+    const px = x + Math.cos(a) * rad * 0.8;
+    const py = y + Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function startFxPreviewLoop(fxId) {
+  stopFxPreviewLoop();
+  const canvas = document.getElementById('shop-fx-preview');
+  if (!canvas) return;
+  canvas.classList.remove('hidden');
+  const ctx = canvas.getContext('2d');
+  const fx = getHitFxById(fxId);
+  const w = canvas.width;
+  const h = canvas.height;
+  const cx = w * 0.5;
+  const cy = h - 38;
+  const start = performance.now();
+
+  const frame = (now) => {
+    if (state.screen !== 'costumes' || state.shopTab !== 'hitfx') {
+      stopFxPreviewLoop();
+      return;
+    }
+    const prog = reducedMotion.matches ? 0.35 : ((now - start) % 850) / 850;
+    const k = 1 - Math.pow(1 - prog, 2.3);
+    const fade = Math.pow(1 - prog, 1.45);
+    ctx.clearRect(0, 0, w, h);
+
+    // Receptor base
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = 'rgba(10, 22, 56, 0.88)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 74, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = fx.color;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 62, 19, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Vertical beam pillar
+    const ph = 158 * (1 - k * 0.3);
+    const pw = 64 * (1 - k * 0.42);
+    const g = ctx.createLinearGradient(0, -ph, 0, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(1, fx.color);
+    ctx.globalAlpha = fade * 0.42;
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-pw * 0.55, -ph);
+    ctx.lineTo(pw * 0.55, -ph);
+    ctx.lineTo(pw, 0);
+    ctx.lineTo(-pw, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Expanding shockwaves & particles tailored to each FX ID
+    ctx.globalAlpha = fade;
+    ctx.globalCompositeOperation = 'lighter';
+    const r = 42 + k * 78;
+    ctx.strokeStyle = fx.color;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * 0.32, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = fx.secondary;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.22, r * 0.38, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (fx.id === 'fx_gold_notes') {
+      ctx.font = '700 22px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < 8; i++) {
+        const sp = (i - 3.5) * 20;
+        const px = sp * (0.55 + k * 0.65) + Math.sin(prog * 7 + i) * 7;
+        const py = -18 - k * (75 + ((i * 19) % 52));
+        ctx.fillStyle = i % 2 === 0 ? '#fff4cf' : '#ffd670';
+        ctx.fillText(i % 3 === 0 ? '♫' : '♪', px, py);
+      }
+      drawPreviewSpark(ctx, 0, 0, 32 * fade, '#ffffff');
+    } else if (fx.id === 'fx_petal') {
+      for (let i = 0; i < 12; i++) {
+        const ba = -Math.PI * (0.06 + 0.88 * ((i * 0.547) % 1));
+        const dist = (38 + ((i * 19) % 72)) * k;
+        const px = Math.cos(ba) * dist + Math.sin(prog * 8 + i) * 10;
+        const py = Math.sin(ba) * dist * 0.72 + prog * prog * 28;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(ba + prog * 2.8 * (i % 2 === 0 ? 1 : -1));
+        ctx.scale(1, 0.58);
+        ctx.fillStyle = i % 3 === 0 ? '#ff5c8a' : i % 3 === 1 ? '#e62b5c' : '#ffbe6b';
+        ctx.beginPath();
+        ctx.moveTo(-8, 0);
+        ctx.lineTo(-2, -7);
+        ctx.lineTo(10, 0);
+        ctx.lineTo(-2, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      drawPreviewSpark(ctx, 0, 0, 28 * fade, '#fff9e4');
+    } else if (fx.id === 'fx_celestial') {
+      for (let oi = 0; oi < 2; oi++) {
+        ctx.save();
+        ctx.rotate(oi === 0 ? -0.25 : 0.25);
+        ctx.strokeStyle = oi === 0 ? '#80d8ff' : '#b88cff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 48 + k * 78, (48 + k * 78) * 0.28, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI * (0.06 + 0.88 * ((i * 0.635) % 1));
+        const dx = Math.cos(a);
+        const dy = Math.sin(a) * 0.76;
+        const dist = (48 + ((i * 17) % 68)) * k;
+        const px = dx * dist;
+        const py = dy * dist;
+        ctx.strokeStyle = i % 2 === 0 ? '#80d8ff' : '#b88cff';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(px - dx * (1 - k) * 30, py - dy * (1 - k) * 30);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        drawPreviewSpark(ctx, px, py, 8 * fade, '#eef9ff');
+      }
+      drawPreviewSpark(ctx, 0, 0, 38 * fade, '#ffffff');
+    } else {
+      for (let i = 0; i < 12; i++) {
+        const a = -Math.PI * (0.06 + 0.88 * ((i * 0.58) % 1));
+        const px = Math.cos(a) * (46 + ((i * 15) % 66)) * k;
+        const py = Math.sin(a) * (36 + ((i * 13) % 52)) * k;
+        drawPreviewSpark(ctx, px, py, (7 + (i % 3) * 2) * fade, i % 2 === 0 ? '#61deff' : '#ff70bf');
+      }
+      drawPreviewSpark(ctx, 0, 0, 34 * fade, '#ffffff');
+    }
+    ctx.restore();
+    if (!reducedMotion.matches) fxPreviewRaf = requestAnimationFrame(frame);
+  };
+  fxPreviewRaf = requestAnimationFrame(frame);
 }
 
 function showBannerToast(elId, msg, durationMs = 2400) {
@@ -221,6 +369,7 @@ function showScreen(name) {
   audio.stopEnsemble();
   stopEqLoop();
   stopResultAnimations();
+  stopFxPreviewLoop();
   state.playLoadToken++;
 
   if (state.screen === 'play' && name !== 'play' && playEngine) {
@@ -265,10 +414,11 @@ function showScreen(name) {
   else if (name === 'levels') renderLevelsScreen();
   else if (name === 'stage') renderStageScreen();
   else if (name === 'costumes') {
-    state.previewUnowned = true;
+    state.previewUnowned = false;
     state.costumePreviewInst = state.user?.avatar || 'flute';
-    state.selectedThemeId = state.user.equippedTheme;
-    state.selectedAuraId = state.user.equippedAura;
+    state.selectedHitFxId = state.user.equippedHitFx || 'fx_prism';
+    state.selectedThemeId = state.user.equippedTheme || 'theme_classic';
+    state.selectedAuraId = state.user.equippedAura || 'aura_none';
     renderCostumesScreen();
   } else if (name === 'tasks') renderTasksScreen();
   else if (name === 'friends') renderFriendsScreen();
@@ -280,7 +430,7 @@ function showScreen(name) {
 // ============================================================================
 function renderLoginAvatarPreview() {
   const opt = AVATAR_OPTIONS.find((a) => a.id === state.selectedAvatar) || AVATAR_OPTIONS[0];
-  renderDressedPenguin(document.getElementById('login-avatar-preview'), opt.id, {});
+  renderPenguin(document.getElementById('login-avatar-preview'), opt.id);
   const lbl = document.getElementById('login-avatar-label');
   if (lbl) lbl.textContent = opt.label;
 }
@@ -406,7 +556,7 @@ function renderStartScreen() {
 
   const avatarId = state.user.avatar || 'flute';
   const avatarBox = document.getElementById('start-avatar-box');
-  renderDressedPenguin(avatarBox, avatarId, state.user.equipped);
+  renderPenguin(avatarBox, avatarId);
 
   const inner = avatarBox.querySelector('.dressed-penguin');
   if (inner) inner.style.transform = 'translate(0%, 16%) scale(1.28)';
@@ -469,7 +619,7 @@ function initStartScreen() {
     state.currentPieceId = PIECES[0].id;
     state.levelsSelectedInstId = PIECES[0].instruments[0];
     state.user = null;
-    state.selectedCostumeId = 'rose';
+    state.selectedHitFxId = 'fx_prism';
     state.previewUnowned = false;
     document.getElementById('login-form').reset();
     showScreen('login');
@@ -572,7 +722,7 @@ function renderLevelsShowcase(piece) {
 
     const fig = document.createElement('div');
     fig.className = 'showcase-penguin-fig';
-    renderDressedPenguin(fig, instId, state.user.equipped, { auraId: state.user.equippedAura });
+    renderPenguin(fig, instId, { auraId: state.user.equippedAura });
 
     const nameEl = document.createElement('div');
     nameEl.className = 'showcase-inst-name';
@@ -833,7 +983,7 @@ function renderStageScreen() {
       </div>
     `;
 
-    renderDressedPenguin(slot.querySelector('.musician-figure'), instId, state.user.equipped, { auraId: state.user.equippedAura });
+    renderPenguin(slot.querySelector('.musician-figure'), instId, { auraId: state.user.equippedAura });
 
     slot.addEventListener('click', () => {
       if (!playable) {
@@ -1023,9 +1173,9 @@ async function startPlayPart(pieceId, instrumentId, demo = false) {
     demo,
     piece,
     instrumentId: inst.id,
-    equipped: state.user.equipped,
     theme: getThemeById(state.user.equippedTheme),
     aura: getAuraById(state.user.equippedAura),
+    hitFx: getHitFxById(state.user.equippedHitFx),
     settings: state.user.settings,
   });
   if (document.hidden) openPauseModal();
@@ -1090,10 +1240,9 @@ function renderResultScreen() {
   const nextInst = piece.instruments[idx + 1];
   const canPlayNext = Boolean(nextInst && isPartPlayable(state.user, piece, nextInst));
   const pieceDone = isPieceComplete(state.user, piece.id);
-  renderDressedPenguin(
+  renderPenguin(
     document.getElementById('result-penguin-left'),
     inst.id,
-    state.user.equipped,
     { auraId: state.user.equippedAura }
   );
 
@@ -1219,7 +1368,7 @@ function initResultScreen() {
 }
 
 // ============================================================================
-// 7. Costumes Workshop Controller (Turntable + 3-Tab Catalog)
+// 7. Stage Customization Workshop (Hit FX / Concert Themes / Stage Auras)
 // ============================================================================
 function renderCostumesScreen() {
   const user = state.user;
@@ -1242,46 +1391,16 @@ function renderCostumesScreen() {
     swEl.appendChild(pill);
   }
 
-  // Determine preview state (supports instant slot-replacing try-on of unowned items!)
-  const ownedCostumes = user.ownedCostumes || [];
-  const equippedCostumes = sanitizeEquipped(user.equipped, ownedCostumes);
-  const previewEq = { ...equippedCostumes };
   let previewThemeId = user.equippedTheme || 'theme_classic';
   let previewAuraId = user.equippedAura || 'aura_none';
+  let previewHitFxId = user.equippedHitFx || 'fx_prism';
 
-  const slotTabsEl = document.getElementById('shop-slot-tabs');
-  if (slotTabsEl) {
-    slotTabsEl.classList.toggle('hidden', state.shopTab !== 'costumes');
-    slotTabsEl.innerHTML = '';
-    if (state.shopTab === 'costumes') {
-      for (const s of COSTUME_SLOTS) {
-        const sbtn = document.createElement('button');
-        sbtn.type = 'button';
-        sbtn.className = 'slot-pill-btn' + (state.costumeSlotTab === s.id ? ' active' : '');
-        sbtn.textContent = s.label;
-        sbtn.addEventListener('click', () => {
-          audio.playUI('tap');
-          state.costumeSlotTab = s.id;
-          const activeInSlot = COSTUMES.find((c) => c.slot === s.id && equippedCostumes[s.id] === c.id)
-            || COSTUMES.find((c) => c.slot === s.id);
-          if (activeInSlot) state.selectedCostumeId = activeInSlot.id;
-          state.previewUnowned = false;
-          renderCostumesScreen();
-        });
-        slotTabsEl.appendChild(sbtn);
-      }
-    }
-  }
-
-  if (state.shopTab === 'costumes') {
-    const selItem = COSTUMES.find((c) => c.id === state.selectedCostumeId) || COSTUMES[0];
-    if (state.previewUnowned && selItem) {
-      previewEq[selItem.slot] = selItem.id;
-    }
+  if (state.shopTab === 'hitfx') {
+    previewHitFxId = state.selectedHitFxId || previewHitFxId;
   } else if (state.shopTab === 'themes') {
-    previewThemeId = state.selectedThemeId;
+    previewThemeId = state.selectedThemeId || previewThemeId;
   } else if (state.shopTab === 'auras') {
-    previewAuraId = state.selectedAuraId;
+    previewAuraId = state.selectedAuraId || previewAuraId;
   }
 
   const themeObj = getThemeById(previewThemeId);
@@ -1290,19 +1409,21 @@ function renderCostumesScreen() {
   const panelEl = document.getElementById('costume-showcase-panel');
   if (panelEl) panelEl.style.setProperty('--showcase-accent', themeObj.accent);
 
-  renderDressedPenguin(
+  renderPenguin(
     document.getElementById('costume-penguin-preview'),
     previewInst,
-    previewEq,
     { auraId: previewAuraId }
   );
+
+  if (state.shopTab === 'hitfx') startFxPreviewLoop(previewHitFxId);
+  else stopFxPreviewLoop();
 
   // Sync tab button active state
   document.querySelectorAll('#shop-tabs .seg-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.shopTab === state.shopTab);
   });
 
-  // Render active tab grid
+  // Render active tab 2x2 grid
   const grid = document.getElementById('shop-items-grid');
   grid.dataset.tab = state.shopTab;
   grid.innerHTML = '';
@@ -1311,46 +1432,43 @@ function renderCostumesScreen() {
   const titleEl = document.getElementById('costume-selected-name');
   const descEl = document.getElementById('costume-selected-desc');
 
-  const unequipBtn = document.getElementById('btn-costume-unequip-all');
-  if (state.shopTab === 'costumes') {
-    const visibleCostumes = COSTUMES.filter((c) => c.slot === state.costumeSlotTab);
-    for (const item of visibleCostumes) {
-      const owned = ownedCostumes.includes(item.id);
-      const eq = equippedCostumes[item.slot] === item.id;
-      const sel = state.selectedCostumeId === item.id;
+  if (state.shopTab === 'hitfx') {
+    const ownedFx = user.ownedHitFx || ['fx_prism'];
+    for (const fx of HIT_EFFECTS) {
+      const owned = ownedFx.includes(fx.id);
+      const eq = user.equippedHitFx === fx.id;
+      const sel = state.selectedHitFxId === fx.id;
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'shop-card' + (sel ? ' active' : '') + (eq ? ' equipped' : '');
       card.innerHTML = `
-        <span class="shop-card-thumb"><img src="${assetURL(item.image)}" alt="${item.name}" /></span>
-        <span class="shop-card-name">${item.shortName || item.name}</span>
-        <span class="shop-card-tag">${eq ? '穿戴中' : owned ? '已拥有' : `♪ ${item.price}`}</span>
+        <span class="shop-card-fx-badge ${fx.id}" style="--fx-col:${fx.color};--fx-sec:${fx.secondary}"><i></i></span>
+        <span class="shop-card-name">${fx.name}</span>
+        <span class="shop-card-tag">${eq ? '使用中' : owned ? '已拥有' : `♪ ${fx.price}`}</span>
       `;
       card.addEventListener('click', () => {
         audio.playUI('tap');
-        state.selectedCostumeId = item.id;
+        state.selectedHitFxId = fx.id;
         state.previewUnowned = !eq;
         renderCostumesScreen();
       });
       grid.appendChild(card);
     }
 
-    const sel = visibleCostumes.find((c) => c.id === state.selectedCostumeId) || visibleCostumes[0] || COSTUMES[0];
-    state.selectedCostumeId = sel.id;
-    const owned = ownedCostumes.includes(sel.id);
-    const eq = equippedCostumes[sel.slot] === sel.id;
-    if (unequipBtn) unequipBtn.hidden = isDefaultEquipped(equippedCostumes);
+    const sel = getHitFxById(state.selectedHitFxId);
+    const owned = ownedFx.includes(sel.id);
+    const eq = user.equippedHitFx === sel.id;
     titleEl.textContent = sel.name;
     descEl.textContent = sel.desc;
-    actionBtn.disabled = Boolean(eq && sel.isDefault);
+    actionBtn.disabled = eq;
     actionBtn.textContent = !owned
-      ? `购买并穿戴 · ${sel.price} 币`
+      ? `购买并启用 · ${sel.price} 币`
       : eq
-        ? (sel.isDefault ? '默认穿戴中' : (sel.slot === 'back' ? '卸下背饰' : '切回经典默认'))
-        : '立即穿戴';
+        ? '使用中'
+        : '启用打击特效';
     actionBtn.onclick = () => {
       if (!owned) {
-        const res = storage.buyCostume(user, sel);
+        const res = storage.buyHitFx(user, sel);
         if (!res.ok) {
           audio.playUI('miss');
           showBannerToast('costume-toast', res.error);
@@ -1359,17 +1477,15 @@ function renderCostumesScreen() {
         audio.playUI('claim');
         updateCoinsUI();
         state.previewUnowned = false;
-        showBannerToast('costume-toast', `已购买并穿戴「${sel.name}」！`);
+        showBannerToast('costume-toast', `已解锁并启用「${sel.name}」打击特效！`);
       } else {
-        const nowEq = storage.toggleEquipCostume(user, sel.id);
+        storage.equipHitFx(user, sel.id);
         audio.playUI('tap');
-        state.previewUnowned = false;
-        showBannerToast('costume-toast', nowEq ? `已穿戴「${sel.name}」` : (sel.slot === 'back' ? `已卸下「${sel.name}」` : '已切回经典默认装扮'));
+        showBannerToast('costume-toast', `已切换为「${sel.name}」打击特效`);
       }
       renderCostumesScreen();
     };
   } else if (state.shopTab === 'themes') {
-    if (unequipBtn) unequipBtn.hidden = true;
     const ownedThemes = user.ownedThemes || ['theme_classic'];
     for (const th of PERFORMANCE_THEMES) {
       const owned = ownedThemes.includes(th.id);
@@ -1424,7 +1540,6 @@ function renderCostumesScreen() {
     };
   } else {
     const ownedAuras = user.ownedAuras || ['aura_none'];
-    if (unequipBtn) unequipBtn.hidden = true;
     for (const au of STAGE_AURAS) {
       const owned = ownedAuras.includes(au.id);
       const eq = user.equippedAura === au.id;
@@ -1435,7 +1550,7 @@ function renderCostumesScreen() {
       card.innerHTML = `
         <span class="shop-card-aura-icon"><span class="penguin-inline-aura ${au.id}"></span></span>
         <span class="shop-card-name">${au.name}</span>
-        <span class="shop-card-tag">${eq ? '穿戴中' : owned ? '已拥有' : `♪ ${au.price}`}</span>
+        <span class="shop-card-tag">${eq ? '使用中' : owned ? '已拥有' : `♪ ${au.price}`}</span>
       `;
       card.addEventListener('click', () => {
         audio.playUI('tap');
@@ -1480,19 +1595,11 @@ function renderCostumesScreen() {
 }
 
 function initCostumesScreen() {
-  document.getElementById('btn-costume-unequip-all')?.addEventListener('click', () => {
-    if (!state.user) return;
-    storage.unequipAllCostumes(state.user);
-    state.previewUnowned = false;
-    audio.playUI('tap');
-    showBannerToast('costume-toast', '已恢复经典高雅装扮');
-    renderCostumesScreen();
-  });
   document.querySelectorAll('#shop-tabs .seg-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       audio.playUI('tap');
-      state.shopTab = btn.dataset.shopTab || 'costumes';
-      state.previewUnowned = true;
+      state.shopTab = btn.dataset.shopTab || 'hitfx';
+      state.previewUnowned = false;
       renderCostumesScreen();
     });
   });
@@ -1577,7 +1684,7 @@ function renderFriendsScreen() {
     const h = document.createElement('h3');
     h.textContent = '还没有乐友';
     const p = document.createElement('p');
-    p.textContent = '添加同一设备上的乐手，查看彼此的成绩和装扮。';
+    p.textContent = '添加同一设备上的乐手，查看彼此的成绩和舞台定制。';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'game-btn primary';
@@ -1605,7 +1712,7 @@ function renderFriendsScreen() {
 
     const well = document.createElement('div');
     well.className = 'friend-portrait-well';
-    renderDressedPenguin(well, friend.avatar || 'flute', friend.equipped || {}, {
+    renderPenguin(well, friend.avatar || 'flute', {
       auraId: friend.equippedAura || 'aura_none',
     });
 
@@ -1633,10 +1740,9 @@ function renderFriendsScreen() {
 
 function openFriendFolio(friend) {
   state.openFolioFriendUsername = friend.username;
-  renderDressedPenguin(
+  renderPenguin(
     document.getElementById('folio-portrait'),
     friend.avatar || 'flute',
-    friend.equipped || {},
     { auraId: friend.equippedAura || 'aura_none' }
   );
   document.getElementById('folio-nickname').textContent = friend.nickname;
@@ -1665,22 +1771,16 @@ function openFriendFolio(friend) {
 
   const costumesEl = document.getElementById('folio-costumes');
   costumesEl.innerHTML = '';
-  const eqKeys = Object.keys(friend.equipped || {}).filter((k) => friend.equipped[k]);
-  if (eqKeys.length === 0) {
+  const tags = [
+    `打击特效：${getHitFxById(friend.equippedHitFx).name}`,
+    `演出皮肤：${getThemeById(friend.equippedTheme).name}`,
+    `舞台光环：${getAuraById(friend.equippedAura).name}`,
+  ];
+  for (const label of tags) {
     const tag = document.createElement('span');
     tag.className = 'folio-tag';
-    tag.textContent = '经典音乐厅礼服';
+    tag.textContent = label;
     costumesEl.appendChild(tag);
-  } else {
-    for (const k of eqKeys) {
-      const c = COSTUMES.find((x) => x.id === k);
-      if (c) {
-        const tag = document.createElement('span');
-        tag.className = 'folio-tag';
-        tag.textContent = c.name;
-        costumesEl.appendChild(tag);
-      }
-    }
   }
 
   document.getElementById('friend-folio-modal').classList.remove('hidden');

@@ -23,8 +23,7 @@ FILES = (
     "assets/audio/samples/*/*.wav",
     "assets/audio/samples/manifest.json",
     "assets/fonts/*.ttf",
-    "assets/paperdoll/*.png",
-    "assets/paperdoll/icons/*.png",
+    "assets/penguins/*.png",
     "assets/ui/app_icon.png",
 )
 PRESET = """[preset.0]

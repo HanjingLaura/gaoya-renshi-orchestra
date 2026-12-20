@@ -1,16 +1,14 @@
 # 高雅人士乐团美术素材
 
-大厅、曲目封面、剧场、台座、奖章与统一 2D 纸娃娃分层形象由内置图像生成工具绘制，并经脚本执行亚像素对齐、纯白泛洪抠图去边与前后层拆分。
+大厅、曲目封面、剧场、定制图标、台座、奖章与 10 位整绘「高雅人士企鹅」乐手立绘由内置图像生成工具绘制，并经脚本执行纯白泛洪抠图去边与尺寸校准。
 
-- **统一 9 层 2D 纸娃娃系统**：两端共用完全一致的 `512×512` 注册画布（位于 [网页版](web/assets/paperdoll) 和 [Godot 版](godot/assets/paperdoll)），含 29 张分层图层与 `icons/` 下 13 张 `256×256` 商店图标：
-  - 素体与无臂演奏躯干：`body_base.png`（待机）、`body_torso.png`（演奏乐器时消除垂放双翅，杜绝双臂穿帮）
-  - 礼服披风（支持前后分层）：`outfit_classic`、`outfit_tuxedo`（无袖燕尾马甲）、`outfit_cape`（参考玩家反馈图重制的藏蓝金纹深红里衬大师披风，真正披覆双肩）、`outfit_royal`（无袖象牙白皇家指挥服）
-  - 礼帽头饰：`hat_fedora`、`hat_plume`、`hat_tophat`、`hat_crown`
-  - 眼镜面饰：`face_shades`、`face_monocle`、`face_gold_glasses`
-  - 荣耀背饰：`back_crest`（复用金桂乐章背饰居中校准）、`back_wings`（藏蓝鎏金交响音翼）
-  - 10 件乐器叠层：`inst_*_front.png`（含 `inst_trombone_back.png` 后置号口层，确保绕过披风翻领不穿帮）
+- **10 位整绘「高雅人士企鹅」乐手立绘**：双端使用完全一致的整图立绘（位于 [网页版](web/assets/penguins3d) 和 [Godot 版](godot/assets/penguins)），彻底取消易穿帮的分层衣物换装叠加：
+  - `flute`、`clarinet`、`trombone`、`french_horn` / `french-horn`、`drum_kit` / `drum-kit`、`oboe`、`violin`、`cello`、`piano`、`snare_drum` / `snare-drum`。
+- **舞台定制零穿帮素材**：
+  - `costumes.webp`（`512×512` 透明 WebP）：金白指挥棒斜穿蓝宝石与香槟金切面星芒菱镜，匹配大厅底部其余 3D 图标的暖金左上 / 冰蓝右上打光。
+  - 4 套程序化打击特效（`fx_prism` 星辉棱镜、`fx_gold_notes` 金色乐章、`fx_petal` 绯红花雨、`fx_celestial` 银河星爆）与 4 款舞台光环（新增 `aura_baroque` 殿堂金芒，网页版含 `web/assets/art/aura-baroque.svg`）。
 - **保留资产**：`lobby.webp` 与 `friends.webp` 保留经典的「高雅人士企鹅」形象；其余大厅/剧场/封面/奖章/台座素材均为 WebP，两端同名。
-- 旧版分散的 `penguins/`、`penguins3d/`、`costumes/`、`costume_*.png`、`penguins_bare/`、`penguins3d-bare/`、`scene/`、`bg/`、`notes/` 与 `crystal_note.gdshader` 已全部清理。
+- 旧版纸娃娃换装资源 `paperdoll/` 与早期废弃目录均已彻底移除。
 - 画面以 1280 × 720 为基准，剧场采用同一消失点和地平线。月光天鹅、绯红歌剧和青瓷茉莉以 `concert.webp` 为参考图。
 - 按钮文字、分数、评级和音轨由程序绘制，保留动态内容。
 

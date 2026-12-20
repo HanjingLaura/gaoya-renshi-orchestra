@@ -65,7 +65,7 @@ var _left := ICE
 var _right := ROSE
 var _hold := GOLD
 var _aura_id := "aura_none"
-var _costumes: Array = []
+var _hit_fx_id := "fx_prism"
 var _demo := false
 var qa_freeze_mode := false
 
@@ -157,7 +157,7 @@ func _load_preferences() -> void:
 		_right = ROSE.lerp(theme.get("hold", ROSE), 0.54)
 		_hold = GOLD.lerp(_theme_tint, 0.30)
 	_aura_id = str(GameData.get_equipped_aura().get("id", "aura_none"))
-	_costumes = GameData.get_profile().get("equipped_costumes", [])
+	_hit_fx_id = str(GameData.get_equipped_hit_fx().get("id", "fx_prism"))
 	_stage.set_shader_parameter("theme_tint", _rgb(_theme_tint))
 	_stage.set_shader_parameter("left_tint", _rgb(_left))
 	_stage.set_shader_parameter("right_tint", _rgb(_right))
@@ -933,15 +933,25 @@ func _draw_performer(c: CanvasItem) -> void:
 	var pulse := maxf(_bounce, _beat_pulse * 0.45)
 	ConcertUI.draw_smooth_glow(c, foot - Vector2(0, 94), 177, 172, Color(INK, 0.8))
 	ConcertUI.draw_podium(c, foot, 111, accent, pulse, _sway)
-	var box := 304.0
+	var tex := ConcertUI.penguin_tex(instrument)
+	if tex == null:
+		return
+	var asp := tex.get_size().aspect()
+	var draw_h := 248.0
+	var draw_w := draw_h * asp
+	if draw_w > 245.0:
+		var k := 245.0 / draw_w
+		draw_w *= k
+		draw_h *= k
 	var grounded := instrument in ["piano", "snare_drum", "drum_kit", "cello"]
 	var v := 0.0 if grounded else -pulse * 12.0 + _recoil * 4.0
 	var angle := 0.0 if grounded else 0.024 * sin(_sway * 3.3) + _lean * (_bounce * 0.12 - _recoil * 0.10)
 	var shift := 0.0 if grounded else _recoil * sin(_sway * 54.0) * 4.0
 	var transform := Transform2D(angle, foot + Vector2(shift, v))
 	c.draw_set_transform_matrix(transform)
+	ConcertUI.draw_stage_aura(c, Vector2(0.0, -draw_h * 0.50), draw_h * 0.58, _aura_id, pulse)
 	var mod := Color.WHITE.lerp(Color("ff91a2"), _recoil * 0.65)
-	ConcertUI.draw_dressed_penguin(c, Rect2(-box * 0.5, -box * ConcertUI.PAPERDOLL_FEET_Y, box, box), instrument, _costumes, mod, _aura_id, pulse, transform)
+	c.draw_texture_rect(tex, Rect2(-draw_w * 0.5, -draw_h * 0.97, draw_w, draw_h), false, mod)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 	if _bounce > 0.03:
 		var p := foot + Vector2(82, -195.0 + 42.0 * _bounce - 14.0)
@@ -1128,47 +1138,7 @@ func _draw_impact(c: CanvasItem, burst: Dictionary) -> void:
 			c.draw_line(center + Vector2(side * 13, -13), center - Vector2(side * 13, -13), Color(col, fade), 4.0, true)
 		return
 	var strength := float(burst.strength)
-	var flare := 0.70 + strength * 0.36
-	var lane_col := _lane_color(lane)
-	# Vertical translucent energy pillar surging straight up from the struck receptor.
-	var pillar_h := (290.0 if strength >= 1.0 else 190.0) * (1.0 - k * 0.35)
-	var pillar_w := (86.0 if strength >= 1.0 else 60.0) * (1.0 - k * 0.45)
-	var top_pt := center + Vector2(0.0, -pillar_h)
-	c.draw_polygon(
-		PackedVector2Array([top_pt + Vector2(-pillar_w * 0.65, 0), top_pt + Vector2(pillar_w * 0.65, 0), center + Vector2(pillar_w, 0), center + Vector2(-pillar_w, 0)]),
-		PackedColorArray([Color(lane_col, 0.0), Color(lane_col, 0.0), Color(col, fade * 0.34), Color(col, fade * 0.34)])
-	)
-	ConcertUI.draw_smooth_glow(c, center, 190.0 * flare, 78, Color(col, fade * 0.98))
-	ConcertUI.draw_smooth_glow(c, center, 98, 42, Color(CREAM, fade))
-	# Double concentric expanding elliptical shockwaves.
-	_ellipse(c, center, 52 + k * 98, 17 + k * 42, Color(col, fade), 3.8 * flare)
-	_ellipse(c, center, 34 + k * 84, 11 + k * 30, Color(Color.WHITE, fade * 0.94), 2.2)
-	if strength >= 1.0:
-		_ellipse(c, center, 68 + k * 126, 22 + k * 54, Color(lane_col, fade * 0.72), 2.0)
-	# 18 faceted crystal shards + floating sparkle glints and miniature rising note glyphs.
-	for i in range(18 if strength >= 1.0 else 9):
-		var a := -PI * (0.05 + 0.90 * fposmod(float(i) * 0.58, 1.0))
-		var dir := Vector2(cos(a), sin(a) * 0.76)
-		var dist := (64.0 + fposmod(i * 19.37, 86.0)) * flare
-		var p := center + dir * dist * k + Vector2(0, progress * progress * 34)
-		var ray := Color(col if i % 3 else lane_col, fade)
-		var streak := (1.0 - k) * (24.0 + float(i % 3) * 12)
-		var side := dir.orthogonal() * 2.5
-		c.draw_colored_polygon(PackedVector2Array([p - side, p - dir * streak, p + side, p + dir * 6.0]), ray)
-		if i % 3 == 0:
-			_spark(c, p + dir * 11, 9.5 * fade, Color(CREAM, fade))
-		elif strength >= 1.0 and i % 5 == 0:
-			c.draw_string(ConcertUI.font_bold(), p + Vector2(-5.0, -4.0), "♪", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(GOLD, fade))
-	# Crisp metallic horizontal flare wings on Perfect strike.
-	_spark(c, center, fade * 48.0 * strength, Color(Color.WHITE, fade))
-	if strength >= 1.0:
-		for sx in [-1.0, 1.0]:
-			c.draw_colored_polygon(PackedVector2Array([
-				center + Vector2(sx * 16.0, -5.0 * fade),
-				center + Vector2(sx * (148.0 + k * 42.0), 0.0),
-				center + Vector2(sx * 16.0, 5.0 * fade),
-			]), Color(CREAM, fade * 0.82))
-	c.draw_line(center - Vector2(126, 0), center + Vector2(126, 0), Color(CREAM, fade), 3.2, true)
+	ConcertUI.draw_hit_fx_burst(c, center, _hit_fx_id, _lane_color(lane), col, progress, strength)
 
 func _draw_judgment(c: CanvasItem, event: Dictionary) -> void:
 	var grade := str(event.grade)

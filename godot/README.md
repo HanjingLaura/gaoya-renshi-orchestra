@@ -9,13 +9,13 @@ Windows 存档位于 `%APPDATA%\Godot\app_userdata\penguin orchestra\penguin_orc
 - 曲库用 ↑ ↓ 选曲，← → 切换声部，空格试听，Enter 开始。按 V 可以看演奏示范，未解锁的曲目也能看。示范不计分，Esc 返回原来的曲目和声部。
 - 演奏时从左到右按 D、F、J、K，也可以点击对应轨道。音符到判定线时按下，长音按住至尾端。演奏与示范仅播放当前乐器声部（无伴奏乐器抢戏）。按 Esc 或 P 暂停，可调整音量、流速和延迟。
 - 合奏舞台仅在已有通关声部时开放试听，且只演奏已通关声部。通过任一声部可解锁下一首曲目，继续当前曲目可解锁后续声部。
-- 装扮工坊采用四槽位 9 层纸娃娃系统（礼服披风 / 礼帽头饰 / 眼镜面饰 / 荣耀背饰），可先试穿再购买，也支持一键「恢复经典」。左右切换可看 10 位乐手。乐友列表仅显示添加过的本机档案。
+- 「舞台定制」工坊提供零穿帮的三类定制：**打击特效**（星辉棱镜 / 金色乐章 / 绯红花雨 / 银河星爆）、**演出皮肤**（金色大厅 / 月光天鹅 / 绯红歌剧 / 青瓷茉莉）与**舞台光环**（素雅聚光 / 金色音符环 / 星辉礼赞 / 殿堂金芒），支持实时动画预览与切换。左右切换可看 10 位整绘乐手。乐友列表仅显示添加过的本机档案。
 
-## 目录结构（已清理）
+## 目录结构
 
 - `scripts/`：场景脚本与共享绘制 (`ConcertUI.gd`, `StageEffects.gd`, `GameData.gd`, `AudioSynth.gd`)
-- `assets/paperdoll/`：29 张 `512×512` 统一注册纸娃娃图层与 `icons/` 13 张 `256×256` 商店图标（与网页版完全一致）
-- `assets/art/`：大厅、剧场、封面、奖章与台座 WebP
+- `assets/penguins/`：10 张完整绘制、零穿帮的高雅人士企鹅乐手透明立绘 PNG
+- `assets/art/`：大厅、剧场、定制图标、封面、奖章与台座 WebP
 - `assets/audio/samples/`：FluidR3_GM 真实乐器与打击乐采样 WAV
 - `tests/`：独立存档的回归测试场景
 
@@ -40,7 +40,7 @@ godot4 --path godot
 godot4 --headless --path godot -- --self-test
 godot4 --headless --path godot res://tests/menu_flow_test.tscn
 godot4 --headless --path godot res://tests/play_screen_test.tscn
-godot4 --path godot -- --qa-capture=start,levels,stage,stage-hats-three,play,hit,hold,miss,result,costumes,costumes_cape,costumes_hats,costumes_face,costumes_back,themes,auras,tasks,friends-page
+godot4 --path godot -- --qa-capture=start,levels,stage,stage-three,stage-five,play,hit,hit-gold,hit-petal,hit-celestial,result,studio-fx,themes,auras,tasks,friends-page
 godot4 --headless --path godot -- --export-samples
 ```
 

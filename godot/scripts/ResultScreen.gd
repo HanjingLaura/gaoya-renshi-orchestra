@@ -22,7 +22,6 @@ var _res: Dictionary
 var _piece: Dictionary
 var _cover: Texture2D
 var _medal: Texture2D
-var _costumes: Array
 var _aura: String
 var _rank: String
 var _passed := false
@@ -45,7 +44,6 @@ func _ready() -> void:
 	_passed = bool(_res.get("passed", false))
 	_rank = _grade(roundi(float(_res.get("accuracy", 0.0))), bool(_res.get("all_perfect", false)))
 	var profile := GameData.get_profile()
-	_costumes = profile.get("equipped_costumes", [])
 	_aura = str(profile.get("equipped_aura", "aura_none"))
 	_timings = _res.get("timings", [])
 	for event in _timings:
@@ -193,7 +191,7 @@ func _draw_soloist(c: CanvasItem) -> void:
 			var d := Vector2.from_angle(_t * 3.0 + k * 4.1) * (4.8 + 1.2 * sin(float(k) + _t))
 			c.draw_line(p - d, p + d, Color(color, 0.86 * fade), 1.8 + absf(sin(_t * 3.5 + k)) * 3.4, true)
 	var inst := str(_res.get("instrument", "flute"))
-	ConcertUI.draw_soloist(c, inst, _costumes, _aura, root, 355, 192, tint, pulse, _t)
+	ConcertUI.draw_soloist(c, inst, _aura, root, 355, 192, tint, pulse, _t)
 	for i in range(3):
 		var pos := Vector2(HERO_X + (i - 1) * 87, 110 if i == 1 else 134)
 		var age := _t - float(i + 1) * STAR_TIME
