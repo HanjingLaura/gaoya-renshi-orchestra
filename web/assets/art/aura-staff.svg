@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-160 -160 320 320">
+  <defs>
+    <g id="note" fill="#fff1aa" stroke="#ffb842" stroke-width=".8">
+      <ellipse cx="-4" cy="8" rx="8.5" ry="6" transform="rotate(-23 -4 8)"/>
+      <path d="M1 8v-29c0-1 2-1 3 0 3 8 16 9 8 22 2-7-4-11-8-12V8Z"/>
+    </g>
+    <g id="pair" fill="#ffdf77">
+      <ellipse cx="-10" cy="7" rx="7.6" ry="5.2" transform="rotate(-23 -10 7)"/>
+      <ellipse cx="10" cy="3" rx="7.6" ry="5.2" transform="rotate(-23 10 3)"/>
+      <path d="M-6 6v-25l23-5V3h-3v-20l-17 4V6Z"/>
+    </g>
+    <g id="phrase">
+      <use xlink:href="#note" x="0" y="-127"/>
+      <use xlink:href="#pair" x="0" y="-127" transform="rotate(42) scale(.87) translate(0 -19)"/>
+      <path d="M-5 -128l5 -11 5 11-5 11Z" fill="#fff1c5" transform="rotate(68)"/>
+    </g>
+  </defs>
+  <g fill="none" stroke="#ffda72">
+    <circle r="113" stroke-opacity=".7"/><circle r="120" stroke-opacity=".6"/>
+    <circle r="127" stroke-opacity=".45"/><circle r="134" stroke-opacity=".6"/>
+    <circle r="141" stroke-opacity=".7"/><circle r="148" stroke-dasharray="1 6" stroke-width="2"/>
+  </g>
+  <use xlink:href="#phrase"/><use xlink:href="#phrase" transform="rotate(90)"/>
+  <use xlink:href="#phrase" transform="rotate(180)"/><use xlink:href="#phrase" transform="rotate(270)"/>
+</svg>

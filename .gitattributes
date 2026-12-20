@@ -1,0 +1,2 @@
+web/*.command text eol=lf
+*.bat text eol=crlf

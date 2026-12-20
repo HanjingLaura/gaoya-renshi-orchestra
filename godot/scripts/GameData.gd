@@ -4,8 +4,17 @@ extends Node
 # real local accounts, costumes, tasks, and live local-account friends (NO mocks!).
 
 const SAVE_PATH := "user://penguin_orchestra_save.json"
+var save_path_override: String = ""
+var _damaged_save_path := ""
 
-# Eleven locked concert pieces (1-6 original + 7-11 from FINAL.md)
+const DEFAULT_SETTINGS := {
+	"audio_offset_ms": 0,
+	"scroll_speed": 1.0,
+	"volume": 0.85,
+	"muted": false,
+}
+
+# Eleven concert pieces and their programme colours.
 const LEVELS := [
 	{
 		"id": "twinkle",
@@ -13,6 +22,10 @@ const LEVELS := [
 		"name": "小星星",
 		"composer": "莫扎特变奏主题",
 		"bpm": 104.0,
+		"difficulty": 1,
+		"difficulty_label": "入门",
+		"theme_primary": Color(0.957, 0.788, 0.420),
+		"theme_bg": Color(0.137, 0.090, 0.043),
 		"instruments": ["flute", "clarinet"],
 	},
 	{
@@ -21,6 +34,10 @@ const LEVELS := [
 		"name": "欢乐颂",
 		"composer": "贝多芬",
 		"bpm": 112.0,
+		"difficulty": 1,
+		"difficulty_label": "入门",
+		"theme_primary": Color(0.910, 0.647, 0.298),
+		"theme_bg": Color(0.145, 0.082, 0.039),
 		"instruments": ["flute", "clarinet", "trombone"],
 	},
 	{
@@ -29,6 +46,10 @@ const LEVELS := [
 		"name": "铃儿响叮当",
 		"composer": "传统乐曲",
 		"bpm": 120.0,
+		"difficulty": 1,
+		"difficulty_label": "入门",
+		"theme_primary": Color(0.408, 0.784, 0.612),
+		"theme_bg": Color(0.047, 0.125, 0.094),
 		"instruments": ["flute", "french_horn", "trombone"],
 	},
 	{
@@ -37,6 +58,10 @@ const LEVELS := [
 		"name": "拉德茨基进行曲",
 		"composer": "老约翰·施特劳斯",
 		"bpm": 118.0,
+		"difficulty": 2,
+		"difficulty_label": "进阶",
+		"theme_primary": Color(0.910, 0.408, 0.361),
+		"theme_bg": Color(0.153, 0.055, 0.063),
 		"instruments": ["flute", "clarinet", "trombone", "drum_kit"],
 	},
 	{
@@ -45,6 +70,10 @@ const LEVELS := [
 		"name": "四季·春",
 		"composer": "维瓦尔第",
 		"bpm": 116.0,
+		"difficulty": 2,
+		"difficulty_label": "进阶",
+		"theme_primary": Color(0.545, 0.839, 0.455),
+		"theme_bg": Color(0.063, 0.129, 0.067),
 		"instruments": ["flute", "oboe", "violin", "trombone"],
 	},
 	{
@@ -53,6 +82,10 @@ const LEVELS := [
 		"name": "自新大陆",
 		"composer": "德沃夏克",
 		"bpm": 102.0,
+		"difficulty": 2,
+		"difficulty_label": "进阶",
+		"theme_primary": Color(0.851, 0.549, 0.290),
+		"theme_bg": Color(0.133, 0.075, 0.047),
 		"instruments": ["flute", "clarinet", "french_horn", "trombone", "drum_kit"],
 	},
 	{
@@ -61,6 +94,10 @@ const LEVELS := [
 		"name": "卡农",
 		"composer": "帕赫贝尔",
 		"bpm": 92.0,
+		"difficulty": 2,
+		"difficulty_label": "进阶",
+		"theme_primary": Color(0.886, 0.714, 0.424),
+		"theme_bg": Color(0.129, 0.094, 0.051),
 		"instruments": ["violin", "cello", "flute"],
 	},
 	{
@@ -69,6 +106,10 @@ const LEVELS := [
 		"name": "致爱丽丝",
 		"composer": "贝多芬",
 		"bpm": 106.0,
+		"difficulty": 2,
+		"difficulty_label": "进阶",
+		"theme_primary": Color(0.722, 0.588, 0.910),
+		"theme_bg": Color(0.094, 0.067, 0.141),
 		"instruments": ["piano", "flute", "violin"],
 	},
 	{
@@ -77,6 +118,10 @@ const LEVELS := [
 		"name": "土耳其进行曲",
 		"composer": "莫扎特",
 		"bpm": 122.0,
+		"difficulty": 3,
+		"difficulty_label": "大师",
+		"theme_primary": Color(0.941, 0.502, 0.314),
+		"theme_bg": Color(0.149, 0.067, 0.043),
 		"instruments": ["piano", "flute", "clarinet", "snare_drum"],
 	},
 	{
@@ -85,6 +130,10 @@ const LEVELS := [
 		"name": "天鹅湖",
 		"composer": "柴可夫斯基",
 		"bpm": 96.0,
+		"difficulty": 3,
+		"difficulty_label": "大师",
+		"theme_primary": Color(0.478, 0.722, 0.961),
+		"theme_bg": Color(0.047, 0.086, 0.149),
 		"instruments": ["violin", "cello", "flute", "french_horn"],
 	},
 	{
@@ -93,6 +142,10 @@ const LEVELS := [
 		"name": "茉莉花",
 		"composer": "中国传统民歌",
 		"bpm": 94.0,
+		"difficulty": 3,
+		"difficulty_label": "大师",
+		"theme_primary": Color(0.435, 0.839, 0.714),
+		"theme_bg": Color(0.043, 0.118, 0.102),
 		"instruments": ["flute", "oboe", "violin", "cello"],
 	},
 ]
@@ -115,54 +168,120 @@ const AVATAR_CHOICES := [
 	"oboe", "violin", "cello", "piano", "snare_drum",
 ]
 
-# 5 locked costumes: bow tie, scarf, monocle, baton, hat
+# Unified 4-slot 2D Paper-Doll wardrobe (identical IDs & prices across Godot & Web).
+const DEFAULT_COSTUMES := ["outfit_classic", "hat_fedora", "face_shades"]
+
+const COSTUME_SLOTS := [
+	{"id": "outfit", "label": "礼服披风", "default": "outfit_classic"},
+	{"id": "head", "label": "礼帽头饰", "default": "hat_fedora"},
+	{"id": "face", "label": "眼镜面饰", "default": "face_shades"},
+	{"id": "back", "label": "荣耀背饰", "default": ""},
+]
+
 const COSTUMES := [
-	{"id": "bow_tie", "name": "红绒领结", "price": 30, "slot": "neck", "desc": "丝绒深红领结，登台更有仪式感"},
-	{"id": "scarf", "name": "象牙围巾", "price": 40, "slot": "neck", "desc": "手工织就的象牙白演出围巾"},
-	{"id": "monocle", "name": "金边单片镜", "price": 50, "slot": "eye", "desc": "维也纳复古黄铜链单片眼镜"},
-	{"id": "baton", "name": "黑檀指挥棒", "price": 60, "slot": "hand", "desc": "镀金握柄乐团首席指挥棒"},
-	{"id": "hat", "name": "高筒丝绒帽", "price": 80, "slot": "head", "desc": "典雅黑缎高筒音乐会礼帽"},
+	{"id": "outfit_classic", "name": "经典白领领带", "price": 0, "slot": "outfit", "has_back": false, "is_default": true, "desc": "笔挺白衬衫领与丝绸黑领带，高雅人士经典标志"},
+	{"id": "outfit_tuxedo", "name": "绯红玫瑰燕尾服", "price": 40, "slot": "outfit", "has_back": true, "is_default": false, "desc": "缎面翻领无袖燕尾马甲，配白褶衬衫与绯红胸花"},
+	{"id": "outfit_cape", "name": "交响大师披风", "price": 60, "slot": "outfit", "has_back": true, "is_default": false, "desc": "藏蓝丝绒金纹披肩搭深红里衬，贴合双肩随演奏舒展"},
+	{"id": "outfit_royal", "name": "皇家金色指挥服", "price": 80, "slot": "outfit", "has_back": true, "is_default": false, "desc": "象牙白双排扣鎏金指挥礼服，斜佩绯红礼仪绶带"},
+	{"id": "hat_fedora", "name": "经典黑礼帽", "price": 0, "slot": "head", "has_back": false, "is_default": true, "desc": "哑光羊毛呢绅士礼帽配深缎帽带，经典造型标配"},
+	{"id": "hat_plume", "name": "孔雀翎羽礼帽", "price": 35, "slot": "head", "has_back": false, "is_default": false, "desc": "黑礼帽帽带斜插翡翠孔雀翎羽与金色高音谱号别针"},
+	{"id": "hat_tophat", "name": "维也纳高顶礼帽", "price": 55, "slot": "head", "has_back": false, "is_default": false, "desc": "丝光黑高顶礼帽配香槟金缎带与精致竖琴扣"},
+	{"id": "hat_crown", "name": "首席金桂冠冕", "price": 75, "slot": "head", "has_back": false, "is_default": false, "desc": "绯红丝绒穹顶与古金雕花冠冕，镶嵌蓝宝与珍珠"},
+	{"id": "face_shades", "name": "经典黑墨镜", "price": 0, "slot": "face", "has_back": false, "is_default": true, "desc": "高光黑框墨镜配柔和反光镜片，淡定绅士气场"},
+	{"id": "face_monocle", "name": "维也纳单片镜", "price": 40, "slot": "face", "has_back": false, "is_default": false, "desc": "古金圆框单片镜配细金垂链，典雅学院派风范"},
+	{"id": "face_gold_glasses", "name": "金丝演奏眼镜", "price": 50, "slot": "face", "has_back": false, "is_default": false, "desc": "纤细香槟金圆框平光镜，清晰映出灵动双眸"},
+	{"id": "back_crest", "name": "金桂乐章背环", "price": 70, "slot": "back", "has_back": true, "is_default": false, "desc": "金桂高音谱号与指挥棒荣耀背饰，环映于乐手身后"},
+	{"id": "back_wings", "name": "星辉交响音翼", "price": 90, "slot": "back", "has_back": true, "is_default": false, "desc": "藏蓝丝绒与鎏金羽翼对称绽放，随节拍熠熠生辉"},
+]
+
+const THEMES := [
+	{
+		"id": "theme_classic",
+		"name": "金色大厅",
+		"price": 0,
+		"accent": Color(0.957, 0.788, 0.420),
+		"secondary": Color(0.624, 0.831, 1.0),
+		"hold": Color(0.949, 0.447, 0.545),
+		"lane_tint": Vector3(0.957, 0.788, 0.420),
+		"desc": "冰蓝与玫粉音符，暖金长音",
+	},
+	{
+		"id": "theme_swan",
+		"name": "月光天鹅",
+		"price": 60,
+		"accent": Color(0.565, 0.847, 1.0),
+		"secondary": Color(0.878, 0.949, 1.0),
+		"hold": Color(0.765, 0.643, 1.0),
+		"lane_tint": Vector3(0.565, 0.847, 1.0),
+		"desc": "银蓝与浅紫音符，月光蓝轨道",
+	},
+	{
+		"id": "theme_crimson",
+		"name": "绯红歌剧",
+		"price": 80,
+		"accent": Color(1.0, 0.545, 0.471),
+		"secondary": Color(1.0, 0.820, 0.541),
+		"hold": Color(1.0, 0.302, 0.427),
+		"lane_tint": Vector3(1.0, 0.545, 0.471),
+		"desc": "浅金与绯红音符，珊瑚红轨道",
+	},
+	{
+		"id": "theme_jade",
+		"name": "青瓷茉莉",
+		"price": 100,
+		"accent": Color(0.494, 0.910, 0.769),
+		"secondary": Color(0.902, 0.969, 0.690),
+		"hold": Color(1.0, 0.824, 0.459),
+		"lane_tint": Vector3(0.494, 0.910, 0.769),
+		"desc": "薄荷与暖橙音符，青瓷绿轨道",
+	},
+]
+
+const AURAS := [
+	{"id": "aura_none", "name": "素雅聚光", "price": 0, "color": Color(0.957, 0.788, 0.420), "desc": "经典暖金舞台顶光柔和烘托"},
+	{"id": "aura_staff", "name": "金色音符环", "price": 45, "color": Color(0.961, 0.808, 0.455), "desc": "金色五线乐环与律动音符环绕企鹅"},
+	{"id": "aura_starlight", "name": "星辉礼赞", "price": 75, "color": Color(0.608, 0.847, 1.0), "desc": "璀璨星辰光束随演奏节拍绽放"},
 ]
 
 const TASK_DEFS := [
 	{
 		"id": "task_first_play",
-		"title": "登台完成任意一首声部演出",
+		"title": "通过任意声部",
 		"reward": 30,
 		"target": 1,
 		"metric": "plays_passed",
 	},
 	{
 		"id": "task_unlock_part",
-		"title": "在节目中解锁一个新的乐器声部",
+		"title": "解锁一个新声部",
 		"reward": 35,
 		"target": 2,
 		"metric": "unlocked_parts",
 	},
 	{
 		"id": "task_complete_piece",
-		"title": "令一整首曲目的全部声部齐鸣",
+		"title": "通过一首曲子的全部声部",
 		"reward": 50,
 		"target": 1,
 		"metric": "pieces_completed",
 	},
 	{
 		"id": "task_dress_up",
-		"title": "前往行头间为企鹅换上一件配饰",
+		"title": "为乐手换一次装扮",
 		"reward": 30,
 		"target": 1,
 		"metric": "costumes_equipped_count",
 	},
 	{
 		"id": "task_three_star",
-		"title": "以三星评价完成任意一场演出",
+		"title": "获得一次三星评价",
 		"reward": 60,
 		"target": 1,
 		"metric": "three_star_clears",
 	},
 	{
 		"id": "task_three_pieces",
-		"title": "在十一首曲目中完奏三首完整合奏",
+		"title": "通过三首曲子的全部声部",
 		"reward": 90,
 		"target": 3,
 		"metric": "pieces_completed",
@@ -187,14 +306,25 @@ func _ready() -> void:
 	_build_piece_scores()
 	load_save()
 
+func set_save_path_override(p: String) -> void:
+	save_path_override = p
+
+func _active_save_path() -> String:
+	return save_path_override if not save_path_override.is_empty() else SAVE_PATH
+
 func _make_default_profile(nickname: String, password: String, avatar: String) -> Dictionary:
 	return {
 		"nickname": nickname,
 		"password": password,
 		"avatar": avatar,
 		"coins": 80,
-		"owned_costumes": [],
-		"equipped_costumes": [],
+		"owned_costumes": DEFAULT_COSTUMES.duplicate(),
+		"equipped_costumes": DEFAULT_COSTUMES.duplicate(),
+		"owned_themes": ["theme_classic"],
+		"equipped_theme": "theme_classic",
+		"owned_auras": ["aura_none"],
+		"equipped_aura": "aura_none",
+		"settings": DEFAULT_SETTINGS.duplicate(),
 		"unlocked_parts": {
 			"twinkle": ["flute"],
 		},
@@ -212,18 +342,69 @@ func _make_default_profile(nickname: String, password: String, avatar: String) -
 func load_save() -> void:
 	accounts.clear()
 	current_user = ""
-	if FileAccess.file_exists(SAVE_PATH):
-		var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var sp := _active_save_path()
+	_damaged_save_path = ""
+	if FileAccess.file_exists(sp):
+		_damaged_save_path = sp
+		var f := FileAccess.open(sp, FileAccess.READ)
 		if f:
-			var parsed = JSON.parse_string(f.get_as_text())
-			if typeof(parsed) == TYPE_DICTIONARY:
-				var raw_acc = parsed.get("accounts", {})
-				if typeof(raw_acc) == TYPE_DICTIONARY:
-					accounts = raw_acc
-				current_user = str(parsed.get("last_user", ""))
-	# Sanitize friend lists: keep ONLY nicknames that correspond to real local accounts!
+			var doc := JSON.new()
+			if doc.parse(f.get_as_text()) == OK and doc.data is Dictionary and doc.data.get("accounts") is Dictionary:
+				accounts = doc.data["accounts"]
+				current_user = str(doc.data.get("last_user", ""))
+				_damaged_save_path = ""
+	# Preserve earned items when a save predates avatars, themes or local friends.
 	for nick in accounts.keys():
+		if not accounts[nick] is Dictionary:
+			_damaged_save_path = sp
+			accounts.erase(nick)
+			continue
 		var prof: Dictionary = accounts[nick]
+		var defaults := _make_default_profile(str(nick), "", "flute")
+		prof.merge(defaults)
+		for field in defaults:
+			if typeof(defaults[field]) in [TYPE_ARRAY, TYPE_DICTIONARY] and typeof(prof[field]) != typeof(defaults[field]):
+				prof[field] = defaults[field]
+		if not prof["avatar"] in AVATAR_CHOICES:
+			prof["avatar"] = "flute"
+		var legacy_map := {
+			"baton": "back_crest",
+			"crest": "back_crest",
+			"cape": "outfit_cape",
+			"feather": "hat_plume",
+			"monocle": "face_monocle",
+			"rose": "outfit_tuxedo",
+		}
+		var valid_ids := {}
+		for c in COSTUMES:
+			valid_ids[c["id"]] = true
+		var owned_migrated: Array = DEFAULT_COSTUMES.duplicate()
+		for raw_cid in prof.get("owned_costumes", []):
+			var cid := str(raw_cid)
+			cid = str(legacy_map.get(cid, cid))
+			if valid_ids.has(cid) and not (cid in owned_migrated):
+				owned_migrated.append(cid)
+		prof["owned_costumes"] = owned_migrated
+		var eq_slots := {"outfit": "outfit_classic", "head": "hat_fedora", "face": "face_shades", "back": ""}
+		for raw_cid in prof.get("equipped_costumes", []):
+			var cid := str(raw_cid)
+			cid = str(legacy_map.get(cid, cid))
+			if cid in owned_migrated:
+				var cdef := get_costume_by_id(cid)
+				if not cdef.is_empty():
+					eq_slots[str(cdef["slot"])] = cid
+		var eq_clean: Array = [eq_slots["outfit"], eq_slots["head"], eq_slots["face"]]
+		if not str(eq_slots["back"]).is_empty():
+			eq_clean.append(eq_slots["back"])
+		prof["equipped_costumes"] = eq_clean
+		if not "theme_classic" in prof["owned_themes"]:
+			prof["owned_themes"].append("theme_classic")
+		if not str(prof["equipped_theme"]) in prof["owned_themes"]:
+			prof["equipped_theme"] = "theme_classic"
+		if not "aura_none" in prof["owned_auras"]:
+			prof["owned_auras"].append("aura_none")
+		if not str(prof["equipped_aura"]) in prof["owned_auras"]:
+			prof["equipped_aura"] = "aura_none"
 		var raw_friends = prof.get("friends", [])
 		var clean_friends: Array = []
 		if typeof(raw_friends) == TYPE_ARRAY:
@@ -240,16 +421,49 @@ func load_save() -> void:
 		current_user = ""
 
 func save_data() -> void:
+	# First launch may create a guest automatically. Keep the original damaged
+	# file available for recovery before the first write to that same path.
+	if _damaged_save_path == _active_save_path():
+		var source := ProjectSettings.globalize_path(_damaged_save_path)
+		var backup := source + ".bak"
+		var suffix := 1
+		while FileAccess.file_exists(backup):
+			backup = source + ".bak.%d" % suffix
+			suffix += 1
+		if DirAccess.copy_absolute(source, backup) != OK:
+			push_warning("存档备份失败，已保留原文件")
+			return
+		_damaged_save_path = ""
 	var payload := {
 		"accounts": accounts,
 		"last_user": current_user,
 	}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(_active_save_path(), FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(payload, "\t"))
 
 func has_any_account() -> bool:
 	return not accounts.is_empty()
+
+# Continue an unprotected local profile. Password-protected profiles still require
+# a login after restart and can never be reached through the guest shortcut.
+func resume_or_create_guest() -> bool:
+	if accounts.is_empty():
+		return register_account("游客", "", "flute")["ok"]
+	if not is_logged_in() or not str(get_profile().get("password", "")).is_empty():
+		current_user = ""
+		return false
+	_restore_selection()
+	return true
+
+func _restore_selection() -> void:
+	last_result = {}
+	var prof := get_profile()
+	var idx := clampi(int(prof.get("last_level", 0)), 0, LEVELS.size() - 1)
+	selected_level_index = idx if is_level_unlocked(idx) else 0
+	var lvl := get_level(selected_level_index)
+	var inst := str(prof.get("last_instrument", ""))
+	selected_instrument = inst if inst in lvl["instruments"] and is_part_unlocked(lvl["id"], inst) else str(lvl["instruments"][0])
 
 func is_logged_in() -> bool:
 	return not current_user.is_empty() and accounts.has(current_user)
@@ -274,13 +488,14 @@ func register_account(nickname: String, password: String, avatar: String) -> Dic
 		return {"ok": false, "error": "请先填写您的演出昵称"}
 	if nick.length() > 14:
 		return {"ok": false, "error": "昵称请控制在 14 个字符以内"}
-	if pwd.length() < 2:
-		return {"ok": false, "error": "密码至少需要两位字符"}
+	if not pwd.is_empty() and pwd.length() < 2:
+		return {"ok": false, "error": "若设置密码请至少输入两位字符（或留空免密）"}
 	if accounts.has(nick):
 		return {"ok": false, "error": "这位乐手已经登记过了，请直接登录"}
 	var valid_av := avatar if (avatar in AVATAR_CHOICES) else "flute"
 	accounts[nick] = _make_default_profile(nick, pwd, valid_av)
 	current_user = nick
+	_restore_selection()
 	save_data()
 	return {"ok": true}
 
@@ -291,9 +506,11 @@ func login_account(nickname: String, password: String) -> Dictionary:
 		return {"ok": false, "error": "请输入乐手昵称"}
 	if not accounts.has(nick):
 		return {"ok": false, "error": "未找到该乐手，请先注册登记"}
-	if str(accounts[nick].get("password", "")) != pwd:
+	var stored_pwd := str(accounts[nick].get("password", ""))
+	if not stored_pwd.is_empty() and stored_pwd != pwd:
 		return {"ok": false, "error": "密码不匹配，请再核对一次"}
 	current_user = nick
+	_restore_selection()
 	save_data()
 	return {"ok": true}
 
@@ -337,6 +554,117 @@ func get_part_stars(level_id: String, inst: String) -> int:
 	var ps: Dictionary = prof.get("part_stars", {})
 	return int(ps.get("%s:%s" % [level_id, inst], 0))
 
+func get_cleared_parts(level_id: String) -> Array:
+	var lvl := get_level_by_id(level_id)
+	var out := []
+	for inst in lvl["instruments"]:
+		if get_part_stars(level_id, str(inst)) >= 1:
+			out.append(str(inst))
+	return out
+
+func get_total_stars() -> Dictionary:
+	var earned := 0
+	var max_s := 0
+	for lvl in LEVELS:
+		var lid: String = str(lvl["id"])
+		var insts: Array = lvl["instruments"]
+		max_s += insts.size() * 3
+		for inst in insts:
+			earned += get_part_stars(lid, str(inst))
+	return {"earned": earned, "max": max_s}
+
+func get_theme_by_id(tid: String) -> Dictionary:
+	for th in THEMES:
+		if th["id"] == tid:
+			return th
+	return THEMES[0]
+
+func get_aura_by_id(aid: String) -> Dictionary:
+	for au in AURAS:
+		if au["id"] == aid:
+			return au
+	return AURAS[0]
+
+func get_equipped_theme() -> Dictionary:
+	var prof := get_profile()
+	return get_theme_by_id(str(prof.get("equipped_theme", "theme_classic")))
+
+func get_equipped_aura() -> Dictionary:
+	var prof := get_profile()
+	return get_aura_by_id(str(prof.get("equipped_aura", "aura_none")))
+
+func get_settings() -> Dictionary:
+	var prof := get_profile()
+	var raw = prof.get("settings", {})
+	if typeof(raw) != TYPE_DICTIONARY:
+		return DEFAULT_SETTINGS.duplicate()
+	return {
+		"audio_offset_ms": clampi(int(raw.get("audio_offset_ms", 0)), -120, 120),
+		"scroll_speed": clampf(float(raw.get("scroll_speed", 1.0)), 0.75, 1.6),
+		"volume": clampf(float(raw.get("volume", 0.85)), 0.0, 1.0),
+		"muted": bool(raw.get("muted", false)),
+	}
+
+func update_settings(partial: Dictionary) -> Dictionary:
+	var prof := get_profile()
+	var cur := get_settings()
+	for k in partial.keys():
+		cur[k] = partial[k]
+	cur["audio_offset_ms"] = clampi(int(cur.get("audio_offset_ms", 0)), -120, 120)
+	cur["scroll_speed"] = snappedf(clampf(float(cur.get("scroll_speed", 1.0)), 0.75, 1.6), 0.05)
+	cur["volume"] = clampf(float(cur.get("volume", 0.85)), 0.0, 1.0)
+	cur["muted"] = bool(cur.get("muted", false))
+	prof["settings"] = cur
+	if is_logged_in():
+		save_data()
+	return cur
+
+func buy_or_equip_theme(tid: String) -> Dictionary:
+	var prof := get_profile()
+	var owned: Array = prof.get("owned_themes", ["theme_classic"])
+	var th := get_theme_by_id(tid)
+	if th["id"] != tid:
+		return {"ok": false, "msg": "未找到该演出皮肤"}
+	if not (tid in owned):
+		var price := int(th["price"])
+		var coins := int(prof.get("coins", 0))
+		if coins < price:
+			return {"ok": false, "msg": "游戏币不足，还差 %d 枚" % (price - coins)}
+		prof["coins"] = coins - price
+		owned.append(tid)
+		prof["owned_themes"] = owned
+	prof["equipped_theme"] = tid
+	if tid != "theme_classic":
+		var stats: Dictionary = prof.get("stats", {})
+		stats["costumes_equipped_count"] = maxi(1, int(stats.get("costumes_equipped_count", 0)))
+		prof["stats"] = stats
+	if is_logged_in():
+		save_data()
+	return {"ok": true, "msg": "已启用演出皮肤「%s」" % th["name"]}
+
+func buy_or_equip_aura(aid: String) -> Dictionary:
+	var prof := get_profile()
+	var owned: Array = prof.get("owned_auras", ["aura_none"])
+	var au := get_aura_by_id(aid)
+	if au["id"] != aid:
+		return {"ok": false, "msg": "未找到该舞台光环"}
+	if not (aid in owned):
+		var price := int(au["price"])
+		var coins := int(prof.get("coins", 0))
+		if coins < price:
+			return {"ok": false, "msg": "游戏币不足，还差 %d 枚" % (price - coins)}
+		prof["coins"] = coins - price
+		owned.append(aid)
+		prof["owned_auras"] = owned
+	prof["equipped_aura"] = aid
+	if aid != "aura_none":
+		var stats: Dictionary = prof.get("stats", {})
+		stats["costumes_equipped_count"] = maxi(1, int(stats.get("costumes_equipped_count", 0)))
+		prof["stats"] = stats
+	if is_logged_in():
+		save_data()
+	return {"ok": true, "msg": "已装备舞台光环「%s」" % au["name"]}
+
 func is_piece_completed(level_id: String) -> bool:
 	return _is_piece_completed_for_profile(get_profile(), level_id)
 
@@ -376,8 +704,11 @@ func record_play_result(level_idx: int, inst: String, score: int, accuracy: floa
 	var was_completed := is_piece_completed(lid)
 	var newly_unlocked_part := ""
 	var newly_unlocked_level := ""
+	var is_new_best := false
 
 	prof["coins"] = int(prof.get("coins", 0)) + coins_earned
+	prof["last_level"] = level_idx
+	prof["last_instrument"] = inst
 	var stats: Dictionary = prof.get("stats", {})
 
 	if passed:
@@ -390,7 +721,9 @@ func record_play_result(level_idx: int, inst: String, score: int, accuracy: floa
 		prof["part_stars"] = ps
 
 		var bs: Dictionary = prof.get("part_best_score", {})
-		bs[key] = maxi(int(bs.get(key, 0)), score)
+		var prev_best := int(bs.get(key, 0))
+		is_new_best = score > prev_best
+		bs[key] = maxi(prev_best, score)
 		prof["part_best_score"] = bs
 
 		# Unlock next instrument in this piece
@@ -430,6 +763,7 @@ func record_play_result(level_idx: int, inst: String, score: int, accuracy: floa
 		"max_combo": max_combo,
 		"stars": stars,
 		"passed": passed,
+		"is_new_best": is_new_best,
 		"coins_earned": coins_earned,
 		"counts": counts,
 		"newly_unlocked_part": newly_unlocked_part,
@@ -484,17 +818,37 @@ func claim_task(task_id: String) -> bool:
 				return true
 	return false
 
-func buy_or_toggle_costume(costume_id: String) -> Dictionary:
-	var prof := get_profile()
-	var owned: Array = prof.get("owned_costumes", [])
-	var equipped: Array = prof.get("equipped_costumes", [])
-	var item := {}
+func get_costume_by_id(costume_id: String) -> Dictionary:
 	for c in COSTUMES:
 		if c["id"] == costume_id:
-			item = c
-			break
+			return c
+	return {}
+
+func get_default_for_slot(slot_id: String) -> String:
+	for s in COSTUME_SLOTS:
+		if s["id"] == slot_id:
+			return str(s["default"])
+	return ""
+
+func resolve_equipped_slots(equipped: Array) -> Dictionary:
+	var slots := {"outfit": "outfit_classic", "head": "hat_fedora", "face": "face_shades", "back": ""}
+	for raw_cid in equipped:
+		var item := get_costume_by_id(str(raw_cid))
+		if not item.is_empty():
+			slots[str(item["slot"])] = str(item["id"])
+	return slots
+
+func is_default_costumes(equipped: Array) -> bool:
+	var s := resolve_equipped_slots(equipped)
+	return s["outfit"] == "outfit_classic" and s["head"] == "hat_fedora" and s["face"] == "face_shades" and str(s["back"]).is_empty()
+
+func buy_or_toggle_costume(costume_id: String) -> Dictionary:
+	var prof := get_profile()
+	var owned: Array = prof.get("owned_costumes", DEFAULT_COSTUMES.duplicate())
+	var equipped: Array = prof.get("equipped_costumes", DEFAULT_COSTUMES.duplicate())
+	var item := get_costume_by_id(costume_id)
 	if item.is_empty():
-		return {"ok": false, "msg": "未找到该配饰"}
+		return {"ok": false, "msg": "未找到该装扮"}
 
 	if not (costume_id in owned):
 		var price := int(item["price"])
@@ -514,11 +868,18 @@ func buy_or_toggle_costume(costume_id: String) -> Dictionary:
 		return {"ok": true, "action": "bought", "msg": "已收下并穿戴「%s」" % item["name"]}
 	else:
 		if costume_id in equipped:
+			var slot := str(item["slot"])
+			var fallback := get_default_for_slot(slot)
+			if costume_id == fallback and not fallback.is_empty():
+				return {"ok": true, "action": "kept", "msg": "已是默认经典装扮"}
 			equipped.erase(costume_id)
+			if not fallback.is_empty() and not (fallback in equipped):
+				equipped.append(fallback)
 			prof["equipped_costumes"] = equipped
 			if is_logged_in():
 				save_data()
-			return {"ok": true, "action": "unequipped", "msg": "已卸下「%s」" % item["name"]}
+			var tip := "已卸下「%s」" % item["name"] if fallback.is_empty() else "已切回经典默认装扮"
+			return {"ok": true, "action": "unequipped", "msg": tip}
 		else:
 			_equip_slot(equipped, item)
 			prof["equipped_costumes"] = equipped
@@ -528,6 +889,12 @@ func buy_or_toggle_costume(costume_id: String) -> Dictionary:
 			if is_logged_in():
 				save_data()
 			return {"ok": true, "action": "equipped", "msg": "已穿戴「%s」" % item["name"]}
+
+func unequip_all_costumes() -> void:
+	var prof := get_profile()
+	prof["equipped_costumes"] = DEFAULT_COSTUMES.duplicate()
+	if is_logged_in():
+		save_data()
 
 func _equip_slot(equipped: Array, item: Dictionary) -> void:
 	var slot: String = item["slot"]
@@ -565,30 +932,42 @@ func _build_account_card(acc: Dictionary) -> Dictionary:
 		"nickname": str(acc.get("nickname", "")),
 		"avatar": str(acc.get("avatar", "flute")),
 		"costumes": (acc.get("equipped_costumes", []) as Array).duplicate(),
+		"aura": str(acc.get("equipped_aura", "aura_none")),
 		"finished": fin,
 		"stars": total_stars,
 		"cleared_parts": cleared_parts,
 	}
 
+func remove_friend(nick: String) -> bool:
+	var prof := get_profile()
+	var friends: Array = prof.get("friends", [])
+	if nick in friends:
+		friends.erase(nick)
+		prof["friends"] = friends
+		if is_logged_in():
+			save_data()
+		return true
+	return false
+
 func add_friend_by_nickname(nick_raw: String) -> Dictionary:
 	var nick := nick_raw.strip_edges()
 	if nick.is_empty():
-		return {"ok": false, "msg": "请输入本地已注册乐手的昵称"}
+		return {"ok": false, "msg": "请输入本机乐手的昵称"}
 	var prof := get_profile()
 	if nick == str(prof.get("nickname", "")):
-		return {"ok": false, "msg": "这是您自己的演出名片"}
+		return {"ok": false, "msg": "不能添加自己"}
 	if not accounts.has(nick):
-		return {"ok": false, "msg": "未在本地名录中找到「%s」，请先由该乐手注册账号" % nick}
+		return {"ok": false, "msg": "本机没有这位乐手，请检查昵称"}
 	var friends: Array = prof.get("friends", [])
 	if nick in friends:
-		return {"ok": false, "msg": "「%s」已经在休息室照片墙上了" % nick}
+		return {"ok": false, "msg": "已经添加过这位乐友"}
 	friends.append(nick)
 	prof["friends"] = friends
 	if is_logged_in():
 		save_data()
 	return {
 		"ok": true,
-		"msg": "已将「%s」的照片挂上休息室墙面" % nick,
+		"msg": "已添加「%s」" % nick,
 		"friend": _build_account_card(accounts[nick]),
 	}
 

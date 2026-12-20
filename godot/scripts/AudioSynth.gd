@@ -23,6 +23,9 @@ var _inst_midis: Dictionary = {}
 # Real-time AudioStreamPlayer voice pool
 var _pool: Array[Dictionary] = []
 var _buses_ready: bool = false
+var _muted: bool = false
+var _master_volume: float = 0.85
+var _next_voice_token: int = 1
 
 # Background aligned ensemble sequencer (Start screen, Stage screen, Completed Piece celebration)
 var _seq_active: bool = false
@@ -37,31 +40,77 @@ func _ready() -> void:
 	_setup_audio_buses()
 	_load_manifest()
 	_init_voice_pool()
+	sync_from_settings()
+
+func sync_from_settings() -> void:
+	var settings := GameData.get_settings()
+	_muted = bool(settings.get("muted", false))
+	_master_volume = clampf(float(settings.get("volume", 0.85)), 0.0, 1.0)
+	_apply_master_bus_gain()
+
+func _apply_master_bus_gain() -> void:
+	var master_idx := AudioServer.get_bus_index("Master")
+	if master_idx < 0:
+		return
+	AudioServer.set_bus_mute(master_idx, _muted)
+	var v := clampf(_master_volume, 0.0, 1.0)
+	AudioServer.set_bus_volume_db(master_idx, -80.0 if v <= 0.001 else linear_to_db(v))
+
+func set_muted(muted: bool, persist: bool = true) -> void:
+	_muted = muted
+	_apply_master_bus_gain()
+	if persist:
+		GameData.update_settings({"muted": _muted})
+
+func is_muted() -> bool:
+	return _muted
+
+func toggle_mute() -> bool:
+	set_muted(not _muted, true)
+	return _muted
+
+func set_master_volume(vol: float, persist: bool = true) -> void:
+	_master_volume = clampf(vol, 0.0, 1.0)
+	_apply_master_bus_gain()
+	if persist:
+		GameData.update_settings({"volume": _master_volume})
+
+func get_master_volume() -> float:
+	return _master_volume
 
 func _setup_audio_buses() -> void:
 	if _buses_ready:
 		return
 	_buses_ready = true
 
-	# Add warm wooden concert-hall reverb + gentle limiter on Master bus
+	# Intimate wooden chamber recital acoustics + subtle HF smoothing EQ + gentle limiter
 	var master_idx := AudioServer.get_bus_index("Master")
 	if master_idx >= 0:
 		var has_rev := false
+		var has_eq := false
 		var has_lim := false
 		for i in range(AudioServer.get_bus_effect_count(master_idx)):
 			var eff := AudioServer.get_bus_effect(master_idx, i)
 			if eff is AudioEffectReverb:
 				has_rev = true
+			elif eff is AudioEffectEQ6:
+				has_eq = true
 			elif eff is AudioEffectLimiter:
 				has_lim = true
+		if not has_eq:
+			var eq := AudioEffectEQ6.new()
+			eq.set_band_gain_db(2, 0.8)   # 320 Hz warm wooden body
+			eq.set_band_gain_db(4, -1.0)  # 3.2 kHz soften edge
+			eq.set_band_gain_db(5, -2.5)  # 10 kHz soften SoundFont glassiness
+			AudioServer.add_bus_effect(master_idx, eq)
 		if not has_rev:
 			var rev := AudioEffectReverb.new()
-			rev.room_size = 0.44
-			rev.damping = 0.55
-			rev.spread = 0.85
-			rev.hipass = 0.08
-			rev.dry = 0.94
-			rev.wet = 0.24
+			rev.room_size = 0.20
+			rev.damping = 0.72
+			rev.spread = 0.48
+			rev.hipass = 0.16
+			rev.dry = 0.99
+			rev.wet = 0.08
 			AudioServer.add_bus_effect(master_idx, rev)
 		if not has_lim:
 			var lim := AudioEffectLimiter.new()
@@ -117,6 +166,7 @@ func _init_voice_pool() -> void:
 		add_child(p)
 		_pool.append({
 			"player": p,
+			"token": 0,
 			"active": false,
 			"elapsed": 0.0,
 			"dur": 0.5,
@@ -268,13 +318,29 @@ func _acquire_voice() -> Dictionary:
 			oldest = v
 	return oldest
 
-func play_note(inst: String, midi: int, duration: float, volume: float = 0.60) -> void:
+func preload_instrument(inst: String) -> void:
+	if not _inst_midis.has(inst):
+		return
+	var midis: PackedInt32Array = _inst_midis[inst]
+	for m in midis:
+		_get_stream(inst, int(m))
+
+func preload_piece(level_id: String, focus_inst: String = "") -> void:
+	preload_instrument("ui_fx")
+	if not focus_inst.is_empty():
+		preload_instrument(focus_inst)
+		return
+	var piece: Dictionary = GameData.piece_scores.get(level_id, {})
+	for inst_key in piece.keys():
+		preload_instrument(str(inst_key))
+
+func play_note(inst: String, midi: int, duration: float, volume: float = 0.60, from_preview: bool = false) -> int:
 	var root_midi := _find_nearest_midi(inst, midi)
 	if root_midi < 0:
-		return
+		return 0
 	var stream := _get_stream(inst, root_midi)
 	if stream == null:
-		return
+		return 0
 
 	var v := _acquire_voice()
 	var p: AudioStreamPlayer = v["player"]
@@ -290,30 +356,51 @@ func play_note(inst: String, midi: int, duration: float, volume: float = 0.60) -
 
 	var lin_gain := clampf(volume * _instrument_gain_scale(inst), 0.01, 1.35)
 	var db := linear_to_db(lin_gain)
-	p.volume_db = db
+	p.volume_db = db if is_perc else (db - 18.0)
 
+	var token := _next_voice_token
+	_next_voice_token += 1
+	v["token"] = token
 	v["active"] = true
 	v["elapsed"] = 0.0
 	v["dur"] = maxf(0.10, duration)
-	v["release"] = 0.36 if inst == "piano" else (0.14 if not is_perc else 0.22)
+	if inst == "piano":
+		v["release"] = 0.42
+	elif inst == "violin" or inst == "cello":
+		v["release"] = 0.20
+	elif inst == "french_horn" or inst == "trombone":
+		v["release"] = 0.18
+	elif is_perc:
+		v["release"] = 0.22
+	else:
+		v["release"] = 0.15
 	v["base_db"] = db
 	v["is_perc"] = is_perc and not (inst == "snare_drum" and midi == 41)
 	v["inst"] = inst
+	v["preview"] = from_preview
 	p.play()
+	return token
+
+func stop_voice(token: int, fade_sec: float = 0.08) -> void:
+	if token <= 0:
+		return
+	for v in _pool:
+		if bool(v["active"]) and int(v["token"]) == token:
+			v["is_perc"] = false
+			v["dur"] = float(v["elapsed"])
+			v["release"] = maxf(0.02, fade_sec)
+			return
 
 func play_ui_chime(bright: bool = true) -> void:
-	play_note("piano", 79 if bright else 72, 0.34, 0.26)
-	if bright:
-		play_note("flute", 84, 0.28, 0.16)
+	play_note("piano", 76 if bright else 69, 0.18, 0.16)
 
 func play_coin_chime() -> void:
-	play_note("piano", 79, 0.28, 0.28)
-	play_note("piano", 84, 0.38, 0.30)
-	play_note("flute", 88, 0.34, 0.18)
+	play_note("piano", 79, 0.20, 0.18)
+	play_note("piano", 84, 0.24, 0.16)
 
 func play_miss_thud() -> void:
 	# Subtle muted wooden tap — non-melodic so single-part gameplay never leaks another instrument!
-	play_note("ui_fx", 77, 0.16, 0.22)
+	play_note("ui_fx", 77, 0.13, 0.18)
 
 # Aligned multi-instrument ensemble sequencer: all instruments share tempo, start beat, and length!
 func start_ensemble_preview(level_id: String, bpm: float, active_instruments: Array, gain: float = 0.56) -> void:
@@ -354,23 +441,45 @@ func stop_ensemble_preview() -> void:
 	_seq_active = false
 	_seq_events.clear()
 	_seq_cursor = 0
+	# Release long notes from the old selection without silencing menu cues.
+	for voice in _pool:
+		if voice["active"] and voice.get("preview", false):
+			voice["preview"] = false
+			voice["is_perc"] = false
+			voice["dur"] = voice["elapsed"]
+			voice["release"] = 0.06
+			voice["base_db"] = (voice["player"] as AudioStreamPlayer).volume_db
+
+func is_ensemble_playing() -> bool:
+	return _seq_active
+
+func get_beat_pulse() -> float:
+	if not _seq_active:
+		return 0.0
+	var sec_per_beat := 60.0 / maxf(30.0, _seq_bpm)
+	var frac := fposmod(_seq_time / sec_per_beat - 0.25, 1.0)
+	var decay := maxf(0.0, 1.0 - frac * 1.65)
+	return decay * decay
 
 func stop_all_voices() -> void:
 	for v in _pool:
 		v["active"] = false
-		(v["player"] as AudioStreamPlayer).stop()
+		var player := v["player"] as AudioStreamPlayer
+		player.stop()
+		player.stream = null
 
 func _process(delta: float) -> void:
+	var dt := clampf(delta, 0.0, 0.08)
 	if _seq_active and not _seq_events.is_empty():
-		var sec_per_beat := 60.0 / _seq_bpm
-		_seq_time += delta
+		var sec_per_beat := 60.0 / maxf(30.0, _seq_bpm)
+		_seq_time += dt
 		var cur_beat := _seq_time / sec_per_beat
 		while _seq_cursor < _seq_events.size() and _seq_events[_seq_cursor]["beat"] <= cur_beat:
 			var ev := _seq_events[_seq_cursor]
-			play_note(ev["inst"], ev["midi"], float(ev["dur"]) * sec_per_beat, _seq_gain)
+			play_note(ev["inst"], ev["midi"], float(ev["dur"]) * sec_per_beat, _seq_gain, true)
 			_seq_cursor += 1
 		if cur_beat >= _seq_loop_beats:
-			_seq_time = 0.0
+			_seq_time = fmod(_seq_time, maxf(0.01, _seq_loop_beats * sec_per_beat))
 			_seq_cursor = 0
 
 	# Duration-accurate smooth acoustic release envelopes on active voices
@@ -381,13 +490,16 @@ func _process(delta: float) -> void:
 		if not p.playing:
 			v["active"] = false
 			continue
-		v["elapsed"] = float(v["elapsed"]) + delta
+		v["elapsed"] = float(v["elapsed"]) + dt
 		if bool(v["is_perc"]):
 			continue
 		var el: float = float(v["elapsed"])
 		var dur: float = float(v["dur"])
 		var rel: float = float(v["release"])
-		if el >= dur:
+		if el < 0.008:
+			var att := clampf(el / 0.008, 0.001, 1.0)
+			p.volume_db = float(v["base_db"]) + linear_to_db(att)
+		elif el >= dur:
 			var prog := (el - dur) / maxf(0.02, rel)
 			if prog >= 1.0:
 				p.stop()
@@ -395,6 +507,8 @@ func _process(delta: float) -> void:
 			else:
 				var fade := (1.0 - prog) * (1.0 - prog)
 				p.volume_db = float(v["base_db"]) + linear_to_db(maxf(0.001, fade))
+		else:
+			p.volume_db = float(v["base_db"])
 
 # Offline WAV renderer mixing the EXACT SAME FluidR3_GM instrument samples + concert-hall reverb!
 func render_piece_to_wav(level_id: String, instruments: Array, out_path: String) -> bool:
@@ -512,8 +626,8 @@ func render_piece_to_wav(level_id: String, instruments: Array, out_path: String)
 		rev_r[ri] = dr + lp_l * 0.42
 		ri = (ri + 1) % REV_LEN
 
-		var out_l := tanh((dl + lp_l * 0.30) * 0.92)
-		var out_r := tanh((dr + lp_r * 0.30) * 0.92)
+		var out_l := tanh((dl + lp_l * 0.10) * 0.94)
+		var out_r := tanh((dr + lp_r * 0.10) * 0.94)
 		pcm.encode_s16(i * 4, clampi(int(round(out_l * 32767.0)), -32768, 32767))
 		pcm.encode_s16(i * 4 + 2, clampi(int(round(out_r * 32767.0)), -32768, 32767))
 

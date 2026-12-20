@@ -1,2 +1,10 @@
 .godot/
 *.log
+godot/qa/
+godot/samples/
+/output/
+godot/*.exe
+.DS_Store
+__pycache__/
+*.pyc
+node_modules/

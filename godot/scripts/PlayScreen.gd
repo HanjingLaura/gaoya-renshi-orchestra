@@ -1,1441 +1,1346 @@
 extends Control
 
-# Play Screen matching play-approved.jpg:
-# - Warm wooden concert hall stage background with radiant center spotlight
-# - Active instrument elegant gentleman penguin standing behind the 4 perspective sheet-music lanes
-#   (wearing player's equipped costumes; tall hat cleanly replaces fedora!)
-# - Four rich warm honey-parchment sheet-music lanes receding in exact 3D pinhole perspective
-# - Glowing gold judgment bar with concentric floor ripples, luminous hit bursts & sustained hold aura
-# - Dimensional 3D golden notes: all SOLID filled gold. Long notes add a filled gold tail along the lane.
-# - Plays ONLY this single instrument part (chart + sound), ZERO corner HUD boxes, ZERO D/F/J/K labels!
-
+# Note projection, touch hit testing and the shader all share this logical viewport.
 signal finish_requested()
 signal back_requested()
 
-# Exact 3D pinhole camera parameters matched to play-approved.jpg (1280x720)
-const VP_X := 640.0
-const VP_Y := 8.0
-const CAM_FOCAL := 604.0 # screen_y = VP_Y + CAM_FOCAL / z; at z=1.0 -> y=612.0 (gold line)
-const Y_FAR := 376.0
-const Y_EDGE := 626.0
-const Y_JUDGE := 612.0
-const Z_FAR := 604.0 / (Y_FAR - VP_Y)   # ~1.6413
-const Z_EDGE := 604.0 / (Y_EDGE - VP_Y) # ~0.9773
-const Z_JUDGE := 1.0
-
-# 4 lane world X boundaries at z = 1.0 (total span -504..+504 -> 1008px at gold line)
-const LANE_CENTERS_W := [-375.0, -125.0, 125.0, 375.0]
-const LANE_HALF_W := 112.0
-# Silent keyboard shortcuts (D/F/J/K & 1/2/3/4) supported alongside tapping/clicking lanes directly — NO HUD badges!
+const StageEffects = preload("res://scripts/StageEffects.gd")
+const CENTER := 640.0
+const Y_FAR := 194.0
+const Y_JUDGE := 586.0
+const HALF_FAR := 108.0
+const HALF_JUDGE := 460.0
 const LANE_KEYS := [KEY_D, KEY_F, KEY_J, KEY_K]
-const LANE_ALT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4]
-
-# Timing windows (seconds)
+const KEY_LANES := {
+	KEY_D: 0, KEY_1: 0, KEY_A: 0, KEY_LEFT: 0,
+	KEY_F: 1, KEY_2: 1, KEY_S: 1, KEY_DOWN: 1,
+	KEY_J: 2, KEY_3: 2, KEY_UP: 2,
+	KEY_K: 3, KEY_4: 3, KEY_L: 3, KEY_SEMICOLON: 3, KEY_RIGHT: 3,
+}
+const LANE_LABELS := ["D", "F", "J", "K"]
+const LEAD_IN := 0.9
+const APPROACH := 2.12
+const CURVE := 1.2
 const WIN_PERFECT := 0.095
 const WIN_GOOD := 0.175
-const WIN_OFFSET := 0.255
-const APPROACH_SEC := 2.15 # travel time from far edge to gold judgment line
+const WIN_OFFSET := 0.265
+const TAIL_PERFECT := 0.150
+const TAIL_EARLY := 0.220
+const TAIL_LATE := 0.300
+const FEVER_AT := 12
+const RESUME_TIME := 1.2
+const GOLD := Color("ffdb76")
+const ICE := Color("55deff")
+const ROSE := Color("ff70be")
+const INK := Color("07102d")
+const CREAM := Color("fff9e4")
+const GRADE_COLORS := {
+	"perfect": Color("ffe189"), "good": Color("79edff"), "offset": Color("ffab62"),
+	"miss": Color("ff647f"), "break": Color("ff7587"), "hold": Color("ffd76b"),
+}
+const GRADE_LABELS := {
+	"perfect": "PERFECT", "good": "GOOD", "offset": "OFF",
+	"miss": "MISS", "break": "BREAK", "hold": "HOLD",
+}
 
-var level_idx: int = 0
-var instrument: String = "flute"
+var level_idx := 0
+var instrument := "flute"
 var level_data: Dictionary = {}
-var bpm: float = 104.0
-var sec_per_beat: float = 0.5769
-
-var song_time: float = -0.75
-var song_end_time: float = 20.0
-var finished: bool = false
-var paused: bool = false
-
-# Single-part runtime notes (ONLY this instrument's part!)
+var sec_per_beat := 0.5769
 var notes: Array[Dictionary] = []
+var _next_beat := 0
+var _beat_pulse := 0.0
+var _audio_time := 0.0
+var song_time := 0.0
+var song_end_time := 20.0
+var finished := false
+var paused := false
+var _start_usec := 0
+var _resume_until := 0
+var _last_tick := 0
+var _audio_offset_ms := 0
+var _scroll_speed := 1.0
+var _theme_tint := GOLD
+var _left := ICE
+var _right := ROSE
+var _hold := GOLD
+var _aura_id := "aura_none"
+var _costumes: Array = []
+var _demo := false
+var qa_freeze_mode := false
 
-# Input & hold tracking per lane
+# A held lane stays down until its last physical input is released.
+var _lane_sources: Array[Array] = [[], [], [], []]
+var _pointer_lanes: Dictionary = {}
 var lane_down := [false, false, false, false]
-var lane_glow := [0.0, 0.0, 0.0, 0.0]
-var lane_flash := [0.0, 0.0, 0.0, 0.0]
-var lane_hold_glow := [0.0, 0.0, 0.0, 0.0]
-var lane_miss_dim := [0.0, 0.0, 0.0, 0.0]
-var active_holds := [-1, -1, -1, -1] # note index currently held per lane
+var lane_glow := Vector4.ZERO
+var lane_flash := Vector4.ZERO
+var lane_hold_glow := Vector4.ZERO
+var lane_miss_dim := Vector4.ZERO
+var _lane_recoil := Vector4.ZERO
+var _hit_shake := 0.0
+var _milestone_t := 0.0
+var _milestone_label := ""
+var active_holds := [-1, -1, -1, -1]
 
-# Scoring
-var score: int = 0
-var combo: int = 0
-var max_combo: int = 0
+var score := 0
+var combo := 0
+var max_combo := 0
 var counts := {"perfect": 0, "good": 0, "offset": 0, "miss": 0}
-var total_judged: int = 0
-var weighted_hits: float = 0.0
-
-# Visual FX (musical golden resonance — never neon, never obstructing lanes!)
-var ripples: Array[Dictionary] = []
-var sparkles: Array[Dictionary] = []
+var total_judged := 0
+var weighted_hits := 0.0
+var fever_hits := 0
+var fever_bonus := 0
+var broken_holds := 0
+var _nonperfect_tails := 0
+var _timings: Array[Dictionary] = []
+var _combo_pulse := 0.0
+var _fever_light := 0.0
+var _fever_entry := 0.0
+var _gain := 0
+var _gain_pulse := 0.0
+var _sway := 0.0
+var _effects := StageEffects.new()
+var _bounce := 0.0
+var _lean := 0.0
+var _recoil := 0.0
 var hit_bursts: Array[Dictionary] = []
-var miss_pulses: Array[Dictionary] = []
-var judge_popups: Array[Dictionary] = []
-var penguin_bounce: float = 0.0
-var penguin_miss_shake: float = 0.0
-var penguin_miss_pose: float = 0.0 # 1 at peak of a miss recoil; decays to 0
-var penguin_miss_lean: float = 0.0 # -1 left lane … +1 right lane (penguin recoils away from it)
-var penguin_hold_pose: float = 0.0 # sustained playing lean while holding a long note
-var penguin_hold_lean: float = 0.0
-var penguin_sway_t: float = 0.0
-var penguin_hit_pose: float = 0.0 # 1 at the peak of a hit flourish; decays to 0
-var penguin_hit_lean: float = 0.0 # -1 left lane … +1 right lane
-var qa_hit_lane: int = -1 # highlights the struck note during QA hit frame
+var _judgments: Array[Dictionary] = []
+var _visible: Array[Dictionary] = []
 
-# Nodes
-var _bg: TextureRect
-var _lane_rects: Array[ColorRect] = []
-var _lane_mats: Array[ShaderMaterial] = []
-var _overlay_draw: Control
-var _top_fx_draw: Control
-var _hover_exit: bool = false
-var _exit_zone := Rect2(0, 0, 132, 68)
+var _background: TextureRect
+var _stage: ShaderMaterial
+var _track_layer: Control
+var _note_layer: Control
+var _hud: Control
+var _pause_btn: Button
+var _mute_btn: Button
+var _demo_exit: Button
+var _pause_detail: Label
+var _pause_backdrop: ColorRect
+var _pause_modal: PanelContainer
+var _offset_val_lbl: Label
+var _speed_val_lbl: Label
+var _modal_mute_btn: Button
 
-# Textures
-var _tex_eighth: Texture2D
-var _tex_quarter: Texture2D
-var _tex_half: Texture2D
-var _tex_long_head: Texture2D
-var _tex_long_stem: Texture2D
-var _tex_long_flag: Texture2D
-var _tex_sheet: Texture2D
-
-# QA deterministic screenshot showcase flag
-var qa_freeze_mode: bool = false
-
-func setup(p_level_idx: int, p_instrument: String) -> void:
+func setup(p_level_idx: int, p_instrument: String, demo := false) -> void:
+	var changed := level_idx != p_level_idx or instrument != p_instrument or _demo != demo
 	level_idx = p_level_idx
 	instrument = p_instrument
+	_demo = demo
 	level_data = GameData.get_level(level_idx)
-	bpm = float(level_data["bpm"])
-	sec_per_beat = 60.0 / bpm
+	sec_per_beat = 60.0 / maxf(30.0, float(level_data.bpm))
+	if is_node_ready() and changed:
+		_restart_song()
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	AudioSynth.stop_ensemble_preview()
-
 	if level_data.is_empty():
 		setup(GameData.selected_level_index, GameData.selected_instrument)
-
-	_tex_eighth = ConcertUI.get_tex("res://assets/notes/note_eighth.png")
-	_tex_quarter = ConcertUI.get_tex("res://assets/notes/note_quarter.png")
-	_tex_half = ConcertUI.get_tex("res://assets/notes/note_half.png")
-	_tex_long_head = ConcertUI.get_tex("res://assets/notes/note_long_head.png")
-	_tex_long_stem = ConcertUI.get_tex("res://assets/notes/note_long_stem.png")
-	_tex_long_flag = ConcertUI.get_tex("res://assets/notes/note_long_flag.png")
-	_tex_sheet = ConcertUI.get_tex("res://assets/notes/sheet_lane_tex.jpg")
-
-	_build_single_part_notes()
 	_build_scene_layers()
-	set_process_input(true)
+	_build_pause_ui()
+	_restart_song()
 
-func _build_single_part_notes() -> void:
+func _load_preferences() -> void:
+	var st := GameData.get_settings()
+	_audio_offset_ms = int(st.get("audio_offset_ms", 0))
+	_scroll_speed = clampf(float(st.get("scroll_speed", 1.0)), 0.75, 1.6)
+	var theme := GameData.get_equipped_theme()
+	_theme_tint = theme.get("accent", GOLD)
+	_background.texture = ConcertUI.stage_texture(str(theme.id))
+	_left = ICE
+	_right = ROSE
+	_hold = GOLD
+	if str(theme.id) != "theme_classic":
+		_left = ICE.lerp(theme.get("secondary", ICE), 0.58)
+		_right = ROSE.lerp(theme.get("hold", ROSE), 0.54)
+		_hold = GOLD.lerp(_theme_tint, 0.30)
+	_aura_id = str(GameData.get_equipped_aura().get("id", "aura_none"))
+	_costumes = GameData.get_profile().get("equipped_costumes", [])
+	_stage.set_shader_parameter("theme_tint", _rgb(_theme_tint))
+	_stage.set_shader_parameter("left_tint", _rgb(_left))
+	_stage.set_shader_parameter("right_tint", _rgb(_right))
+
+func _rgb(c: Color) -> Vector3:
+	return Vector3(c.r, c.g, c.b)
+
+static func _note_notation(dur_beats: float) -> String:
+	if dur_beats <= 0.35:
+		return "sixteenth"
+	if dur_beats <= 0.65:
+		return "eighth"
+	if dur_beats <= 0.85:
+		return "dotted_eighth"
+	if dur_beats < 1.45:
+		return "quarter"
+	if dur_beats < 1.85:
+		return "dotted_quarter"
+	if dur_beats < 2.75:
+		return "half"
+	if dur_beats < 3.5:
+		return "dotted_half"
+	return "whole"
+
+func _build_chart() -> void:
 	notes.clear()
-	var lid: String = str(level_data["id"])
-	var raw_notes: Array = GameData.get_score(lid, instrument)
-	var max_t := 4.0
-
-	for i in range(raw_notes.size()):
-		var rn: Dictionary = raw_notes[i]
-		var hit_t := float(rn["beat"]) * sec_per_beat
-		var dur_beats := float(rn["dur"])
-		var dur_sec := dur_beats * sec_per_beat
-		var kind := "quarter"
-		if dur_beats <= 0.65:
-			kind = "eighth"
-		elif dur_beats >= 1.45:
-			kind = "half"
+	var lid := str(level_data.id)
+	var raw := GameData.get_score(lid, instrument)
+	var max_t := 0.0
+	var last_hold := [-1, -1, -1, -1]
+	for rn in raw:
+		var dur_beats := float(rn.dur)
+		var hit_t := LEAD_IN + float(rn.beat) * sec_per_beat
+		var dur := dur_beats * sec_per_beat
+		var lane := int(rn.lane)
+		var kind := "half" if dur_beats >= 1.5 else "tap"
+		var prev := int(last_hold[lane])
+		if prev >= 0 and is_equal_approx(float(notes[prev].end_time), hit_t):
+			# A new tap can be due on the exact beat of a release.
+			notes[prev].joined_tail = true
+		last_hold[lane] = notes.size() if kind == "half" else -1
 		notes.append({
-			"idx": i,
-			"hit_time": hit_t,
-			"dur_sec": dur_sec,
-			"end_time": hit_t + dur_sec,
-			"midi": int(rn["midi"]),
-			"lane": int(rn["lane"]),
-			"kind": kind, # "eighth" | "quarter" | "half"
-			"state": "pending", # "pending" | "holding" | "done" | "missed"
+			"hit_time": hit_t, "dur_sec": dur, "end_time": hit_t + dur,
+			"kind": kind, "notation": _note_notation(dur_beats), "lane": lane,
+			"midi": int(rn.midi), "voice_token": 0,
+			"state": "pending", "joined_tail": false,
 		})
-		max_t = maxf(max_t, hit_t + dur_sec)
+		max_t = maxf(max_t, hit_t + dur)
+	song_end_time = max_t + 1.4
+	# Strict solo gameplay: preload only the chosen instrument and dry count-in woodblock.
+	AudioSynth.preload_piece(lid, instrument)
 
-	song_end_time = max_t + 1.6
+func _restart_song() -> void:
+	AudioSynth.stop_all_voices()
+	_load_preferences()
+	_build_chart()
+	_demo_exit.visible = _demo
+	_pause_detail.text = "%s  ·  %s  ·  %d BPM" % [level_data.name, GameData.INSTRUMENT_NAMES[instrument], level_data.bpm]
+	_clear_inputs()
+	_next_beat = -1
+	score = 0
+	combo = 0
+	max_combo = 0
+	counts = {"perfect": 0, "good": 0, "offset": 0, "miss": 0}
+	total_judged = 0
+	weighted_hits = 0.0
+	fever_hits = 0
+	fever_bonus = 0
+	broken_holds = 0
+	_nonperfect_tails = 0
+	_timings.clear()
+	_effects.hits.clear()
+	hit_bursts.clear()
+	_judgments.clear()
+	active_holds = [-1, -1, -1, -1]
+	lane_glow = Vector4.ZERO
+	lane_flash = Vector4.ZERO
+	lane_hold_glow = Vector4.ZERO
+	lane_miss_dim = Vector4.ZERO
+	_lane_recoil = Vector4.ZERO
+	_hit_shake = 0.0
+	_milestone_t = 0.0
+	_milestone_label = ""
+	_combo_pulse = 0.0
+	_fever_light = 0.0
+	_fever_entry = 0.0
+	_gain_pulse = 0.0
+	_sway = 0.0
+	_bounce = 0.0
+	_lean = 0.0
+	_recoil = 0.0
+	_beat_pulse = 0.0
+	_resume_until = 0
+	finished = false
+	paused = false
+	_pause_backdrop.visible = false
+	_pause_modal.visible = false
+	_audio_time = 0.0
+	song_time = 0.0 if _demo else -float(_audio_offset_ms) / 1000.0
+	_redraw_layers()
+	_start_usec = Time.get_ticks_usec()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if is_node_ready() and not is_queued_for_deletion():
+			_set_paused(true)
 
 func _build_scene_layers() -> void:
-	# 1. Warm concert hall background matching play-approved.jpg
-	_bg = TextureRect.new()
-	_bg.texture = ConcertUI.get_tex("res://assets/bg/hall_stage.jpg")
-	_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_bg)
+	_background = TextureRect.new()
+	_background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_background.stretch_mode = TextureRect.STRETCH_SCALE
+	_background.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_background.mouse_filter = MOUSE_FILTER_IGNORE
+	_stage = ShaderMaterial.new()
+	_stage.shader = preload("res://shaders/perspective_lane.gdshader")
+	_stage.set_shader_parameter("track", Vector4(Y_FAR, Y_JUDGE, HALF_FAR, HALF_JUDGE))
+	_stage.set_shader_parameter("curve", CURVE)
+	_background.material = _stage
+	add_child(_background)
+	_track_layer = _make_layer(_draw_track)
+	_track_layer.mouse_filter = MOUSE_FILTER_STOP
+	_track_layer.gui_input.connect(_on_track_input)
+	_note_layer = _make_layer(_draw_notes)
+	_hud = _make_layer(_draw_hud)
+	_pause_btn = _icon_button(Vector2(26, 26), "暂停演奏  Esc", true)
+	_pause_btn.pressed.connect(func(): _set_paused(true))
+	_mute_btn = _icon_button(Vector2(88, 26), "静音", false)
+	_mute_btn.pressed.connect(_toggle_mute)
+	_demo_exit = ConcertUI.action(self, Rect2(1096, 27, 148, 48), "退出示范", _exit_performance, "secondary", 19)
+	_demo_exit.tooltip_text = "退出示范  Esc"
 
-	# 2. Four perspective-correct sheet-music strips on the stage floor
-	var lane_shader: Shader = load("res://shaders/perspective_lane.gdshader")
-	_lane_rects.clear()
-	_lane_mats.clear()
-	for i in range(4):
-		var cw: float = LANE_CENTERS_W[i]
-		var top_l_x := VP_X + (cw - LANE_HALF_W) / Z_FAR
-		var top_r_x := VP_X + (cw + LANE_HALF_W) / Z_FAR
-		var bot_l_x := VP_X + (cw - LANE_HALF_W) / Z_EDGE
-		var bot_r_x := VP_X + (cw + LANE_HALF_W) / Z_EDGE
+func _make_layer(paint: Callable) -> Control:
+	var layer := Control.new()
+	layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	layer.mouse_filter = MOUSE_FILTER_IGNORE
+	layer.draw.connect(paint)
+	add_child(layer)
+	return layer
 
-		var box_l := minf(top_l_x, bot_l_x) - 18.0
-		var box_r := maxf(top_r_x, bot_r_x) + 18.0
-		var box_w := box_r - box_l
+func _icon_button(pos: Vector2, tip: String, pause_icon: bool) -> Button:
+	var btn := Button.new()
+	btn.tooltip_text = tip
+	btn.flat = true
+	btn.focus_mode = FOCUS_NONE
+	btn.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	btn.position = pos
+	btn.size = Vector2(50, 50)
+	for state in ["normal", "hover", "pressed"]:
+		btn.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	btn.draw.connect(_draw_action.bind(btn, pause_icon))
+	add_child(btn)
+	return btn
 
-		var cr := ColorRect.new()
-		cr.position = Vector2(box_l, Y_FAR)
-		cr.size = Vector2(box_w, Y_EDGE - Y_FAR)
-		cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-		var mat := ShaderMaterial.new()
-		mat.shader = lane_shader
-		mat.set_shader_parameter("sheet_tex", _tex_sheet)
-		mat.set_shader_parameter("top_left", (top_l_x - box_l) / box_w)
-		mat.set_shader_parameter("top_right", (top_r_x - box_l) / box_w)
-		mat.set_shader_parameter("bot_left", (bot_l_x - box_l) / box_w)
-		mat.set_shader_parameter("bot_right", (bot_r_x - box_l) / box_w)
-		mat.set_shader_parameter("z_far", Z_FAR)
-		mat.set_shader_parameter("z_near", Z_EDGE)
-		mat.set_shader_parameter("uv_tiles", 1.38)
-		mat.set_shader_parameter("lane_index", float(i))
-		cr.material = mat
-		add_child(cr)
-		_lane_rects.append(cr)
-		_lane_mats.append(mat)
-
-	# 3. Main foreground custom canvas (warm stage spotlight + penguin + gold line + ripples + ALL dimensional golden 3D notes + hit/miss FX)
-	_overlay_draw = Control.new()
-	_overlay_draw.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_overlay_draw.mouse_filter = Control.MOUSE_FILTER_STOP
-	_overlay_draw.draw.connect(_on_overlay_draw)
-	_overlay_draw.gui_input.connect(_on_overlay_gui_input)
-	add_child(_overlay_draw)
-
-	# 4. Top foreground FX layer (rising golden hit/hold sparkles, transient judgment callout, hover exit whisper)
-	_top_fx_draw = Control.new()
-	_top_fx_draw.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_top_fx_draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_top_fx_draw.draw.connect(_on_top_fx_draw)
-	add_child(_top_fx_draw)
-
-# Project a floor point on lane `lane` at world depth `z` -> {pos: Vector2, scale: float}
-func _project(lane: int, z: float) -> Dictionary:
-	var sx: float = VP_X + float(LANE_CENTERS_W[lane]) / z
-	var sy: float = VP_Y + CAM_FOCAL / z
-	return {"pos": Vector2(sx, sy), "scale": 1.0 / z}
-
-func _time_to_z(time_until: float) -> float:
-	var frac := clampf(time_until / APPROACH_SEC, -0.35, 1.25)
-	return lerpf(Z_JUDGE, Z_FAR, frac)
-
-func _input(event: InputEvent) -> void:
-	if finished or paused or qa_freeze_mode:
-		return
-	if event is InputEventKey and not event.echo:
-		var kc: int = event.keycode
-		if kc == KEY_ESCAPE and event.pressed:
-			AudioSynth.stop_all_voices()
-			back_requested.emit()
-			get_viewport().set_input_as_handled()
-			return
-		for i in range(4):
-			if kc == LANE_KEYS[i] or kc == LANE_ALT_KEYS[i]:
-				if event.pressed:
-					_on_lane_press(i)
-				else:
-					_on_lane_release(i)
-				get_viewport().set_input_as_handled()
-				return
-
-func _on_overlay_gui_input(event: InputEvent) -> void:
-	if finished or paused or qa_freeze_mode:
-		return
-	if event is InputEventMouseMotion:
-		var he := _exit_zone.has_point(event.position)
-		if he != _hover_exit:
-			_hover_exit = he
-			_overlay_draw.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if he else Control.CURSOR_ARROW
-			_overlay_draw.queue_redraw()
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed and _exit_zone.has_point(event.position):
-			AudioSynth.stop_all_voices()
-			back_requested.emit()
-			return
-		var lane := _screen_pos_to_lane(event.position)
-		if event.pressed:
-			if lane >= 0:
-				_on_lane_press(lane)
+func _draw_action(btn: Button, pause_icon: bool) -> void:
+	var hot := btn.is_hovered()
+	var col := Color.WHITE if hot else Color("d5e8ff")
+	var center := Vector2(25, 25)
+	btn.draw_circle(center, 23.5, Color("203353eb") if hot else Color("08152bc0"), true, -1.0, true)
+	btn.draw_arc(center, 23, 0.0, TAU, 48, Color(col, 0.85 if hot else 0.44), 1.4, true)
+	if pause_icon:
+		for dx in [-4, 4]:
+			btn.draw_line(center + Vector2(dx, -9), center + Vector2(dx, 9), col, 4.8, true)
+	else:
+		btn.draw_colored_polygon(PackedVector2Array([Vector2(14, 21), Vector2(19, 21), Vector2(25, 15), Vector2(25, 35), Vector2(19, 29), Vector2(14, 29)]), col)
+		if AudioSynth.is_muted():
+			btn.draw_line(Vector2(29, 21), Vector2(37, 29), col, 2.3, true)
+			btn.draw_line(Vector2(29, 29), Vector2(37, 21), col, 2.3, true)
 		else:
-			for i in range(4):
-				if lane_down[i]:
-					_on_lane_release(i)
+			for r in [7.0, 11.0]:
+				btn.draw_arc(center, r, -0.80, 0.80, 14, col, 2.1, true)
+
+# Pause, calibration and input.
+func _build_pause_ui() -> void:
+	_pause_backdrop = ColorRect.new()
+	_pause_backdrop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_pause_backdrop.color = Color("040821d1")
+	_pause_backdrop.mouse_filter = MOUSE_FILTER_STOP
+	add_child(_pause_backdrop)
+	_pause_modal = PanelContainer.new()
+	_pause_modal.position = Vector2(374, 146)
+	_pause_modal.size = Vector2(532, 428)
+	var panel := ConcertUI.make_glass_stylebox(Color("0d1736fa"), Color("accaf58c"), 12, 1, 24)
+	panel.set_content_margin_all(28)
+	_pause_modal.add_theme_stylebox_override("panel", panel)
+	add_child(_pause_modal)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 15)
+	_pause_modal.add_child(list)
+	var title := _label(list, "示范暂停" if _demo else "演出暂停", 30, CREAM)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_detail = _label(list, "", 17, Color("b1cdec"))
+	_pause_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_offset_val_lbl = _stepper(list, "音频延迟", "10 ms", _adjust_offset)
+	_speed_val_lbl = _stepper(list, "音符流速", "0.05x", _adjust_speed)
+	var vol_row := _row(list)
+	_label(vol_row, "演奏音量", 19, CREAM)
+	var volume := HSlider.new()
+	volume.min_value = 0.0
+	volume.max_value = 1.0
+	volume.step = 0.05
+	volume.value = AudioSynth.get_master_volume()
+	volume.size_flags_horizontal = SIZE_EXPAND_FILL
+	volume.size_flags_vertical = SIZE_SHRINK_CENTER
+	var track := StyleBoxFlat.new()
+	track.set_corner_radius_all(3)
+	track.bg_color = Color("283c64")
+	track.content_margin_top = 3
+	track.content_margin_bottom = 3
+	volume.add_theme_stylebox_override("slider", track)
+	var filled := track.duplicate() as StyleBoxFlat
+	filled.bg_color = GOLD
+	volume.add_theme_stylebox_override("grabber_area", filled)
+	volume.add_theme_stylebox_override("grabber_area_highlight", filled)
+	volume.value_changed.connect(func(v: float): AudioSynth.set_master_volume(v, true))
+	vol_row.add_child(volume)
+	_modal_mute_btn = _button(vol_row, "", "secondary", _toggle_mute, 16)
+	var resume := _button(list, "继续示范" if _demo else "继续演奏", "primary", _set_paused.bind(false), 21)
+	resume.custom_minimum_size.y = 52
+	var actions := _row(list)
+	_button(actions, "退出示范" if _demo else "退出演奏", "secondary", _exit_performance, 18).size_flags_horizontal = SIZE_EXPAND_FILL
+	_button(actions, "重新示范" if _demo else "重新演奏", "secondary", _restart_song, 18).size_flags_horizontal = SIZE_EXPAND_FILL
+	_sync_mute_ui()
+	_sync_calibration_labels()
+
+func _label(host: Container, text: String, px: int, color: Color) -> Label:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.add_theme_font_override("font", ConcertUI.font_bold())
+	lbl.add_theme_font_size_override("font_size", px)
+	lbl.add_theme_color_override("font_color", color)
+	host.add_child(lbl)
+	return lbl
+
+func _row(host: Container) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	host.add_child(row)
+	return row
+
+func _button(host: Container, text: String, style: String, action: Callable, px: int) -> Button:
+	var btn := Button.new()
+	btn.text = text
+	btn.custom_minimum_size.y = 43
+	ConcertUI.style_glass_button(btn, px, style)
+	btn.pressed.connect(action)
+	host.add_child(btn)
+	return btn
+
+func _stepper(host: Container, caption: String, step_text: String, adjust: Callable) -> Label:
+	var row := _row(host)
+	_label(row, caption, 19, CREAM).size_flags_horizontal = SIZE_EXPAND_FILL
+	_button(row, "-" + step_text, "ghost", adjust.bind(-1), 16).custom_minimum_size.x = 86
+	var value := _label(row, "", 18, GOLD)
+	value.custom_minimum_size.x = 82
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(row, "+" + step_text, "ghost", adjust.bind(1), 16).custom_minimum_size.x = 86
+	return value
+
+func _adjust_offset(direction: int) -> void:
+	var st := GameData.update_settings({"audio_offset_ms": _audio_offset_ms + direction * 10})
+	_audio_offset_ms = int(st.audio_offset_ms)
+	_sync_calibration_labels()
+
+func _adjust_speed(direction: int) -> void:
+	var st := GameData.update_settings({"scroll_speed": _scroll_speed + float(direction) * 0.05})
+	_scroll_speed = float(st.scroll_speed)
+	_sync_calibration_labels()
+
+func _sync_calibration_labels() -> void:
+	_offset_val_lbl.text = "%+d ms" % _audio_offset_ms
+	_speed_val_lbl.text = "%.2fx" % _scroll_speed
+
+func _toggle_mute() -> void:
+	AudioSynth.toggle_mute()
+	_sync_mute_ui()
+
+func _sync_mute_ui() -> void:
+	var label := "取消静音" if AudioSynth.is_muted() else "静音"
+	_mute_btn.tooltip_text = label
+	_mute_btn.queue_redraw()
+	_modal_mute_btn.text = label
+
+func _exit_performance() -> void:
+	finished = true
+	AudioSynth.stop_all_voices()
+	back_requested.emit()
+
+func _clear_inputs() -> void:
+	_lane_sources = [[], [], [], []]
+	_pointer_lanes.clear()
+	lane_down = [false, false, false, false]
+
+func _set_paused(p: bool) -> void:
+	if p == paused or qa_freeze_mode or finished:
+		return
+	paused = p
+	_pause_backdrop.visible = p
+	_pause_modal.visible = p
+	if paused:
+		_resume_until = 0
+		AudioSynth.stop_all_voices()
+		_clear_inputs()
+		_sync_calibration_labels()
+		_sync_mute_ui()
+		_hud.queue_redraw()
+	else:
+		_resume_until = Time.get_ticks_usec() + int(RESUME_TIME * 1000000.0)
+		_last_tick = 4
+		for key in KEY_LANES:
+			var lane := int(KEY_LANES[key])
+			if active_holds[lane] >= 0 and Input.is_key_pressed(key):
+				_add_lane_source(lane, "key_%d" % key)
+
+func _end_countdown() -> void:
+	_resume_until = 0
+	_start_usec = Time.get_ticks_usec() - roundi(_audio_time * 1000000.0)
+	for lane in range(4):
+		var idx := int(active_holds[lane])
+		if idx < 0:
+			continue
+		if _demo or lane_down[lane]:
+			lane_down[lane] = true
+			var n := notes[idx]
+			var remaining := float(n.end_time) - song_time
+			if remaining > 0.0:
+				n.voice_token = AudioSynth.play_note(instrument, int(n.midi), remaining, 0.78)
+		else:
+			_on_lane_release(lane)
+
+func _approach() -> float:
+	return APPROACH / _scroll_speed
+
+func _note_y(dt: float) -> float:
+	# A softened pinhole curve keeps the full late-hit window inside the viewport.
+	var t := dt / _approach()
+	if t < 0.0:
+		return Y_JUDGE + minf(62.0, -t * 460.0)
+	return lerpf(Y_FAR, Y_JUDGE, (1.0 - t) / (1.0 + CURVE * t))
+
+func _width_at(y: float) -> float:
+	return lerpf(HALF_FAR, HALF_JUDGE, (y - Y_FAR) / (Y_JUDGE - Y_FAR))
+
+func _lane_at(lane: int, y: float) -> Vector2:
+	return Vector2(CENTER + (float(lane) - 1.5) * _width_at(y) * 0.5, y)
 
 func _screen_pos_to_lane(p: Vector2) -> int:
-	if p.y < Y_FAR - 10.0 or p.y > 700.0:
+	if p.y < Y_FAR - 10.0 or p.y > 720.0 or p.x < 0.0 or p.x > 1280.0:
 		return -1
-	var z_est := CAM_FOCAL / maxf(40.0, p.y - VP_Y)
-	var wx := (p.x - VP_X) * z_est
-	var best_lane := -1
-	var best_dist := 145.0
-	for i in range(4):
-		var d := absf(wx - LANE_CENTERS_W[i])
-		if d < best_dist:
-			best_dist = d
-			best_lane = i
-	return best_lane
+	var w := _width_at(clampf(p.y, Y_FAR, Y_JUDGE + 68.0))
+	if p.y < Y_JUDGE - 44.0 and absf(p.x - CENTER) > w * 1.11:
+		return -1
+	return clampi(floori((p.x - CENTER) * 2.0 / w + 2.0), 0, 3)
+
+func _add_lane_source(lane: int, id: String) -> void:
+	if _demo or lane < 0 or lane > 3 or paused or (_resume_until > 0 and active_holds[lane] < 0):
+		return
+	var inputs := _lane_sources[lane]
+	if id not in inputs:
+		inputs.append(id)
+		if inputs.size() == 1:
+			_on_lane_press(lane)
+
+func _remove_lane_source(lane: int, id: String) -> void:
+	if lane < 0 or lane > 3:
+		return
+	var inputs := _lane_sources[lane]
+	if id in inputs:
+		inputs.erase(id)
+		if inputs.is_empty():
+			_on_lane_release(lane)
+
+func _input(event: InputEvent) -> void:
+	if finished or qa_freeze_mode or is_queued_for_deletion():
+		return
+	if event is InputEventKey and not event.echo:
+		var key := int(event.keycode)
+		if event.pressed and (event.alt_pressed or event.ctrl_pressed or event.meta_pressed):
+			return
+		if _demo and key == KEY_ESCAPE and event.pressed and not paused:
+			var vp := get_viewport()
+			if vp:
+				vp.set_input_as_handled()
+			_exit_performance()
+			return
+		if (key == KEY_ESCAPE or key == KEY_P) and event.pressed:
+			_set_paused(not paused)
+			get_viewport().set_input_as_handled()
+			return
+		if paused or _demo:
+			return
+		if KEY_LANES.has(key):
+			var lane := int(KEY_LANES[key])
+			_sample_input_time()
+			var id := "key_%d" % key
+			if event.pressed:
+				_add_lane_source(lane, id)
+			else:
+				_remove_lane_source(lane, id)
+			get_viewport().set_input_as_handled()
+	elif not paused and (event is InputEventScreenTouch or event is InputEventMouseButton):
+		if event.device == InputEvent.DEVICE_ID_EMULATION or event.pressed or (event is InputEventMouseButton and event.button_index != MOUSE_BUTTON_LEFT):
+			return
+		# Release anywhere, even if the pointer moved outside the track.
+		var id := "touch_%d" % event.index if event is InputEventScreenTouch else "mouse"
+		if _pointer_lanes.has(id):
+			_sample_input_time()
+			_remove_lane_source(int(_pointer_lanes[id]), id)
+			_pointer_lanes.erase(id)
+
+func _on_track_input(event: InputEvent) -> void:
+	if finished or paused or qa_freeze_mode or _demo or event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+		if not event.pressed:
+			return
+		var lane := _screen_pos_to_lane(event.position)
+		if lane >= 0:
+			_sample_input_time()
+			var id := "touch_%d" % event.index if event is InputEventScreenTouch else "mouse"
+			_pointer_lanes[id] = lane
+			_add_lane_source(lane, id)
+
+# Time, judgments and scoring. A ribbon is one note, its tail awards points only.
+func _sample_clock() -> void:
+	if _resume_until > 0 or paused or qa_freeze_mode:
+		return
+	_audio_time = float(Time.get_ticks_usec() - _start_usec) / 1000000.0
+	song_time = _audio_time if _demo else _audio_time - float(_audio_offset_ms) / 1000.0
+
+func _sample_input_time() -> void:
+	if _resume_until == 0:
+		_sample_clock()
+		# If the previous miss expired between rendered frames it must break the
+		# streak before awarding this hit, even on a slow device.
+		_advance_chart()
+
+func _classify_delta(dt: float) -> String:
+	if dt <= WIN_PERFECT + 0.000001:
+		return "perfect"
+	return "good" if dt <= WIN_GOOD + 0.000001 else "offset"
 
 func _on_lane_press(lane: int) -> void:
 	if lane_down[lane]:
 		return
 	lane_down[lane] = true
 	lane_glow[lane] = 1.0
-
-	var best_idx := -1
-	var best_abs := WIN_OFFSET
+	if _resume_until > 0 or active_holds[lane] >= 0:
+		return
+	var best := -1
+	var nearest := WIN_OFFSET + 0.000001
 	for i in range(notes.size()):
 		var n := notes[i]
-		if n["state"] != "pending" or int(n["lane"]) != lane:
+		if n.state != "pending" or int(n.lane) != lane:
 			continue
-		var dt := absf(float(n["hit_time"]) - song_time)
-		if dt <= best_abs:
-			best_abs = dt
-			best_idx = i
-
-	if best_idx < 0:
-		_spawn_ripple(lane, Color(0.95, 0.78, 0.42, 0.48), 0.75)
+		var d := absf(float(n.hit_time) - song_time)
+		if d < nearest:
+			nearest = d
+			best = i
+	if best < 0:
 		return
+	_hit_note(best, song_time - float(notes[best].hit_time))
 
-	var note := notes[best_idx]
-	var grade := _classify_delta(best_abs)
-
-	# Play ONLY this penguin's instrument note audibly!
-	AudioSynth.play_note(instrument, int(note["midi"]), maxf(0.24, float(note["dur_sec"])), 0.72)
-	penguin_bounce = 1.0
-	penguin_hit_pose = 1.0
-	penguin_hit_lean = (float(lane) - 1.5) / 1.5
-	penguin_miss_pose = 0.0
-	lane_flash[lane] = 1.0
-	_spawn_ripple(lane, Color(1.0, 0.90, 0.46, 1.0), 1.32)
-	_spawn_hit_burst(lane, 1.0)
-	_spawn_sparkles(lane, 14)
-
-	if note["kind"] == "half":
-		note["state"] = "holding"
-		note["head_grade"] = grade
-		active_holds[lane] = best_idx
+func _hit_note(idx: int, delta: float) -> void:
+	var note := notes[idx]
+	var lane := int(note.lane)
+	var grade := _classify_delta(absf(delta))
+	var duration := float(note.end_time) - song_time if note.kind == "half" else float(note.dur_sec)
+	note.voice_token = AudioSynth.play_note(instrument, int(note.midi), maxf(0.10, duration), 0.78)
+	if note.kind == "half":
+		note.state = "holding"
+		active_holds[lane] = idx
 		lane_hold_glow[lane] = 1.0
-		penguin_hold_pose = 1.0
-		penguin_hold_lean = (float(lane) - 1.5) / 1.5
-		_apply_judgment(grade, lane, true)
 	else:
-		note["state"] = "done"
-		_apply_judgment(grade, lane, false)
+		note.state = "done"
+	_apply_judgment(grade, lane, delta)
+	if not qa_freeze_mode:
+		_play_accent(int(note.midi), grade, false)
 
 func _on_lane_release(lane: int) -> void:
 	lane_down[lane] = false
-	var hold_idx: int = active_holds[lane]
-	if hold_idx < 0:
+	if _resume_until > 0 or active_holds[lane] < 0:
 		return
+	_score_tail(lane, song_time)
+
+func _score_tail(lane: int, released_at: float) -> void:
+	var idx := int(active_holds[lane])
+	if idx < 0:
+		return
+	var note := notes[idx]
 	active_holds[lane] = -1
-	var note := notes[hold_idx]
-	if note["state"] != "holding":
-		return
-	note["state"] = "done"
+	note.state = "done"
+	var dt := released_at - float(note.end_time)
+	var grade := "perfect"
+	var points := 180
+	if dt < 0.0:
+		AudioSynth.stop_voice(int(note.voice_token), 0.055 if dt < -TAIL_EARLY else 0.115)
+	if dt < -TAIL_EARLY - 0.000001:
+		var fraction := (released_at - float(note.hit_time)) / float(note.dur_sec)
+		points = 60 if fraction >= 0.6 - 0.000001 else 0
+		grade = "break"
+		combo = 0
+		broken_holds += 1
+		weighted_hits = maxf(0.0, weighted_hits - 0.35)
+	elif dt > TAIL_LATE + 0.000001:
+		points = 100
+		grade = "hold"
+	elif absf(dt) > TAIL_PERFECT + 0.000001:
+		points = 140
+		grade = "good"
+	if grade != "perfect":
+		_nonperfect_tails += 1
+	_award(points, grade, lane, dt, true)
+	if not qa_freeze_mode:
+		_play_accent(int(note.midi), grade, true)
 
-	var rel_dt := absf(float(note["end_time"]) - song_time)
-	if rel_dt <= WIN_GOOD + 0.08:
-		_spawn_ripple(lane, Color(1.0, 0.94, 0.58, 1.0), 1.24)
-		_spawn_hit_burst(lane, 0.95)
-		_spawn_sparkles(lane, 14)
-		penguin_bounce = 1.0
-		penguin_hit_pose = 1.0
-		penguin_hit_lean = (float(lane) - 1.5) / 1.5
-		lane_flash[lane] = 0.98
-		score += 180
-		_spawn_judge_popup(lane, "完美", Color(1.0, 0.94, 0.58), combo)
-		_update_hud()
-	elif song_time < float(note["end_time"]) - WIN_OFFSET:
-		_spawn_ripple(lane, Color(0.92, 0.54, 0.34, 0.75), 0.85)
-		_apply_judgment("offset", lane, false)
-	else:
-		_spawn_ripple(lane, Color(1.0, 0.86, 0.48, 0.95), 0.95)
-		score += 100
-		_spawn_judge_popup(lane, "良好", Color(0.98, 0.88, 0.68), combo)
-		_update_hud()
+func _play_accent(_midi: int, grade: String, _tail: bool) -> void:
+	# Keep solo instrument sound completely pure: no melodic backing chimes or synth arpeggios.
+	if grade == "break":
+		AudioSynth.play_miss_thud()
 
-func _classify_delta(dt: float) -> String:
-	if dt <= WIN_PERFECT:
-		return "perfect"
-	elif dt <= WIN_GOOD:
-		return "good"
-	return "offset"
-
-func _apply_judgment(grade: String, lane: int, _is_hold_start: bool) -> void:
+func _apply_judgment(grade: String, lane: int, dt: float) -> void:
 	total_judged += 1
-	match grade:
-		"perfect":
-			counts["perfect"] += 1
-			weighted_hits += 1.0
-			combo += 1
-			score += 300 + mini(combo * 12, 240)
-			_spawn_judge_popup(lane, "完美", Color(1.0, 0.94, 0.58), combo)
-		"good":
-			counts["good"] += 1
-			weighted_hits += 0.82
-			combo += 1
-			score += 200 + mini(combo * 8, 160)
-			_spawn_judge_popup(lane, "良好", Color(0.98, 0.88, 0.68), combo)
-		"offset":
-			counts["offset"] += 1
+	counts[grade] += 1
+	var points := 0
+	if grade == "perfect" or grade == "good":
+		weighted_hits += 1.0 if grade == "perfect" else 0.82
+		combo += 1
+		max_combo = maxi(max_combo, combo)
+		points = (300 if grade == "perfect" else 200) + mini(combo * 12, 180)
+		if combo >= FEVER_AT:
+			fever_hits += 1
+			if not _demo:
+				fever_bonus += roundi(float(points) * 0.5)
+			points = roundi(float(points) * 1.5)
+			if combo == FEVER_AT:
+				_fever_entry = 1.0
+				_hit_shake = maxf(_hit_shake, 5.0)
+		if combo in [FEVER_AT, 20, 30, 50]:
+			_milestone_t = 0.85
+			_milestone_label = "FEVER  ×1.5" if combo == FEVER_AT else ("%d  COMBO!" % combo)
+		_combo_pulse = 1.0
+	else:
+		combo = 0
+		if grade == "offset":
 			weighted_hits += 0.42
-			combo = 0
-			score += 80
-			_spawn_judge_popup(lane, "偏差", Color(0.94, 0.70, 0.46), 0)
-		"miss":
-			counts["miss"] += 1
-			combo = 0
-			penguin_miss_shake = 1.0
-			_spawn_judge_popup(lane, "漏掉", Color(0.94, 0.58, 0.44), 0)
-	max_combo = maxi(max_combo, combo)
-	_update_hud()
+			points = 80
+		else:
+			AudioSynth.play_miss_thud()
+	_timings.append({"grade": grade, "ms": roundi(dt * 1000.0)})
+	_award(points, grade, lane, dt, false)
 
-func _spawn_judge_popup(lane: int, text: String, col: Color, combo_val: int) -> void:
-	# Replace any active popup on the same lane so rapid notes on one lane never overlap unreadably
-	for i in range(judge_popups.size() - 1, -1, -1):
-		if int(judge_popups[i]["lane"]) == lane:
-			judge_popups.remove_at(i)
-	var pt := _project(lane, Z_JUDGE)["pos"] as Vector2
-	judge_popups.append({
-		"pos": pt,
-		"lane": lane,
-		"text": text,
-		"combo": combo_val,
-		"col": col,
-		"t": 0.0,
-		"dur": 0.78,
-	})
-
-func _spawn_ripple(lane: int, col: Color, strength: float) -> void:
-	var pt := _project(lane, Z_JUDGE)["pos"] as Vector2
-	ripples.append({
-		"pos": pt,
-		"t": 0.0,
-		"dur": 0.62,
-		"col": col,
-		"strength": strength,
-	})
-
-func _spawn_hit_burst(lane: int, strength: float) -> void:
-	var pt := _project(lane, Z_JUDGE)["pos"] as Vector2
+func _award(points: int, grade: String, lane: int, dt: float, tail: bool) -> void:
+	if combo == 0:
+		_effects.hits.clear()
+	elif not tail:
+		_effects.record(_lane_at(lane, Y_JUDGE), song_time)
+	if _demo:
+		points = 0
+	score += points
+	_gain = points
+	_gain_pulse = 1.0
+	_lean = (float(lane) - 1.5) / 1.5
+	var failed := grade == "miss" or grade == "break"
+	var strength := 1.0 if grade == "perfect" else (0.74 if grade == "good" else 0.48)
+	if failed:
+		_recoil = 1.0
+		_bounce = 0.0
+		lane_miss_dim[lane] = 1.0
+		lane_flash[lane] = 0.0
+	else:
+		_bounce = strength
+		_recoil = 0.0
+		lane_flash[lane] = strength
+		lane_miss_dim[lane] = 0.0
+		_lane_recoil[lane] = 1.0 if grade == "perfect" else 0.65
+		if grade == "perfect" and not tail:
+			_hit_shake = maxf(_hit_shake, 2.8)
 	hit_bursts.append({
-		"pos": pt,
-		"lane": lane,
-		"t": 0.0,
-		"dur": 0.42,
-		"strength": strength,
+		"lane": lane, "grade": grade, "failed": failed, "strength": strength,
+		"t": 0.0, "dur": 0.43 if failed else 0.48,
 	})
-
-func _spawn_miss_pulse(lane: int) -> void:
-	var pt := _project(lane, Z_JUDGE)["pos"] as Vector2
-	lane_miss_dim[lane] = 1.0
-	penguin_miss_pose = 1.0
-	penguin_miss_lean = (float(lane) - 1.5) / 1.5
-	penguin_hit_pose = 0.0
-	miss_pulses.append({
-		"pos": pt,
-		"lane": lane,
-		"t": 0.0,
-		"dur": 0.52,
+	for i in range(_judgments.size() - 1, -1, -1):
+		if int(_judgments[i].lane) == lane or float(_judgments[i].t) > 0.12:
+			_judgments.remove_at(i)
+	# On closely spaced runs, place the popup above the next approaching head.
+	var popup_y := Y_JUDGE - (40.0 if failed else 66.0)
+	for n in notes:
+		if n.state == "pending" and int(n.lane) == lane:
+			var next_y := _note_y(float(n.hit_time) - song_time)
+			if next_y > Y_JUDGE - 163.0:
+				popup_y = minf(popup_y, next_y - 46.0)
+			break
+	_judgments.append({
+		"lane": lane, "grade": grade, "ms": roundi(dt * 1000.0), "tail": tail,
+		"points": points, "t": 0.0, "dur": 0.42, "y": popup_y,
 	})
-
-func _spawn_sparkles(lane: int, count: int) -> void:
-	var pt := _project(lane, Z_JUDGE)["pos"] as Vector2
-	for _k in range(count):
-		sparkles.append({
-			"pos": pt + Vector2(randf_range(-34.0, 34.0), randf_range(-14.0, 6.0)),
-			"vel": Vector2(randf_range(-62.0, 62.0), randf_range(-155.0, -62.0)),
-			"t": 0.0,
-			"dur": randf_range(0.45, 0.88),
-			"size": randf_range(2.6, 5.8),
-		})
-
-func _update_hud() -> void:
-	# Play screen has zero corner HUD boxes (faithful to play-approved.jpg);
-	# score, accuracy, and max combo are recorded continuously and presented on ResultScreen!
-	pass
 
 func _get_accuracy() -> float:
-	if total_judged <= 0:
+	if total_judged == 0:
 		return 100.0
-	return clampf((weighted_hits / float(total_judged)) * 100.0, 0.0, 100.0)
+	return clampf(weighted_hits * 100.0 / float(total_judged), 0.0, 100.0)
 
-func _process(delta: float) -> void:
-	if paused:
-		return
-	penguin_sway_t += delta
-	if not qa_freeze_mode:
-		penguin_bounce = maxf(0.0, penguin_bounce - delta * 3.4)
-		penguin_hit_pose = maxf(0.0, penguin_hit_pose - delta * 2.8)
-		penguin_hit_lean = lerpf(penguin_hit_lean, 0.0, minf(1.0, delta * 3.6))
-		penguin_miss_shake = maxf(0.0, penguin_miss_shake - delta * 3.2)
-		penguin_miss_pose = maxf(0.0, penguin_miss_pose - delta * 2.4)
-		var any_hold := false
-		for h_i in range(4):
-			if active_holds[h_i] >= 0:
-				any_hold = true
-				penguin_hold_lean = lerpf(penguin_hold_lean, (float(h_i) - 1.5) / 1.5, minf(1.0, delta * 6.0))
-				break
-		penguin_hold_pose = lerpf(penguin_hold_pose, 1.0 if any_hold else 0.0, minf(1.0, delta * 7.0))
+func _advance_chart() -> void:
+	for i in range(notes.size()):
+		var n := notes[i]
+		var lane := int(n.lane)
+		if _demo:
+			if n.state == "pending" and song_time >= float(n.hit_time):
+				lane_glow[lane] = 1.0
+				lane_down[lane] = n.kind == "half"
+				_hit_note(i, 0.0)
+			if n.state == "holding" and song_time >= float(n.end_time):
+				_score_tail(lane, float(n.end_time))
+				lane_down[lane] = false
+			continue
+		if n.state == "pending" and song_time > float(n.hit_time) + WIN_OFFSET + 0.000001:
+			n.state = "missed"
+			_apply_judgment("miss", lane, 0.0)
+		elif n.state == "holding" and song_time > float(n.end_time) + TAIL_LATE + 0.000001:
+			_score_tail(lane, song_time)
 
-	if not qa_freeze_mode and not finished:
-		song_time += delta
+func _play_count_in() -> void:
+	# Strict solo performance: play ONLY the quiet woodblock count-in before note 1.
+	var phase := (_audio_time - LEAD_IN) / sec_per_beat
+	var current := floori(phase)
+	if current >= _next_beat and _audio_time < song_end_time - 1.4:
+		_next_beat = current + 1
+		var first_beat := int(round((float(notes[0].hit_time) - LEAD_IN) / sec_per_beat)) if not notes.is_empty() else 2
+		if current < first_beat:
+			AudioSynth.play_note("ui_fx", 77, 0.09, 0.11)
+	_beat_pulse = pow(maxf(0.0, 1.0 - (phase - floor(phase)) * 1.45), 2.0)
 
-		# Check holds & missed notes (single instrument part ONLY!)
-		for i in range(notes.size()):
-			var n := notes[i]
-			if n["state"] == "pending":
-				if song_time - float(n["hit_time"]) > WIN_OFFSET:
-					n["state"] = "missed"
-					var mlane := int(n["lane"])
-					_spawn_miss_pulse(mlane)
-					_apply_judgment("miss", mlane, false)
-			elif n["state"] == "holding":
-				var lane := int(n["lane"])
-				penguin_bounce = maxf(penguin_bounce, 0.30 + 0.14 * sin(penguin_sway_t * 9.0))
-				if randf() < delta * 22.0:
-					_spawn_sparkles(lane, 1)
-				if song_time >= float(n["end_time"]) + 0.06:
-					n["state"] = "done"
-					if active_holds[lane] == i:
-						active_holds[lane] = -1
-					_spawn_ripple(lane, Color(1.0, 0.92, 0.50, 1.0), 1.2)
-					_spawn_hit_burst(lane, 0.95)
-					lane_flash[lane] = 0.95
-					score += 180
-					_spawn_judge_popup(lane, "完美", Color(1.0, 0.94, 0.58), combo)
-					_update_hud()
-
-		if song_time >= song_end_time:
-			_complete_song()
-
-	# Update lane shaders (sheet scroll + press/hit/hold glow)
-	for i in range(4):
-		if not qa_freeze_mode:
-			var is_holding_lane: bool = active_holds[i] >= 0
-			var target_g := 0.85 if lane_down[i] else 0.0
-			var target_hg := 1.0 if is_holding_lane else 0.0
-			lane_glow[i] = lerpf(lane_glow[i], target_g, minf(1.0, delta * 12.0))
-			lane_hold_glow[i] = lerpf(lane_hold_glow[i], target_hg, minf(1.0, delta * 10.0))
-			lane_flash[i] = maxf(0.0, lane_flash[i] - delta * 3.0)
-			lane_miss_dim[i] = maxf(0.0, lane_miss_dim[i] - delta * 2.2)
-		_lane_mats[i].set_shader_parameter("press_glow", lane_glow[i])
-		_lane_mats[i].set_shader_parameter("hit_flash", lane_flash[i])
-		_lane_mats[i].set_shader_parameter("hold_glow", lane_hold_glow[i])
-		_lane_mats[i].set_shader_parameter("miss_dim", lane_miss_dim[i])
-		_lane_mats[i].set_shader_parameter("scroll_v", maxf(0.0, song_time) * 0.06)
-
-	# Update ripples, hit bursts, miss pulses & sparkles (frozen during deterministic QA capture)
-	if not qa_freeze_mode:
-		for i in range(ripples.size() - 1, -1, -1):
-			ripples[i]["t"] += delta
-			if ripples[i]["t"] >= ripples[i]["dur"]:
-				ripples.remove_at(i)
-
-		for i in range(hit_bursts.size() - 1, -1, -1):
-			hit_bursts[i]["t"] += delta
-			if hit_bursts[i]["t"] >= hit_bursts[i]["dur"]:
-				hit_bursts.remove_at(i)
-
-		for i in range(miss_pulses.size() - 1, -1, -1):
-			miss_pulses[i]["t"] += delta
-			if miss_pulses[i]["t"] >= miss_pulses[i]["dur"]:
-				miss_pulses.remove_at(i)
-
-		for i in range(sparkles.size() - 1, -1, -1):
-			var sp := sparkles[i]
-			sp["t"] += delta
-			sp["pos"] += sp["vel"] * delta
-			sp["vel"].y += 120.0 * delta
-			if sp["t"] >= sp["dur"]:
-				sparkles.remove_at(i)
-
-		for i in range(judge_popups.size() - 1, -1, -1):
-			judge_popups[i]["t"] += delta
-			if judge_popups[i]["t"] >= judge_popups[i]["dur"]:
-				judge_popups.remove_at(i)
-
-	_overlay_draw.queue_redraw()
-	if _top_fx_draw:
-		_top_fx_draw.queue_redraw()
+func _is_full_combo() -> bool:
+	return total_judged == notes.size() and total_judged > 0 and counts.offset == 0 and counts.miss == 0 and broken_holds == 0
 
 func _complete_song() -> void:
+	if finished:
+		return
 	finished = true
-	for n in notes:
-		if n["state"] == "pending":
-			n["state"] = "missed"
-			total_judged += 1
-			counts["miss"] += 1
-	GameData.record_play_result(level_idx, instrument, score, _get_accuracy(), max_combo, counts.duplicate())
+	AudioSynth.stop_all_voices()
+	if _demo:
+		back_requested.emit()
+		return
+	var res := GameData.record_play_result(level_idx, instrument, score, roundf(_get_accuracy()), max_combo, counts.duplicate())
+	# This performance's detail is transient, so existing profiles stay compatible.
+	var full := _is_full_combo()
+	res["full_combo"] = full
+	res["all_perfect"] = full and counts.good == 0 and _nonperfect_tails == 0
+	res["fever_hits"] = fever_hits
+	res["fever_bonus"] = fever_bonus
+	res["broken_holds"] = broken_holds
+	res["timings"] = _timings.duplicate()
 	finish_requested.emit()
 
-# Deterministic QA showcase frame strictly matching play-approved.jpg:
-# - Dimensional golden eighth, quarter, and sculpted long notes sitting on perspective lanes
-# - Warm antique parchment, smooth overhead center spotlight, glowing gold judgment line & ripples
-func setup_qa_showcase_frame() -> void:
-	qa_freeze_mode = true
-	qa_hit_lane = -1
-	song_time = 2.65
-	score = 3240
-	combo = 12
-	total_judged = 12
-	weighted_hits = 11.6
-	notes.clear()
-	ripples.clear()
-	sparkles.clear()
-	hit_bursts.clear()
-	miss_pulses.clear()
-	judge_popups.clear()
-	active_holds = [-1, -1, -1, -1]
-	lane_down = [false, false, false, false]
-	lane_glow = [0.0, 0.0, 0.0, 0.0]
-	lane_flash = [0.0, 0.35, 0.0, 0.0]
-	lane_hold_glow = [0.0, 0.0, 0.0, 0.0]
-	lane_miss_dim = [0.0, 0.0, 0.0, 0.0]
-	# Lane 0: eighth note mid-far (matches play-approved.jpg left note)
-	notes.append({"idx": 0, "hit_time": song_time + 1.18, "dur_sec": 0.3, "end_time": song_time + 1.48, "midi": 72, "lane": 0, "kind": "eighth", "state": "pending"})
-	# Lane 1: eighth note right on the gold judgment line with warm concentric ripples
-	notes.append({"idx": 1, "hit_time": song_time + 0.01, "dur_sec": 0.3, "end_time": song_time + 0.31, "midi": 76, "lane": 1, "kind": "eighth", "state": "pending"})
-	# Lane 2: quarter note approaching mid-near
-	notes.append({"idx": 2, "hit_time": song_time + 0.62, "dur_sec": 0.6, "end_time": song_time + 1.22, "midi": 79, "lane": 2, "kind": "quarter", "state": "pending"})
-	# Lane 3: ONE solid dimensional golden long note proportional to the short notes & play-approved.jpg
-	notes.append({"idx": 3, "hit_time": song_time + 0.30, "dur_sec": 1.22, "end_time": song_time + 1.52, "midi": 81, "lane": 3, "kind": "half", "state": "pending"})
-	penguin_bounce = 0.0
-	penguin_hit_pose = 0.0
-	penguin_hit_lean = 0.0
-	penguin_hold_pose = 0.0
-	penguin_hold_lean = 0.0
-	penguin_miss_pose = 0.0
-	penguin_miss_lean = 0.0
-	penguin_miss_shake = 0.0
-	_spawn_ripple(1, Color(1.0, 0.88, 0.42, 1.0), 1.18)
-	ripples[0]["t"] = 0.22
-	judge_popups.clear()
-	_overlay_draw.queue_redraw()
-	if _top_fx_draw:
-		_top_fx_draw.queue_redraw()
+func _process(raw_delta: float) -> void:
+	if paused or qa_freeze_mode or finished:
+		return
+	if _resume_until > 0:
+		var remaining := float(_resume_until - Time.get_ticks_usec()) / 1000000.0
+		if remaining > 0.0:
+			var tick := ceili(remaining * 3.0 / RESUME_TIME)
+			if tick < _last_tick:
+				AudioSynth.play_note("ui_fx", 77, 0.10, 0.13)
+				_last_tick = tick
+			_hud.queue_redraw()
+			return
+		_end_countdown()
+	_sample_clock()
+	_play_count_in()
+	_advance_chart()
+	if _audio_time >= song_end_time:
+		_complete_song()
+		return
+	_update_effects(clampf(raw_delta, 0.0, 0.05))
+	_redraw_layers()
 
-# Dedicated QA screenshot taken AT THE EXACT MOMENT OF A HIT (non-neon, musical & unmistakable!)
-func setup_qa_hit_frame() -> void:
-	setup_qa_showcase_frame()
-	qa_hit_lane = 1
-	penguin_bounce = 1.0
-	penguin_hit_pose = 1.0
-	penguin_hit_lean = -0.82
-	lane_flash = [0.0, 1.0, 0.0, 0.0]
-	lane_glow = [0.0, 0.95, 0.0, 0.0]
-	lane_hold_glow = [0.0, 0.0, 0.0, 0.0]
-	ripples.clear()
-	hit_bursts.clear()
-	sparkles.clear()
-
-	# Fresh radiant golden impact ripples + orchestral flare rays on Lane 1 right at hit moment!
-	_spawn_ripple(1, Color(1.0, 0.92, 0.52, 1.0), 1.48)
-	ripples[0]["t"] = 0.12
-	_spawn_hit_burst(1, 1.18)
-	hit_bursts[0]["t"] = 0.06
-	# Exuberant hit pose directed boldly toward Lane 1 so the penguin's reaction reads at a glance
-	penguin_hit_pose = 1.0
-	penguin_hit_lean = -0.95
-
-	var p1 := _project(1, Z_JUDGE)["pos"] as Vector2
-	var hit_sparks := [
-		Vector2(-48, -24), Vector2(-32, -64), Vector2(-12, -104), Vector2(12, -82),
-		Vector2(34, -52), Vector2(50, -20), Vector2(-20, -40), Vector2(26, -118),
-		Vector2(6, -60), Vector2(-56, -12), Vector2(40, -94), Vector2(-38, -86),
-		Vector2(18, -32), Vector2(-4, -132), Vector2(58, -42), Vector2(-22, -118),
-	]
-	for k in range(hit_sparks.size()):
-		sparkles.append({
-			"pos": p1 + hit_sparks[k],
-			"vel": Vector2.ZERO,
-			"t": 0.08 + float(k % 3) * 0.07,
-			"dur": 0.72,
-			"size": 3.4 + float(k % 4) * 1.2,
-		})
-	# Float the judgment word and current combo number right at the Lane 1 hit position
-	combo = 13
-	judge_popups.clear()
-	_spawn_judge_popup(1, "完美", Color(1.0, 0.94, 0.58), combo)
-	judge_popups[0]["t"] = 0.14
-	_overlay_draw.queue_redraw()
-	if _top_fx_draw:
-		_top_fx_draw.queue_redraw()
-
-# Dedicated QA screenshot of a HELD long note: ONE solid dimensional golden note (head + straight stem + flag)
-# locked & glowing incandescently on the judgment bar, its own stem + flag showing remaining duration up the lane!
-func setup_qa_hold_frame() -> void:
-	qa_freeze_mode = true
-	qa_hit_lane = -1
-	song_time = 2.80
-	notes.clear()
-	ripples.clear()
-	sparkles.clear()
-	hit_bursts.clear()
-	miss_pulses.clear()
-	judge_popups.clear()
-	active_holds = [-1, -1, -1, -1]
-	lane_down = [false, false, false, false]
-	lane_glow = [0.0, 0.0, 0.0, 0.96]
-	lane_flash = [0.0, 0.0, 0.0, 0.56]
-	lane_hold_glow = [0.0, 0.0, 0.0, 1.0]
-	lane_miss_dim = [0.0, 0.0, 0.0, 0.0]
-	# Quiet context notes so the held long note on Lane 3 is the unmistakable focus
-	notes.append({"idx": 0, "hit_time": song_time + 1.24, "dur_sec": 0.3, "end_time": song_time + 1.54, "midi": 72, "lane": 0, "kind": "eighth", "state": "pending"})
-	notes.append({"idx": 1, "hit_time": song_time + 0.78, "dur_sec": 0.55, "end_time": song_time + 1.33, "midi": 76, "lane": 1, "kind": "quarter", "state": "pending"})
-	notes.append({"idx": 2, "hit_time": song_time + 0.58, "dur_sec": 0.3, "end_time": song_time + 0.88, "midi": 79, "lane": 2, "kind": "eighth", "state": "pending"})
-	# Mid-hold long note: started 0.60s ago, 1.18s of remaining duration shown directly by its own shaded stem & untouched open flag!
-	notes.append({"idx": 3, "hit_time": song_time - 0.60, "dur_sec": 1.78, "end_time": song_time + 1.18, "midi": 81, "lane": 3, "kind": "half", "state": "holding"})
-	active_holds[3] = 3
-	lane_down[3] = true
-	penguin_bounce = 0.42
-	penguin_hit_pose = 0.0
-	penguin_hit_lean = 0.0
-	penguin_hold_pose = 1.0
-	penguin_hold_lean = 0.92
-	penguin_miss_pose = 0.0
-	penguin_miss_lean = 0.0
-	penguin_miss_shake = 0.0
-	_spawn_ripple(3, Color(1.0, 0.90, 0.44, 1.0), 1.54)
-	ripples[0]["t"] = 0.14
-	# Luminous golden harmonic motes blooming around the held notehead right on the judgment bar (never a trail of copies!)
-	var p3 := _project(3, Z_JUDGE)["pos"] as Vector2
-	var hold_sparks := [
-		Vector2(-60, -14), Vector2(-42, -48), Vector2(-22, -26), Vector2(22, -56),
-		Vector2(48, -20), Vector2(64, -8), Vector2(-48, -74), Vector2(36, -38),
-		Vector2(-10, -76), Vector2(56, -46), Vector2(-66, -36), Vector2(12, -32),
-	]
-	for k in range(hold_sparks.size()):
-		sparkles.append({
-			"pos": p3 + hold_sparks[k],
-			"vel": Vector2.ZERO,
-			"t": 0.08 + float(k % 3) * 0.06,
-			"dur": 0.86,
-			"size": 3.4 + float(k % 3) * 1.25,
-		})
-	combo = 14
-	judge_popups.clear()
-	_overlay_draw.queue_redraw()
-	if _top_fx_draw:
-		_top_fx_draw.queue_redraw()
-
-# Dedicated QA screenshot of a MISSED note: shows tarnished slipped note, muted dissonance pulse on
-# the judgment bar, and unmistakable penguin recoil / startled musical reaction (zero neon!).
-func setup_qa_miss_frame() -> void:
-	qa_freeze_mode = true
-	qa_hit_lane = -1
-	song_time = 2.65
-	notes.clear()
-	ripples.clear()
-	sparkles.clear()
-	hit_bursts.clear()
-	miss_pulses.clear()
-	judge_popups.clear()
-	active_holds = [-1, -1, -1, -1]
-	lane_down = [false, false, false, false]
-	lane_glow = [0.0, 0.0, 0.0, 0.0]
-	lane_flash = [0.0, 0.0, 0.0, 0.0]
-	lane_hold_glow = [0.0, 0.0, 0.0, 0.0]
-	lane_miss_dim = [0.0, 0.92, 0.0, 0.0]
-	# Context notes + the missed note slipping tarnished past the gold bar on Lane 1
-	notes.append({"idx": 0, "hit_time": song_time + 1.18, "dur_sec": 0.3, "end_time": song_time + 1.48, "midi": 72, "lane": 0, "kind": "eighth", "state": "pending"})
-	notes.append({"idx": 1, "hit_time": song_time - 0.10, "dur_sec": 0.3, "end_time": song_time + 0.20, "midi": 76, "lane": 1, "kind": "eighth", "state": "missed"})
-	notes.append({"idx": 2, "hit_time": song_time + 0.64, "dur_sec": 0.6, "end_time": song_time + 1.24, "midi": 79, "lane": 2, "kind": "quarter", "state": "pending"})
-	notes.append({"idx": 3, "hit_time": song_time + 0.34, "dur_sec": 1.20, "end_time": song_time + 1.54, "midi": 81, "lane": 3, "kind": "half", "state": "pending"})
-	penguin_bounce = 0.0
-	penguin_hit_pose = 0.0
-	penguin_hit_lean = 0.0
-	penguin_hold_pose = 0.0
-	penguin_hold_lean = 0.0
-	_spawn_miss_pulse(1)
-	miss_pulses[0]["t"] = 0.12
-	# Keep a clear, expressive recoil lean away from missed Lane 1 (set after _spawn_miss_pulse)
-	penguin_miss_pose = 1.0
-	penguin_miss_lean = -1.0
-	penguin_miss_shake = 0.72
-	combo = 0
-	judge_popups.clear()
-	_spawn_judge_popup(1, "漏掉", Color(0.94, 0.58, 0.44), 0)
-	judge_popups[0]["t"] = 0.14
-	_overlay_draw.queue_redraw()
-	if _top_fx_draw:
-		_top_fx_draw.queue_redraw()
-
-func _on_overlay_draw() -> void:
-	var c := _overlay_draw
-
-	# 0. Warm silky band-free overhead concert spotlight matching play-approved.jpg
-	# Centered warmly around the penguin and upper stage floor so inner score lanes stay warm tan without clipping
-	var spot_alpha := 0.15 + penguin_hit_pose * 0.16 + penguin_hold_pose * 0.09 - penguin_miss_pose * 0.10
-	ConcertUI.draw_stage_spotlight(c, Vector2(VP_X, 344.0), 390.0, 195.0, clampf(spot_alpha, 0.06, 0.36))
-
-	# 1. Performing elegant gentleman penguin standing behind the 4 perspective lanes (wearing player's costumes!)
-	_draw_stage_penguin(c)
-
-	# 2. Glowing gold judgment bar across all 4 lanes near the front edge
-	_draw_gold_judgment_line(c)
-
-	# 3. Concentric golden floor ripples, active hold resonance, hit flares & miss pulses
-	_draw_ripples(c)
-	_draw_active_hold_nodes(c)
-	_draw_hit_bursts(c)
-	_draw_miss_pulses(c)
-
-	# 4. Depth-sort and draw ALL solid 3D golden notes (short & long) from far to near!
-	# Long notes reuse the exact dimensional note_quarter.png head & thick shaded stem + sculpted non-hook flag.
-	var draw_list: Array[Dictionary] = []
-	for n in notes:
-		var st: String = str(n["state"])
-		if st == "done":
-			continue
-		var dt := float(n["hit_time"]) - song_time
-		if st == "holding":
-			dt = 0.0
-		elif st == "missed":
-			if dt < -0.22 or dt > 0.05:
-				continue
-		else:
-			if dt > APPROACH_SEC + 0.08 or dt < -0.26:
-				continue
-		var z := _time_to_z(dt)
-		draw_list.append({"note": n, "z": z, "dt": dt})
-
-	draw_list.sort_custom(func(a, b): return a["z"] > b["z"])
-	for item in draw_list:
-		var n: Dictionary = item["note"]
-		if str(n["kind"]) == "half":
-			_draw_golden_long_note(c, n, float(item["z"]), float(item["dt"]))
-		else:
-			_draw_golden_note(c, n, float(item["z"]), float(item["dt"]))
-
-func _on_top_fx_draw() -> void:
-	var c := _top_fx_draw
-	# 4b. Foreground acoustic resonance vibration arcs cradling actively HELD long notes (clearly visible over illuminated lanes!)
+func _update_effects(delta: float) -> void:
+	_sway += delta
+	_bounce = maxf(0.0, _bounce - 3.1 * delta)
+	_recoil = maxf(0.0, _recoil - 2.6 * delta)
+	_combo_pulse = maxf(0.0, _combo_pulse - 4.6 * delta)
+	_gain_pulse = maxf(0.0, _gain_pulse - 2.1 * delta)
+	_fever_light = move_toward(_fever_light, 1.0 if combo >= FEVER_AT else 0.0, 3.8 * delta)
+	_fever_entry = maxf(0.0, _fever_entry - 1.6 * delta)
+	_hit_shake = maxf(0.0, _hit_shake - 18.0 * delta)
+	_milestone_t = maxf(0.0, _milestone_t - delta)
 	for i in range(4):
-		if active_holds[i] < 0 and lane_hold_glow[i] < 0.15:
-			continue
-		var strength: float = maxf(lane_hold_glow[i], 1.0 if active_holds[i] >= 0 else 0.0)
-		var center := _project(i, Z_JUDGE)["pos"] as Vector2
-		var pulse := 0.94 + 0.06 * sin(penguin_sway_t * 10.0)
-		var head_mid := center + Vector2(-8.0, -21.0)
-		for side in [-1.0, 1.0]:
-			var base_a := PI if side < 0.0 else 0.0
-			for arc_i in range(2):
-				var rr := (46.0 + float(arc_i) * 19.0) * pulse
-				var aa := (0.96 - float(arc_i) * 0.24) * strength
-				c.draw_arc(head_mid, rr, base_a - 0.58, base_a + 0.58, 22, Color(0.28, 0.14, 0.02, aa * 0.52), 7.0, true)
-				c.draw_arc(head_mid, rr, base_a - 0.58, base_a + 0.58, 22, Color(1.0, 0.80, 0.22, aa * 0.85), 4.4, true)
-				c.draw_arc(head_mid, rr, base_a - 0.58, base_a + 0.58, 22, Color(1.0, 0.99, 0.86, aa), 2.2, true)
+		lane_glow[i] = move_toward(lane_glow[i], 0.67 if lane_down[i] else 0.0, delta * 6.0)
+		lane_flash[i] = maxf(0.0, lane_flash[i] - delta * 3.2)
+		lane_hold_glow[i] = move_toward(lane_hold_glow[i], 1.0 if active_holds[i] >= 0 else 0.0, delta * 7.0)
+		lane_miss_dim[i] = maxf(0.0, lane_miss_dim[i] - delta * 2.8)
+		_lane_recoil[i] = maxf(0.0, _lane_recoil[i] - delta * 7.5)
+	for effects in [hit_bursts, _judgments]:
+		for i in range(effects.size() - 1, -1, -1):
+			effects[i].t += delta
+			if effects[i].t >= effects[i].dur:
+				effects.remove_at(i)
 
-	# 5. Rising golden hit & hold sparkles (soft warm motes, never neon)
-	for sp in sparkles:
-		var prog: float = clampf(float(sp["t"]) / maxf(0.01, float(sp["dur"])), 0.0, 1.0)
-		var alpha := (1.0 - prog) * 0.94
-		var sz := float(sp["size"]) * (1.0 - prog * 0.30)
-		ConcertUI.draw_smooth_glow(c, sp["pos"], sz * 3.2, sz * 3.2, Color(1.0, 0.80, 0.28, alpha * 0.55))
-		c.draw_circle(sp["pos"], sz * 0.72, Color(1.0, 0.97, 0.82, alpha))
+func _redraw_layers() -> void:
+	_stage.set_shader_parameter("clock", _sway)
+	_stage.set_shader_parameter("travel", (song_time - LEAD_IN) / sec_per_beat)
+	_stage.set_shader_parameter("beat_interval", _approach() / sec_per_beat)
+	_stage.set_shader_parameter("pulse", _beat_pulse)
+	_stage.set_shader_parameter("key_power", lane_flash + lane_glow * 0.45)
+	_stage.set_shader_parameter("key_hold", lane_hold_glow)
+	_stage.set_shader_parameter("key_miss", lane_miss_dim)
+	_stage.set_shader_parameter("fever", _fever_light)
+	_stage.set_shader_parameter("entrance", _fever_entry)
+	_visible.clear()
+	var app := _approach()
+	for i in range(notes.size() - 1, -1, -1):
+		var note := notes[i]
+		if note.state == "holding" or (note.state == "pending" and float(note.hit_time) - song_time <= app):
+			_visible.append(note)
+	_track_layer.queue_redraw()
+	_note_layer.queue_redraw()
+	_hud.queue_redraw()
 
-	# 6. Transient floating judgment word & combo number at each hit position (no fixed side display!)
-	_draw_floating_judgments(c)
+# Stage and receptor geometry.
+func _lane_color(lane: int) -> Color:
+	return _left if lane < 2 else _right
 
-	# 7. Hover-only whisper exit in upper-left curtain shadow (invisible during normal play!)
-	if _hover_exit:
-		var f_reg := ConcertUI.font_regular()
-		c.draw_string(f_reg, Vector2(26.0, 42.0), "‹ 退场", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.98, 0.88, 0.64, 0.88))
+func _ellipse(c: CanvasItem, pos: Vector2, rx: float, ry: float, color: Color, weight: float, start: float = 0.0, end: float = TAU) -> void:
+	var points := PackedVector2Array()
+	var segments := maxi(6, ceili(absf(end - start) * 8.0))
+	for k in range(segments + 1):
+		var a := lerpf(start, end, float(k) / float(segments))
+		points.append(pos + Vector2(cos(a) * rx, sin(a) * ry))
+	c.draw_polyline(points, color, weight, true)
 
-# Briefly float the judgment word (完美/良好/偏差/漏掉) and current combo number directly at the hit position,
-# then gently rise and fade (unboxed warm concert-program lettering, zero fixed side HUD, zero neon).
-func _draw_floating_judgments(c: CanvasItem) -> void:
-	if judge_popups.is_empty():
+func _spark(c: CanvasItem, pos: Vector2, radius: float, color: Color) -> void:
+	if radius < 1.35:
 		return
-	var f_disp := ConcertUI.font_display()
-	var f_bold := ConcertUI.font_bold()
+	var shape := PackedVector2Array()
+	for i in range(8):
+		var angle := PI * float(i) * 0.25
+		var r := radius * (1.0 if i % 2 == 0 else 0.21)
+		shape.append(pos + Vector2(cos(angle) * 0.75, sin(angle)) * r)
+	c.draw_colored_polygon(shape, color)
 
-	for jp in judge_popups:
-		var dur := maxf(0.01, float(jp["dur"]))
-		var prog := clampf(float(jp["t"]) / dur, 0.0, 1.0)
-		var rise := (1.0 - pow(1.0 - prog, 2.2)) * 46.0
-		var alpha := 1.0 if prog < 0.45 else clampf(1.0 - (prog - 0.45) / 0.55, 0.0, 1.0)
-		alpha = pow(alpha, 1.25)
-		if alpha <= 0.01:
-			continue
+func _shake_offset() -> Vector2:
+	if _hit_shake <= 0.05 or qa_freeze_mode:
+		return Vector2.ZERO
+	return Vector2(sin(_sway * 110.0) * _hit_shake * 0.45, cos(_sway * 135.0) * _hit_shake * 0.85)
 
-		var pt: Vector2 = jp["pos"]
-		var lane_idx: int = int(jp["lane"])
-		var text: String = str(jp["text"])
-		var col: Color = jp["col"]
-		var cval: int = int(jp["combo"])
+func _draw_track() -> void:
+	var c := _track_layer
+	var shake := _shake_offset()
+	if shake != Vector2.ZERO:
+		c.draw_set_transform(shake)
+	_effects.draw_fever(c, (song_time - LEAD_IN) / sec_per_beat, _fever_light, _beat_pulse, _left, _right)
+	# Only the wings carry drifting stars. The playable surface stays quiet.
+	for i in range(42):
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var y := 116.0 + fposmod(i * 76.46 - _sway * (11.0 + float(i % 7) * 7.0 + 32.0 * _fever_light), 526.0)
+		var from_center := lerpf(_width_at(y) + 68.0, 638.0, fposmod(float(i) * 0.738, 1.0))
+		var star := Vector2(CENTER + side * from_center, y)
+		var k := 0.55 + 0.38 * sin(_sway * 2.1 + i * 11.8)
+		var color := GOLD if i % 3 == 0 else Color.WHITE
+		_spark(c, star, (2.3 + float(i % 4) + _fever_light * 2.0) * k, Color(color, k))
+	_draw_performer(c)
+	_draw_rail(c)
+	_effects.draw_chain(c, song_time, combo >= FEVER_AT)
+	for n in _visible:
+		if n.kind == "half":
+			_draw_ribbon(c, n)
+	if shake != Vector2.ZERO:
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
-		# Anchor directly over the struck lane's hit position, tracking the lane's perspective centerline as it rises
-		var jy := pt.y - 178.0 - rise
-		var z_at_y := CAM_FOCAL / maxf(80.0, jy - VP_Y)
-		var cx := VP_X + float(LANE_CENTERS_W[lane_idx]) / z_at_y
-
-		# Soft unboxed dark-mahogany shadow cushion so gilt lettering stays crystal-clear over sunlit parchment
-		var glow_y := jy + (5.0 if cval > 0 else -11.0)
-		var glow_ry := 44.0 if cval > 0 else 28.0
-		ConcertUI.draw_smooth_glow(c, Vector2(cx, glow_y), 84.0, glow_ry, Color(0.04, 0.016, 0.003, alpha * 0.78))
-
-		# Judgment word (完美 / 良好 / 偏差 / 漏掉) with crisp espresso letterpress halo & warm gilt face
-		var jfs := 36
-		var jtrk := 5.0
-		var jw := ConcertUI.tracked_width(f_bold, text, jfs, jtrk)
-		var jx := cx - jw * 0.5
-
-		# Delicate engraved flanking hairlines framing the floating judgment word cleanly inside the lane
-		var ry := jy - 11.5
-		var rule_col := Color(col.r, col.g, col.b, alpha * 0.82)
-		var rule_sh := Color(0.04, 0.015, 0.004, alpha * 0.78)
-		for side_v in [-1.0, 1.0]:
-			var side_dir: float = float(side_v)
-			var x_in: float = (jx - 8.0) if side_dir < 0.0 else (jx + jw + 8.0)
-			var x_out: float = x_in + side_dir * 14.0
-			c.draw_line(Vector2(x_in, ry + 1.4), Vector2(x_out, ry + 1.4), rule_sh, 2.8, true)
-			c.draw_line(Vector2(x_in, ry), Vector2(x_out, ry), rule_col, 1.15, true)
-			c.draw_circle(Vector2(x_in, ry), 1.45, Color(col.r, col.g, col.b, alpha * 0.96))
-
-		# Crisp espresso outline halo + drop shadow + gilded highlight
-		var halo_col := Color(0.045, 0.018, 0.004, alpha * 0.88)
-		for off in [Vector2(-1.5, 0.0), Vector2(1.5, 0.0), Vector2(0.0, -1.5), Vector2(0.0, 1.5), Vector2(1.8, 2.8)]:
-			ConcertUI.draw_tracked_string(c, f_bold, Vector2(jx, jy) + off, text, jfs, halo_col, jtrk)
-		ConcertUI.draw_tracked_string(c, f_bold, Vector2(jx + 0.6, jy + 1.1), text, jfs, Color(0.42, 0.22, 0.04, alpha * 0.90), jtrk)
-		ConcertUI.draw_tracked_string(c, f_bold, Vector2(jx, jy), text, jfs, Color(col.r, col.g, col.b, alpha), jtrk)
-		ConcertUI.draw_tracked_string(c, f_bold, Vector2(jx, jy - 0.8), text, jfs, Color(1.0, 0.99, 0.90, alpha * 0.45), jtrk)
-
-		# Current combo number floating right beneath the judgment word at the hit position
-		if cval > 0:
-			var num_str := str(cval)
-			var num_fs := 30
-			var num_trk := 1.8
-			var lbl := "连击"
-			var lbl_fs := 15
-			var lbl_trk := 2.6
-			var nw := ConcertUI.tracked_width(f_disp, num_str, num_fs, num_trk)
-			var lw := ConcertUI.tracked_width(f_bold, lbl, lbl_fs, lbl_trk)
-			var gap := 7.0
-			var total_w := nw + gap + lw
-			var sx := cx - total_w * 0.5
-			var cy := jy + 31.0
-
-			for off in [Vector2(-1.4, 0.0), Vector2(1.4, 0.0), Vector2(0.0, -1.4), Vector2(0.0, 1.4), Vector2(1.6, 2.6)]:
-				ConcertUI.draw_tracked_string(c, f_disp, Vector2(sx, cy) + off, num_str, num_fs, halo_col, num_trk)
-				ConcertUI.draw_tracked_string(c, f_bold, Vector2(sx + nw + gap, cy - 2.0) + off, lbl, lbl_fs, halo_col, lbl_trk)
-			ConcertUI.draw_tracked_string(c, f_disp, Vector2(sx + 0.6, cy + 1.0), num_str, num_fs, Color(0.46, 0.25, 0.04, alpha * 0.92), num_trk)
-			ConcertUI.draw_tracked_string(c, f_disp, Vector2(sx, cy), num_str, num_fs, Color(1.0, 0.95, 0.58, alpha), num_trk)
-			ConcertUI.draw_tracked_string(c, f_disp, Vector2(sx, cy - 0.7), num_str, num_fs, Color(1.0, 0.99, 0.90, alpha * 0.40), num_trk)
-			ConcertUI.draw_tracked_string(c, f_bold, Vector2(sx + nw + gap, cy - 2.0), lbl, lbl_fs, Color(1.0, 0.97, 0.84, alpha * 0.98), lbl_trk)
-
-# Draw a dimensional 3D golden long note directly from the real note_quarter.png artwork
-# (note_long_head.png + perspective-sliced note_long_stem.png + sculpted non-hook note_long_flag.png):
-# - Plump tilted 3D oval head at the near (judgment-line) end
-# - Stem as thick and shaded as the short-note stems (with crisp dark-bronze 3D right side edge!)
-#   running up the perspective lane so its length clearly shows duration
-# - Sculpted 3D cast-gold flag at the far end sweeping cleanly outward-right (never curling into a hook!)
-# - When held: ONE dimensional note glowing warmly on the judgment bar while its own thick shaded stem
-#   still runs up the lane showing remaining duration.
-func _draw_golden_long_note(c: CanvasItem, note: Dictionary, z_near: float, dt: float) -> void:
-	if _tex_long_head == null or _tex_long_stem == null or _tex_long_flag == null:
-		_draw_golden_note(c, note, z_near, dt)
-		return
-
-	var lane := int(note["lane"])
-	var st: String = str(note["state"])
-	var is_holding: bool = (st == "holding")
-	var is_missed: bool = (st == "missed")
-
-	var proj_near := _project(lane, z_near)
-	var base_near: Vector2 = proj_near["pos"]
-	var sc_near: float = float(proj_near["scale"])
-
-	var dt_end := clampf(float(note["end_time"]) - song_time, dt + 0.14, APPROACH_SEC + 0.04)
-	var z_far := _time_to_z(dt_end)
-	var proj_far := _project(lane, z_far)
-	var base_far: Vector2 = proj_far["pos"]
-	var sc_far: float = float(proj_far["scale"])
-
-	var alpha := 1.0
-	if is_missed:
-		alpha = clampf(1.0 - maxf(0.0, -dt - 0.08) / 0.24, 0.78, 0.96)
-	elif dt > APPROACH_SEC - 0.10:
-		alpha = clampf((APPROACH_SEC + 0.04 - dt) / 0.14, 0.0, 1.0)
-	elif dt < -0.14:
-		alpha = clampf(1.0 - (-dt - 0.14) / 0.12, 0.0, 1.0)
-
-	# Scale long note cleanly to the short-note scale and stand it strictly UPRIGHT (zero slant, no shrinking short notes!)
-	var hold_scale := (1.03 + 0.012 * sin(penguin_sway_t * 10.0)) if is_holding else 1.0
-	var px_near := (94.0 / 280.0) * sc_near * hold_scale
-	var lift_y := (-5.0 * sc_near) if is_holding else 0.0
-
-	# Exact rect for note_long_head.png (123 x 106, real note_quarter.png plump tilted 3D oval head)
-	# Positioned slightly left inside the lane so the entire upright stem + open flag sit cleanly inside the sheet paper.
-	var head_w := 123.0 * px_near
-	var head_h := 106.0 * px_near
-	var head_rect := Rect2(
-		base_near.x - head_w * 0.68,
-		base_near.y + 9.0 * sc_near + lift_y - head_h,
-		head_w,
-		head_h
-	)
-
-	# Strictly upright, parallel-edged dimensional stem anchored flush inside the right shoulder of the oval head
-	# (never widened; narrower than quarter-note stem and matching short-note scale).
-	var hw_bot := 17.5 * px_near
-	var hw_top := 17.5 * px_near
-	var stem_bot := Vector2(head_rect.position.x + 100.0 * px_near, head_rect.position.y + 38.0 * px_near)
-
-	# Upright stem height reflects remaining duration while staying firmly at the short-note scale
-	var rem_dur := clampf(float(note["end_time"]) - maxf(song_time, float(note["hit_time"])), 0.12, 2.0)
-	var total_h := (110.0 + rem_dur * 16.0) * sc_near * hold_scale
-	var head_bottom_y := head_rect.end.y
-	var stem_top := Vector2(stem_bot.x, head_bottom_y - total_h)
-
-	# Match untouched open downward-curving flag collar (x=3..41, half-width=19.0px) seamlessly to stem top
-	var collar_px := hw_top / 19.0
-	var flag_px_y := collar_px * 0.92
-
-	# Guarantee clean readable upright stem even in the final 0.15s of a hold
-	var u_dir := Vector2(0.0, -1.0) # strictly upright
-	var n_dir := Vector2(1.0, 0.0)  # horizontal right across stem
-	var min_stem_len := maxf(48.0 * sc_near, 96.0 * flag_px_y)
-	if (stem_bot.y - stem_top.y) < min_stem_len:
-		stem_top.y = stem_bot.y - min_stem_len
-
-	# 1. Grounded dark contact shadow on the parchment floor beneath the plump oval head
-	var head_foot_x := head_rect.position.x + head_w * 0.48
-	ConcertUI.draw_soft_ellipse_shadow(c, Vector2(head_foot_x, base_near.y + 5.0 * sc_near), 30.0 * sc_near, 9.5 * sc_near, 0.82 * alpha)
-
-	# 2. Warm golden acoustic halo behind the plump head & upright stem when near or actively HELD!
-	var near_factor := 0.0 if is_missed else clampf(1.0 - absf(dt) / 0.34, 0.0, 1.0)
-	if is_holding:
-		near_factor = 1.0
-	if near_factor > 0.05 and not is_missed:
-		var pulse := 0.90 + 0.10 * sin(penguin_sway_t * 10.0)
-		var head_ctr := Vector2(head_rect.position.x + head_w * 0.48, head_rect.position.y + head_h * 0.62)
-		var hr := (84.0 if is_holding else 50.0) * sc_near * pulse
-		ConcertUI.draw_smooth_glow(
-			c,
-			head_ctr,
-			hr,
-			hr * 0.74,
-			Color(1.0, 0.84, 0.30, near_factor * (0.76 if is_holding else 0.34) * alpha)
-		)
-		if is_holding:
-			for gi in range(5):
-				var gt := float(gi + 1) / 6.5
-				var gp := stem_bot.lerp(stem_top, gt)
-				var gr := lerpf(32.0 * sc_near, 20.0 * sc_near, gt) * pulse
-				ConcertUI.draw_smooth_glow(c, gp, gr, gr * 0.82, Color(1.0, 0.78, 0.22, (0.30 - gt * 0.12) * alpha))
-
-	# 3. Exact burnished gold modulation matched to short notes (Color(0.96, 0.88, 0.76))!
-	# Missed notes stay the exact same golden note (never dark copper!).
-	var mod := Color(0.96, 0.88, 0.76, alpha)
-	if is_holding:
-		var shimmer := 0.5 + 0.5 * sin(penguin_sway_t * 10.0)
-		mod = Color(1.06 + 0.04 * shimmer, 0.96 + 0.04 * shimmer, 0.78 + 0.03 * shimmer, alpha)
-
-	# 4. Draw ruler-straight UPRIGHT dimensional 3D golden stem matching short-note thickness & rounded side shading
-	var segs := 12
-	var stem_start := stem_bot - u_dir * (3.5 * px_near)
-	var stem_end := stem_top - u_dir * (84.0 * flag_px_y)
-	for k in range(segs):
-		var t0 := float(k) / float(segs)
-		var t1 := float(k + 1) / float(segs)
-		var p0 := stem_start.lerp(stem_end, t0)
-		var p1 := stem_start.lerp(stem_end, t1)
-		var w0 := lerpf(hw_bot, hw_top, t0)
-		var w1 := lerpf(hw_bot, hw_top, t1)
-		var pad_u := u_dir * 0.65
-		var pts := PackedVector2Array([
-			p0 - n_dir * w0 - pad_u,
-			p0 + n_dir * w0 - pad_u,
-			p1 + n_dir * w1 + pad_u,
-			p1 - n_dir * w1 + pad_u,
-		])
-		var v0 := 1.0 - t0
-		var v1 := 1.0 - t1
-		var uvs := PackedVector2Array([
-			Vector2(0.0, v0),
-			Vector2(1.0, v0),
-			Vector2(1.0, v1),
-			Vector2(0.0, v1),
-		])
-		var cols := PackedColorArray([mod, mod, mod, mod])
-		c.draw_polygon(pts, cols, uvs, _tex_long_stem)
-
-	# 5. Draw the untouched downward-curving open rounded-tip flag (note_long_flag.png, 180 x 250) purely UPRIGHT (zero shear!)
-	var flag_x_ax := Vector2(collar_px, 0.0)
-	var flag_y_ax := Vector2(0.0, flag_px_y)
-	c.draw_set_transform_matrix(Transform2D(flag_x_ax, flag_y_ax, stem_top))
-	c.draw_texture_rect(_tex_long_flag, Rect2(-22.0, -4.0, 180.0, 250.0), false, mod)
+func _draw_performer(c: CanvasItem) -> void:
+	var foot := Vector2(157, 429)
+	var accent := _left.lerp(_theme_tint, _fever_light)
+	var pulse := maxf(_bounce, _beat_pulse * 0.45)
+	ConcertUI.draw_smooth_glow(c, foot - Vector2(0, 94), 177, 172, Color(INK, 0.8))
+	ConcertUI.draw_podium(c, foot, 111, accent, pulse, _sway)
+	var box := 304.0
+	var grounded := instrument in ["piano", "snare_drum", "drum_kit", "cello"]
+	var v := 0.0 if grounded else -pulse * 12.0 + _recoil * 4.0
+	var angle := 0.0 if grounded else 0.024 * sin(_sway * 3.3) + _lean * (_bounce * 0.12 - _recoil * 0.10)
+	var shift := 0.0 if grounded else _recoil * sin(_sway * 54.0) * 4.0
+	var transform := Transform2D(angle, foot + Vector2(shift, v))
+	c.draw_set_transform_matrix(transform)
+	var mod := Color.WHITE.lerp(Color("ff91a2"), _recoil * 0.65)
+	ConcertUI.draw_dressed_penguin(c, Rect2(-box * 0.5, -box * ConcertUI.PAPERDOLL_FEET_Y, box, box), instrument, _costumes, mod, _aura_id, pulse, transform)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
+	if _bounce > 0.03:
+		var p := foot + Vector2(82, -195.0 + 42.0 * _bounce - 14.0)
+		ConcertUI.draw_smooth_glow(c, p, 24, 24, Color(GOLD, _bounce * 0.7))
+		_spark(c, p, 16.0 * _bounce, Color(CREAM, _bounce))
 
-	# 6. Draw plump tilted 3D oval head (exact note_quarter.png artwork!) fused cleanly over stem base
-	c.draw_texture_rect(_tex_long_head, head_rect, false, mod)
-
-func _draw_stage_penguin(c: CanvasItem) -> void:
-	var base_tex := ConcertUI.penguin_tex(instrument)
-	if base_tex == null:
-		return
-	var tex_sz := base_tex.get_size()
-	var target_h := 340.0
-	if instrument == "drum_kit" or instrument == "piano":
-		target_h = 312.0
-	var aspect := tex_sz.x / maxf(1.0, tex_sz.y)
-	var target_w := target_h * aspect
-
-	var hpose := clampf(penguin_hit_pose, 0.0, 1.0)
-	var holdp := clampf(penguin_hold_pose, 0.0, 1.0)
-	var mpose := clampf(penguin_miss_pose, 0.0, 1.0)
-
-	var sway_x := sin(penguin_sway_t * 2.4) * 3.0
-	sway_x += penguin_hit_lean * hpose * 86.0
-	sway_x += penguin_hold_lean * holdp * 52.0
-	# On miss: dramatic unmistakable recoil stagger off-center away from missed lane (clear of Lane 3's long note!)
-	sway_x += (-penguin_miss_lean * 72.0 + sin(penguin_miss_shake * TAU * 2.5) * 9.0) * mpose
-
-	# Big joyful airborne musical leap on hit, poised sustained lift on hold, deep startled squash-stumble on miss!
-	var bounce_y := -hpose * 38.0 - holdp * 18.0 - mpose * 42.0
-	var stretch_x := 1.0 - hpose * 0.04 + mpose * 0.24
-	var stretch_y := 1.0 + hpose * 0.08 + holdp * 0.05 - mpose * 0.30
-
-	var draw_w := target_w * stretch_x
-	var draw_h := target_h * stretch_y
-	var feet_y := 406.0
-	var cx := VP_X + sway_x
-
-	ConcertUI.draw_soft_ellipse_shadow(
-		c,
-		Vector2(VP_X + sway_x * 0.68, feet_y - 4.0),
-		draw_w * 0.44 * (1.0 - hpose * 0.34 + mpose * 0.14),
-		16.0 * (1.0 - hpose * 0.38),
-		0.72 * (1.0 - hpose * 0.38)
-	)
-
-	# Delicate warm golden musical leap-air arcs beneath the penguin's airborne feet on a hit (cleanly above the score!)
-	if hpose > 0.25:
-		var leap_base := Vector2(cx - 4.0, feet_y - 34.0)
-		for li in range(2):
-			var lrx := 42.0 + float(li) * 20.0
-			var lry := 9.0 + float(li) * 3.5
-			var la := hpose * (0.70 - float(li) * 0.26)
-			var lpts := PackedVector2Array()
-			for k in range(21):
-				var ang := deg_to_rad(18.0 + 144.0 * float(k) / 20.0)
-				lpts.append(leap_base + Vector2(cos(ang) * lrx, sin(ang) * lry))
-			c.draw_polyline(lpts, Color(1.0, 0.88, 0.44, la), 3.0 - float(li) * 0.8, true)
-
-	# Silky warm golden rim light behind the penguin on a hit or sustained hold (never neon, never covers score!)
-	var play_glow := maxf(hpose, holdp * 0.85)
-	if play_glow > 0.06:
-		var body := Vector2(cx, feet_y - draw_h * 0.54 + bounce_y)
-		ConcertUI.draw_smooth_glow(c, body, 235.0, 225.0, Color(1.0, 0.84, 0.34, play_glow * 0.54))
-		ConcertUI.draw_smooth_glow(c, body + Vector2(0, -22.0), 146.0, 148.0, Color(1.0, 0.96, 0.70, play_glow * 0.48))
-
-	var origin := Vector2(cx, feet_y)
-	var rot := penguin_hit_lean * hpose * 0.35 + penguin_hold_lean * holdp * 0.24 - penguin_miss_lean * mpose * 0.42
-	c.draw_set_transform(origin, rot, Vector2.ONE)
-	var rect := Rect2(-draw_w * 0.5, -draw_h + bounce_y, draw_w, draw_h)
-	var prof := GameData.get_profile()
-	var equipped: Array = prof.get("equipped_costumes", [])
-	var pmod := Color(0.76, 0.68, 0.65, 1.0) if mpose > 0.2 else Color(1.0, 1.0, 1.0, 1.0)
-	ConcertUI.draw_dressed_penguin(c, rect, instrument, equipped, pmod)
-	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-	# Expressive musical cues radiating directly from the penguin's instrument / head (cleanly above the score!)
-	var inst_tip := Vector2(cx - draw_w * 0.46, feet_y - draw_h * 0.68 + bounce_y)
-	if instrument == "clarinet" or instrument == "cello" or instrument == "trombone" or instrument == "french_horn":
-		inst_tip = Vector2(cx + draw_w * 0.44, feet_y - draw_h * 0.60 + bounce_y)
-
-	# 1. HIT / HOLD musical sound-waves & gleaming golden notes blooming boldly out of the instrument
-	if hpose > 0.08 or holdp > 0.08:
-		var strength := maxf(hpose, holdp * 0.90)
-		var wave_dir := -1.0 if inst_tip.x < cx else 1.0
-		var base_ang := PI if wave_dir < 0.0 else 0.0
-		# Soft golden acoustic glow right at instrument embouchure / bell
-		ConcertUI.draw_smooth_glow(c, inst_tip, 68.0, 56.0, Color(1.0, 0.88, 0.44, strength * 0.56))
-		# 4 crisp concentric golden acoustic sound-wave arcs
-		var wave_cnt := 4 if hpose > 0.15 else 3
-		for w_i in range(wave_cnt):
-			var r_arc := 24.0 + float(w_i) * 22.0 + (1.0 - strength) * 10.0
-			var a_arc := (0.96 - float(w_i) * 0.16) * strength
-			c.draw_arc(inst_tip, r_arc, base_ang - 0.78, base_ang + 0.78, 24, Color(1.0, 0.78, 0.24, a_arc * 0.60), 5.6, true)
-			c.draw_arc(inst_tip, r_arc, base_ang - 0.78, base_ang + 0.78, 24, Color(1.0, 0.97, 0.80, a_arc), 2.7, true)
-		# Expressive triumphant leap-flourish motion arcs on the lifted side on a hit!
-		if hpose > 0.2:
-			var side_flourish := Vector2(cx + (146.0 if penguin_hit_lean < 0.0 else -146.0), feet_y - draw_h * 0.76 + bounce_y)
-			var fdir := 1.0 if penguin_hit_lean < 0.0 else -1.0
-			for fi in range(3):
-				var fr := 20.0 + float(fi) * 16.0
-				var fa := -0.40 if fdir > 0.0 else (PI - 0.40)
-				c.draw_arc(side_flourish, fr, fa - 0.60, fa + 0.60, 18, Color(1.0, 0.88, 0.46, hpose * (0.86 - float(fi) * 0.20)), 3.0, true)
-		# Gleaming golden musical notes blooming cleanly into the open concert air (never clipped at top, never over face!)
-		if _tex_eighth and _tex_quarter:
-			var note_Specs := [
-				{"tex": _tex_eighth,  "off": Vector2(wave_dir * 62.0, -34.0), "h": 60.0, "rot": wave_dir * 0.18},
-				{"tex": _tex_quarter, "off": Vector2(wave_dir * 124.0, -68.0), "h": 52.0, "rot": wave_dir * 0.26},
-				{"tex": _tex_eighth,  "off": Vector2(wave_dir * 170.0, -14.0), "h": 46.0, "rot": wave_dir * 0.14},
-			]
-			var show_cnt := 3 if hpose > 0.15 else 2
-			for k in range(show_cnt):
-				var ns: Dictionary = note_Specs[k]
-				var ntex: Texture2D = ns["tex"]
-				var npos: Vector2 = inst_tip + ns["off"]
-				var nh2: float = float(ns["h"]) * (0.90 + 0.16 * strength)
-				var nw2: float = nh2 * (ntex.get_size().x / maxf(1.0, ntex.get_size().y))
-				ConcertUI.draw_smooth_glow(c, npos, nh2 * 0.86, nh2 * 0.86, Color(1.0, 0.86, 0.36, strength * 0.46))
-				c.draw_set_transform(npos, float(ns["rot"]), Vector2.ONE)
-				c.draw_texture_rect(ntex, Rect2(-nw2 * 0.5, -nh2 * 0.5, nw2, nh2), false, Color(1.10, 1.0, 0.82, strength * 0.99))
-				c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-	# 2. MISS startled musical dissonance cue cleanly OUTSIDE the penguin's fedora & instrument (refined, unmistakable!)
-	if mpose > 0.08:
-		var recoil_side := 1.0 if penguin_miss_lean < 0.0 else -1.0
-		var head_cue := Vector2(cx + recoil_side * 138.0, feet_y - draw_h * 0.94 + bounce_y)
-		var dcol := Color(0.95, 0.52, 0.34, mpose * 0.99)
-		var dglow := Color(0.76, 0.32, 0.18, mpose * 0.42)
-		ConcertUI.draw_smooth_glow(c, head_cue + Vector2(recoil_side * 18.0, 4.0), 72.0, 58.0, dglow)
-		# Crisp enlarged startled shock-burst rays outside the tilted fedora brim
-		for tk in range(4):
-			var tang := deg_to_rad(-68.0 + float(tk) * 26.0)
-			var td := Vector2(cos(tang) * recoil_side, sin(tang))
-			var p_a := head_cue + td * 12.0
-			var p_b := head_cue + td * (56.0 if tk == 1 or tk == 2 else 46.0)
-			c.draw_line(p_a, p_b, Color(0.12, 0.03, 0.01, mpose * 0.86), 7.4, true)
-			c.draw_line(p_a, p_b, Color(1.0, 0.82, 0.62, mpose * 0.99), 3.8, true)
-		# Bold triple stagger-recoil motion arcs cleanly OUTSIDE the recoiling shoulder so the flinch reads at a glance
-		var sh_cue := Vector2(cx + recoil_side * 168.0, feet_y - draw_h * 0.50 + bounce_y)
-		for ri in range(3):
-			var rr := 22.0 + float(ri) * 16.0
-			var ra := 0.0 if recoil_side > 0.0 else PI
-			c.draw_arc(sh_cue, rr, ra - 0.56, ra + 0.56, 18, Color(0.14, 0.04, 0.02, mpose * 0.65), 5.6, true)
-			c.draw_arc(sh_cue, rr, ra - 0.56, ra + 0.56, 18, Color(0.98, 0.74, 0.52, mpose * (0.90 - float(ri) * 0.18)), 3.0, true)
-		# Bold wobbly dissonant sour-note wave (~) + crooked tarnished eighth-note tumbling off-pitch above the flute
-		var wpts := PackedVector2Array()
-		for k in range(25):
-			var frac := float(k) / 24.0
-			wpts.append(inst_tip + Vector2(-18.0 - frac * 116.0, -18.0 + frac * 16.0 + sin(frac * TAU * 2.5) * 12.5))
-		c.draw_polyline(wpts, Color(0.14, 0.05, 0.02, mpose * 0.86), 7.6, true)
-		c.draw_polyline(wpts, dcol, 4.0, true)
-		if _tex_eighth:
-			var mnote_pos := inst_tip + Vector2(-82.0, -76.0)
-			ConcertUI.draw_smooth_glow(c, mnote_pos, 48.0, 48.0, Color(0.84, 0.56, 0.24, mpose * 0.36))
-			c.draw_set_transform(mnote_pos, -0.32, Vector2.ONE)
-			c.draw_texture_rect(_tex_eighth, Rect2(-26.0, -40.0, 52.0, 80.0), false, Color(0.96, 0.88, 0.76, mpose * 0.98))
-			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-func _draw_gold_judgment_line(c: CanvasItem) -> void:
-	var lx := 118.0
-	var rx := 1162.0
+func _draw_rail(c: CanvasItem) -> void:
 	var y := Y_JUDGE
+	var lx := CENTER - HALF_JUDGE - 23.0
+	var rx := CENTER + HALF_JUDGE + 23.0
+	var cue := CREAM.lerp(GOLD, _fever_light)
+	ConcertUI.draw_smooth_glow(c, Vector2(CENTER, y), 772, 24, Color(_theme_tint, 0.54 + _beat_pulse * 0.16))
+	c.draw_line(Vector2(lx, y), Vector2(rx, y), Color(_theme_tint, 0.36), 10.0, true)
+	c.draw_line(Vector2(lx, y), Vector2(rx, y), cue, 2.9, true)
+	c.draw_line(Vector2(lx, y + 8), Vector2(rx, y + 8), Color(cue, 0.46), 1.2, true)
+	for x in [lx, rx]:
+		var pt := Vector2(x, y)
+		ConcertUI.draw_smooth_glow(c, pt, 45, 37, Color(GOLD, 0.82))
+		_spark(c, pt, 22, CREAM)
+	for lane in range(4):
+		var rec := float(_lane_recoil[lane])
+		var at := _lane_at(lane, y) + Vector2(0.0, rec * 5.0)
+		var tint := _lane_color(lane).lerp(_hold, lane_hold_glow[lane]).lerp(GRADE_COLORS.miss, lane_miss_dim[lane])
+		var activity := maxf(lane_glow[lane], lane_flash[lane])
+		var rx_scale := 1.0 + rec * 0.08
+		var ry_scale := 1.0 - rec * 0.14
+		ConcertUI.draw_smooth_glow(c, at, 135 * rx_scale, 46, Color(tint, 0.4 + 0.48 * activity))
+		c.draw_set_transform(at, 0.0, Vector2(rx_scale, 0.33 * ry_scale))
+		c.draw_circle(Vector2.ZERO, 79.0, Color("0a1638e8"), true, -1.0, true)
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		_ellipse(c, at, 84 * rx_scale, 27 * ry_scale, Color(tint, 0.58), 1.6)
+		_ellipse(c, at, 76 * rx_scale, 24 * ry_scale, tint, 3.0 + rec * 1.4)
+		_ellipse(c, at, 70 * rx_scale, 21 * ry_scale, Color(Color.WHITE, 0.80 + activity * 0.20), 1.4)
+		c.draw_line(at - Vector2(54 * rx_scale, 0), at + Vector2(54 * rx_scale, 0), Color(tint, 0.85), 2.0, true)
+		for side in [-1, 1]:
+			var p := at + Vector2(side * 91 * rx_scale, 0)
+			c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -7), p + Vector2(side * 11, 0), p + Vector2(0, 7)]), CREAM)
+		_spark(c, at, 10 + 6.5 * _beat_pulse + rec * 6.0, Color.WHITE)
+		StageEffects.draw_key(c, Vector2(at.x, 657), str(LANE_LABELS[lane]), tint, activity)
 
-	# Soft multi-layer rounded capsule golden floor reflection glow (matching play-approved.jpg)
-	for layer in [[34.0, 0.13], [20.0, 0.28], [11.5, 0.54]]:
-		var w: float = layer[0]
-		var a: float = layer[1]
-		var col := Color(1.0, 0.74, 0.20, a)
-		c.draw_line(Vector2(lx, y), Vector2(rx, y), col, w, true)
-		c.draw_circle(Vector2(lx, y), w * 0.5, col)
-		c.draw_circle(Vector2(rx, y), w * 0.5, col)
+func _note_alpha(dt: float) -> float:
+	var app := _approach()
+	return clampf((app - dt) / 0.12, 0.0, 1.0) * clampf((dt + WIN_OFFSET) / 0.15, 0.0, 1.0)
 
-	# Solid metallic gold bar with rounded capsule ends
-	c.draw_line(Vector2(lx, y), Vector2(rx, y), Color(0.97, 0.76, 0.24, 0.98), 7.6, true)
-	c.draw_circle(Vector2(lx, y), 3.8, Color(0.98, 0.80, 0.30, 0.98))
-	c.draw_circle(Vector2(rx, y), 3.8, Color(0.98, 0.80, 0.30, 0.98))
-	# Bright warm incandescent cream-gold core highlight
-	c.draw_line(Vector2(lx + 1, y - 0.6), Vector2(rx - 1, y - 0.6), Color(1.0, 0.98, 0.86, 0.99), 2.8, true)
-
-	# Luminous gold segment feedback on pressed / hit / held lanes, or muted dim segment on miss
-	for i in range(4):
-		var p_l: float = VP_X + (float(LANE_CENTERS_W[i]) - LANE_HALF_W) / Z_JUDGE
-		var p_r: float = VP_X + (float(LANE_CENTERS_W[i]) + LANE_HALF_W) / Z_JUDGE
-		var g: float = maxf(maxf(lane_glow[i], lane_flash[i]), lane_hold_glow[i])
-		if g > 0.04:
-			c.draw_line(Vector2(p_l, y), Vector2(p_r, y), Color(1.0, 0.88, 0.42, g * 0.58), 20.0, true)
-			c.draw_line(Vector2(p_l, y), Vector2(p_r, y), Color(1.0, 0.99, 0.88, g * 0.96), 5.6, true)
-		var md: float = lane_miss_dim[i]
-		if md > 0.04:
-			c.draw_line(Vector2(p_l + 8.0, y), Vector2(p_r - 8.0, y), Color(0.46, 0.19, 0.13, md * 0.76), 9.0, true)
-
-func _draw_active_hold_nodes(c: CanvasItem) -> void:
-	for i in range(4):
-		if active_holds[i] < 0 and lane_hold_glow[i] < 0.08:
-			continue
-		var strength: float = maxf(lane_hold_glow[i], 1.0 if active_holds[i] >= 0 else 0.0)
-		var center := _project(i, Z_JUDGE)["pos"] as Vector2
-		var pulse := 0.92 + 0.08 * sin(penguin_sway_t * 10.0)
-
-		# 1. Silky warm golden acoustic energy pool on the judgment bar (perspective ellipse, zero hard edges!)
-		ConcertUI.draw_smooth_glow(c, center, 118.0 * pulse, 42.0 * pulse, Color(1.0, 0.82, 0.30, 0.62 * strength))
-		ConcertUI.draw_smooth_glow(c, center, 64.0 * pulse, 24.0 * pulse, Color(1.0, 0.96, 0.74, 0.78 * strength))
-
-		# 2. Concentric expanding golden acoustic hold rings on the floor (unmistakably HELD!)
-		for ring in range(4):
-			var phase := fmod(penguin_sway_t * 1.1 + float(ring) * 0.25, 1.0)
-			var rx := 24.0 + phase * 94.0
-			var ry := rx * 0.33
-			var alpha := (1.0 - phase * 0.78) * 0.94 * strength
-			var rpts := PackedVector2Array()
-			for k in range(41):
-				var ang := TAU * float(k) / 40.0
-				rpts.append(center + Vector2(cos(ang) * rx, sin(ang) * ry))
-			c.draw_polyline(rpts, Color(1.0, 0.78, 0.24, alpha * 0.50), 5.2, true)
-			c.draw_polyline(rpts, Color(1.0, 0.96, 0.74, alpha), 2.4, true)
-
-		# 3. Warm incandescent horizontal resonance glint anchored on the gold judgment bar right under the held head
-		var gw := 124.0 * pulse
-		c.draw_line(center - Vector2(gw, 0.0), center + Vector2(gw, 0.0), Color(1.0, 0.84, 0.30, 0.62 * strength), 13.0, true)
-		c.draw_line(center - Vector2(gw * 0.90, 0.0), center + Vector2(gw * 0.90, 0.0), Color(1.0, 0.99, 0.88, 0.98 * strength), 4.2, true)
-
-func _draw_hit_bursts(c: CanvasItem) -> void:
-	for hb in hit_bursts:
-		var prog: float = clampf(float(hb["t"]) / maxf(0.01, float(hb["dur"])), 0.0, 1.0)
-		var center: Vector2 = hb["pos"]
-		var str_v: float = float(hb["strength"])
-		var fade := pow(1.0 - prog, 1.3)
-
-		# Silky perspective-squashed golden floor bloom right on the judgment bar (NEVER a flat round sticker!)
-		ConcertUI.draw_smooth_glow(c, center, (132.0 + prog * 48.0) * str_v, (46.0 + prog * 18.0) * str_v, Color(1.0, 0.80, 0.28, 0.68 * fade))
-		ConcertUI.draw_smooth_glow(c, center + Vector2(0, -14.0), (62.0 + prog * 24.0) * str_v, (44.0 + prog * 18.0) * str_v, Color(1.0, 0.96, 0.76, 0.86 * fade))
-
-		# Delicate sculpted golden orchestral flare rays fanning UPWARD above the judgment bar (NOT arcade neon)
-		var ray_len := (84.0 + prog * 88.0) * str_v
-		for ang_deg in [-164.0, -144.0, -122.0, -104.0, -90.0, -76.0, -58.0, -36.0, -16.0]:
-			var ang := deg_to_rad(ang_deg)
-			var dir := Vector2(cos(ang), sin(ang) * 0.90)
-			var len_mul := 1.18 if absf(ang_deg + 90.0) < 20.0 else 0.90
-			var r_inner := center + dir * (12.0 + prog * 14.0)
-			var r_outer := center + dir * (ray_len * len_mul)
-			c.draw_line(r_inner, r_outer, Color(1.0, 0.80, 0.26, 0.56 * fade), 6.0, true)
-			c.draw_line(r_inner, r_outer, Color(1.0, 0.98, 0.86, 0.96 * fade), 2.4, true)
-
-		# Crisp incandescent horizontal glint racing along the brass judgment bar
-		var glint_w := (118.0 + prog * 68.0) * str_v
-		c.draw_line(center - Vector2(glint_w, 0), center + Vector2(glint_w, 0), Color(1.0, 0.86, 0.36, 0.62 * fade), 9.0, true)
-		c.draw_line(center - Vector2(glint_w * 0.92, 0), center + Vector2(glint_w * 0.92, 0), Color(1.0, 0.99, 0.88, 0.98 * fade), 3.6, true)
-
-func _draw_miss_pulses(c: CanvasItem) -> void:
-	for mp in miss_pulses:
-		var prog: float = clampf(float(mp["t"]) / maxf(0.01, float(mp["dur"])), 0.0, 1.0)
-		var center: Vector2 = mp["pos"]
-		var fade := pow(1.0 - prog, 1.15)
-		# Muted warm-terracotta dissonance pool & dual ripples on the floor (refined, never neon red!)
-		ConcertUI.draw_smooth_glow(c, center, 86.0, 30.0, Color(0.64, 0.24, 0.16, 0.42 * fade))
-		for ring in range(2):
-			var rx := 26.0 + prog * 54.0 + float(ring) * 26.0
-			var ry := rx * 0.33
-			var pts := PackedVector2Array()
-			for k in range(37):
-				var ang := TAU * float(k) / 36.0
-				# Slight jagged dissonance perturbation in the ring
-				var wob := 1.0 + 0.035 * sin(ang * 7.0)
-				pts.append(center + Vector2(cos(ang) * rx * wob, sin(ang) * ry * wob))
-			c.draw_polyline(pts, Color(0.24, 0.08, 0.05, 0.55 * fade), 4.8, true)
-			c.draw_polyline(pts, Color(0.84, 0.38, 0.26, 0.86 * fade * (1.0 - float(ring) * 0.25)), 2.4, true)
-
-func _draw_ripples(c: CanvasItem) -> void:
-	for rp in ripples:
-		var prog: float = clampf(float(rp["t"]) / maxf(0.01, float(rp["dur"])), 0.0, 1.0)
-		var center: Vector2 = rp["pos"]
-		var col: Color = rp["col"]
-		var str_v: float = float(rp["strength"])
-		ConcertUI.draw_smooth_glow(c, center, 92.0 * str_v, 32.0 * str_v, Color(1.0, 0.84, 0.32, (1.0 - prog) * 0.48 * col.a))
-
-		for ring in range(5):
-			var r_prog := clampf(prog * 1.25 - float(ring) * 0.13, 0.0, 1.0)
-			if r_prog <= 0.01:
-				continue
-			var rx := (22.0 + r_prog * 102.0) * str_v
-			var ry := rx * 0.33
-			var alpha := (1.0 - r_prog * 0.72) * (1.0 - float(ring) * 0.12) * col.a
-			var pts := PackedVector2Array()
-			for k in range(41):
-				var ang := TAU * float(k) / 40.0
-				pts.append(center + Vector2(cos(ang) * rx, sin(ang) * ry))
-			c.draw_polyline(pts, Color(1.0, 0.78, 0.24, alpha * 0.52), 5.6, true)
-			c.draw_polyline(pts, Color(1.0, 0.96, 0.70, alpha * 0.98), 2.3, true)
-
-func _draw_golden_note(c: CanvasItem, note: Dictionary, z: float, dt: float) -> void:
-	var lane := int(note["lane"])
-	var proj := _project(lane, z)
-	var base_pos: Vector2 = proj["pos"]
-	var sc: float = float(proj["scale"])
-
-	var st: String = str(note["state"])
-	var is_missed: bool = (st == "missed")
-	var is_qa_hit: bool = (qa_hit_lane == lane and absf(dt) < 0.08)
-
-	var tex: Texture2D = _tex_quarter
-	var base_h := 138.0
-	var head_offset_x := 0.06
-	match note["kind"]:
-		"eighth":
-			tex = _tex_eighth
-			base_h = 144.0
-			head_offset_x = 0.12
-		"quarter":
-			tex = _tex_quarter
-			base_h = 138.0
-			head_offset_x = 0.06
-
-	if tex == null:
+func _draw_ribbon(c: CanvasItem, note: Dictionary) -> void:
+	var lane := int(note.lane)
+	var held: bool = note.state == "holding"
+	var dt := 0.0 if held else float(note.hit_time) - song_time
+	var end_dt := float(note.end_time) - song_time
+	if end_dt <= dt + 0.01:
 		return
+	var tail_y := _note_y(minf(_approach(), end_dt))
+	var head_y := _note_y(dt)
+	if head_y - tail_y < 0.5:
+		return
+	var head := _lane_at(lane, head_y)
+	var tail := _lane_at(lane, tail_y)
+	var a := _note_alpha(dt)
+	var glow := 0.34 + lane_hold_glow[lane] * 0.28
+	var fill := _hold.lerp(_lane_color(lane), 0.34)
+	var top := _width_at(tail_y) * 0.11
+	var bottom := _width_at(head_y) * 0.11
+	var l := Vector2.LEFT
+	var r := Vector2.RIGHT
+	var points := PackedVector2Array([tail + l * top, tail + r * top, head + r * bottom, head + l * bottom])
+	var base := Color(_hold, a * glow)
+	var tip := Color(fill, a * (glow - 0.11))
+	c.draw_polygon(points, PackedColorArray([tip, tip, base, base]))
+	for side in [l, r]:
+		var start: Vector2 = tail + side * top
+		var end: Vector2 = head + side * bottom
+		c.draw_line(start, end, Color(_hold, a * 0.4), 7.0, true)
+		c.draw_line(start, end, Color(_hold, a), 2.6, true)
+		c.draw_line(tail + side * top * 0.84, head + side * bottom * 0.84, Color(CREAM, 0.62 * a), 1.1, true)
+	# Moving chevrons point towards the strike. Each one scales with the lane.
+	var step := sec_per_beat * 0.48
+	var t := dt + fposmod(float(note.hit_time) - song_time - dt, step)
+	while t < minf(end_dt, _approach()):
+		var y := _note_y(t)
+		if y > tail_y + 12 and y < head_y - 18:
+			var p := _lane_at(lane, y)
+			var s := _width_at(y) / HALF_JUDGE
+			c.draw_polyline(PackedVector2Array([p + Vector2(-19, -5) * s, p + Vector2(0, 5) * s, p + Vector2(19, -5) * s]), Color(CREAM, a * 0.84), 2.6 * s, true)
+		t += step
+	if bool(note.joined_tail) and end_dt <= _approach():
+		c.draw_line(tail + l * top, tail + r * top, Color(CREAM, a), 3.8, true)
 
-	# Keep notes 100% SOLID opaque as they travel (brief 0.10s fade-in only right at far horizon!)
-	var alpha := 1.0
-	if is_missed:
-		alpha = clampf(1.0 - maxf(0.0, -dt - 0.14) / 0.14, 0.88, 1.0)
-	elif dt > APPROACH_SEC - 0.10:
-		alpha = clampf((APPROACH_SEC + 0.04 - dt) / 0.14, 0.0, 1.0)
-	elif dt < -0.14:
-		alpha = clampf(1.0 - (-dt - 0.14) / 0.12, 0.0, 1.0)
+func _draw_notes() -> void:
+	var shake := _shake_offset()
+	if shake != Vector2.ZERO:
+		_note_layer.draw_set_transform(shake)
+	for note in _visible:
+		var lane := int(note.lane)
+		var held: bool = note.state == "holding"
+		var dt := 0.0 if held else float(note.hit_time) - song_time
+		var alpha := 1.0 if held else _note_alpha(dt)
+		var color := _lane_color(lane)
+		if note.kind == "half":
+			var tail_dt := float(note.end_time) - song_time
+			color = _hold
+			if not note.joined_tail and tail_dt < _approach() and tail_dt - dt > 0.06:
+				var tail_y := _note_y(tail_dt)
+				var tail_sc := _width_at(tail_y) / HALF_JUDGE
+				StageEffects.draw_tail_ring(_note_layer, _lane_at(lane, tail_y), tail_sc, _hold, alpha * _note_alpha(tail_dt))
+		var head_y := _note_y(dt)
+		var head_sc := _width_at(head_y) / HALF_JUDGE
+		var notation := str(note.get("notation", "half" if note.kind == "half" else "quarter"))
+		var bloom := 1.0 if held else clampf(1.0 - absf(dt) / 0.16, 0.0, 1.0)
+		StageEffects.draw_musical_note(_note_layer, _lane_at(lane, head_y), head_sc, color, notation, alpha, held, _sway, bloom)
+	if shake != Vector2.ZERO:
+		_note_layer.draw_set_transform_matrix(Transform2D.IDENTITY)
 
-	var tsz := tex.get_size()
-	var hit_scale := 1.14 if is_qa_hit else 1.0
-	var nh := base_h * sc * hit_scale
-	var nw := nh * (tsz.x / maxf(1.0, tsz.y))
-	var lift_y := (-4.0 * sc) if is_qa_hit else 0.0
+# Feedback stays at the struck lane. Short-lived light and shards leave the next head readable.
+func _draw_hud() -> void:
+	var c := _hud
+	for burst in hit_bursts:
+		_draw_impact(c, burst)
+	for i in range(4):
+		if active_holds[i] >= 0:
+			_draw_charge(c, i, notes[active_holds[i]])
+	for pop in _judgments:
+		_draw_judgment(c, pop)
+	_draw_header(c)
+	_draw_fever(c)
+	if _resume_until > 0:
+		_draw_countdown(c)
+	else:
+		_draw_combo(c)
+		if _milestone_t > 0.01 and not _demo:
+			var ma := clampf(_milestone_t / 0.25, 0.0, 1.0) * clampf((0.85 - _milestone_t) / 0.10, 0.0, 1.0)
+			var my := 230.0 - (0.85 - _milestone_t) * 28.0
+			ConcertUI.draw_smooth_glow(c, Vector2(CENTER, my - 10.0), 196, 40, Color(GOLD, 0.28 * ma))
+			_center(c, ConcertUI.font_score(), _milestone_label, Vector2(CENTER, my), 34, Color(GOLD, ma), 3)
+		if not _demo and _is_full_combo() and song_end_time - _audio_time < 1.08 and active_holds == [-1, -1, -1, -1]:
+			_draw_finale(c)
+	if not _demo and _resume_until == 0 and not paused and _audio_time < 3.4:
+		var alpha := clampf((3.4 - _audio_time) / 0.45, 0.0, 1.0)
+		_center(c, ConcertUI.font_bold(), "音符到达光圈时按下，金色长音按住至尾端", Vector2(CENTER, 706), 17, Color(CREAM, alpha))
 
-	var draw_rect := Rect2(
-		base_pos.x - nw * (0.5 - head_offset_x),
-		base_pos.y - nh + 10.0 * sc + lift_y,
-		nw,
-		nh
+func _draw_finale(c: CanvasItem) -> void:
+	var t := clampf(1.08 - (song_end_time - _audio_time), 0.0, 1.08)
+	var alpha := smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.9, 1.08, t))
+	var center := Vector2(CENTER, 345.0 + 22.0 * exp(-16.0 * t))
+	var perfect: bool = counts.good == 0 and _nonperfect_tails == 0
+	var tint := GOLD if perfect else ICE
+	var reach := 306.0 - 78.0 * exp(-6.0 * t)
+	ConcertUI.draw_smooth_glow(c, center, 450, 108, Color(INK, 0.96 * alpha))
+	ConcertUI.draw_smooth_glow(c, center, reach, 70, Color(tint, 0.30 * alpha))
+	for side in [-1, 1]:
+		var p := center + Vector2(side * reach, 0)
+		_spark(c, p, 21.0 * alpha, Color(tint, alpha))
+		for dy in [-7, 7]:
+			c.draw_line(p, p + Vector2(side * 85, dy), Color(tint, alpha), 2.0, true)
+	_center(c, ConcertUI.font_score(), "ALL PERFECT" if perfect else "FULL COMBO", center + Vector2(0, 22), 76, Color(tint, alpha), 6)
+
+func _draw_charge(c: CanvasItem, lane: int, note: Dictionary) -> void:
+	var p := _lane_at(lane, Y_JUDGE)
+	var fraction := clampf((song_time - float(note.hit_time)) / float(note.dur_sec), 0.0, 1.0)
+	var wave := sin(_sway * 10.0) * 0.5 + 0.5
+	ConcertUI.draw_smooth_glow(c, p, 135, 48, Color(_hold, 0.30 + 0.22 * wave))
+	_ellipse(c, p, 94, 33, Color(_hold, 0.55), 1.8)
+	_ellipse(c, p, 94, 33, CREAM, 3.6, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.01, fraction))
+	for i in range(8):
+		var life := fposmod(float(i) / 8.0 + _sway * 1.5, 1.0)
+		var side := (-1 if i % 2 == 0 else 1)
+		var dot_pos := p + Vector2(side * (60.0 + 23.0 * sin(i * 1.5 + _sway)), -life * 60.0)
+		_spark(c, dot_pos, 6.0 * (1.0 - life), CREAM)
+	var release_cue := float(note.end_time) - song_time <= TAIL_PERFECT
+	_center(c, ConcertUI.font_score(), "RELEASE" if release_cue else "HOLD", p + Vector2(0, 7), 25, INK)
+
+func _draw_impact(c: CanvasItem, burst: Dictionary) -> void:
+	var lane := int(burst.lane)
+	var center := _lane_at(lane, Y_JUDGE)
+	var progress := float(burst.t) / float(burst.dur)
+	var k := 1.0 - pow(1.0 - progress, 2.3)
+	var fade := pow(1.0 - progress, 1.45)
+	var col: Color = GRADE_COLORS[burst.grade]
+	if burst.failed:
+		ConcertUI.draw_smooth_glow(c, center, 123, 48, Color(col, 0.76 * fade))
+		for side in [-1, 1]:
+			var start := center + Vector2(side * (6.0 + k * 42), 4 + k * 16)
+			var end := center + Vector2(side * (88.0 + k * 24), k * 27)
+			c.draw_line(start, end, Color(col, fade), 4.0, true)
+			c.draw_line(center + Vector2(side * 13, -13), center - Vector2(side * 13, -13), Color(col, fade), 4.0, true)
+		return
+	var strength := float(burst.strength)
+	var flare := 0.70 + strength * 0.36
+	var lane_col := _lane_color(lane)
+	# Vertical translucent energy pillar surging straight up from the struck receptor.
+	var pillar_h := (290.0 if strength >= 1.0 else 190.0) * (1.0 - k * 0.35)
+	var pillar_w := (86.0 if strength >= 1.0 else 60.0) * (1.0 - k * 0.45)
+	var top_pt := center + Vector2(0.0, -pillar_h)
+	c.draw_polygon(
+		PackedVector2Array([top_pt + Vector2(-pillar_w * 0.65, 0), top_pt + Vector2(pillar_w * 0.65, 0), center + Vector2(pillar_w, 0), center + Vector2(-pillar_w, 0)]),
+		PackedColorArray([Color(lane_col, 0.0), Color(lane_col, 0.0), Color(col, fade * 0.34), Color(col, fade * 0.34)])
 	)
+	ConcertUI.draw_smooth_glow(c, center, 190.0 * flare, 78, Color(col, fade * 0.98))
+	ConcertUI.draw_smooth_glow(c, center, 98, 42, Color(CREAM, fade))
+	# Double concentric expanding elliptical shockwaves.
+	_ellipse(c, center, 52 + k * 98, 17 + k * 42, Color(col, fade), 3.8 * flare)
+	_ellipse(c, center, 34 + k * 84, 11 + k * 30, Color(Color.WHITE, fade * 0.94), 2.2)
+	if strength >= 1.0:
+		_ellipse(c, center, 68 + k * 126, 22 + k * 54, Color(lane_col, fade * 0.72), 2.0)
+	# 18 faceted crystal shards + floating sparkle glints and miniature rising note glyphs.
+	for i in range(18 if strength >= 1.0 else 9):
+		var a := -PI * (0.05 + 0.90 * fposmod(float(i) * 0.58, 1.0))
+		var dir := Vector2(cos(a), sin(a) * 0.76)
+		var dist := (64.0 + fposmod(i * 19.37, 86.0)) * flare
+		var p := center + dir * dist * k + Vector2(0, progress * progress * 34)
+		var ray := Color(col if i % 3 else lane_col, fade)
+		var streak := (1.0 - k) * (24.0 + float(i % 3) * 12)
+		var side := dir.orthogonal() * 2.5
+		c.draw_colored_polygon(PackedVector2Array([p - side, p - dir * streak, p + side, p + dir * 6.0]), ray)
+		if i % 3 == 0:
+			_spark(c, p + dir * 11, 9.5 * fade, Color(CREAM, fade))
+		elif strength >= 1.0 and i % 5 == 0:
+			c.draw_string(ConcertUI.font_bold(), p + Vector2(-5.0, -4.0), "♪", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(GOLD, fade))
+	# Crisp metallic horizontal flare wings on Perfect strike.
+	_spark(c, center, fade * 48.0 * strength, Color(Color.WHITE, fade))
+	if strength >= 1.0:
+		for sx in [-1.0, 1.0]:
+			c.draw_colored_polygon(PackedVector2Array([
+				center + Vector2(sx * 16.0, -5.0 * fade),
+				center + Vector2(sx * (148.0 + k * 42.0), 0.0),
+				center + Vector2(sx * 16.0, 5.0 * fade),
+			]), Color(CREAM, fade * 0.82))
+	c.draw_line(center - Vector2(126, 0), center + Vector2(126, 0), Color(CREAM, fade), 3.2, true)
 
-	# Grounded dark contact shadow on the parchment floor right beneath the notehead!
-	ConcertUI.draw_soft_ellipse_shadow(c, base_pos + Vector2(2.0 * sc, 5.0 * sc), 36.0 * sc, 11.5 * sc, 0.82 * alpha)
+func _draw_judgment(c: CanvasItem, event: Dictionary) -> void:
+	var grade := str(event.grade)
+	var lane := int(event.lane)
+	var progress := float(event.t) / float(event.dur)
+	var fade := clampf((1.0 - progress) / 0.56, 0.0, 1.0)
+	var lift := (1.0 - pow(1.0 - progress, 2.0)) * 30.0
+	var fail := grade == "miss" or grade == "break"
+	var base_y := float(event.y) - lift
+	var pos := _lane_at(lane, base_y)
+	var color: Color = GRADE_COLORS[grade]
+	var px := 38 if grade == "perfect" else (31 if grade == "good" else 28)
+	var label := str(GRADE_LABELS[grade])
+	var popup := 1.0 + 0.13 * maxf(0.0, 1.0 - progress * 4.0)
+	ConcertUI.draw_smooth_glow(c, pos - Vector2(0, 8), 115, 53, Color(INK, 0.95 * fade))
+	var basis := Transform2D(Vector2(popup, 0), Vector2(-0.16, popup), pos)
+	c.draw_set_transform_matrix(basis)
+	_center(c, ConcertUI.font_score(), label, Vector2(0, 0), px, Color(color, fade), 3)
+	c.draw_set_transform_matrix(Transform2D.IDENTITY)
+	if fail or _demo:
+		return
+	var sub := "+%d" % int(event.points)
+	if grade == "good" or grade == "offset":
+		var ms := int(event.ms)
+		sub = ("%s %d ms" % ["EARLY" if ms < 0 else "LATE", absi(ms)]) if not event.tail else "TAIL  " + sub
+	elif event.tail:
+		sub = "TAIL  " + sub
+	_center(c, ConcertUI.font_score(), sub, pos + Vector2(0, 19), 20, Color(CREAM, fade), 2)
 
-	# Silky warm golden halo when close to or hit on the gold judgment line
-	if not is_missed:
-		var near_factor := clampf(1.0 - absf(dt) / 0.34, 0.0, 1.0)
-		if is_qa_hit:
-			near_factor = 1.0
-		if near_factor > 0.05:
-			var hr := (78.0 if is_qa_hit else 52.0) * sc
-			ConcertUI.draw_smooth_glow(
-				c,
-				base_pos + Vector2(0, -nh * 0.20 + lift_y),
-				hr,
-				hr * 0.74,
-				Color(1.0, 0.86, 0.34, near_factor * (0.68 if is_qa_hit else 0.32) * alpha)
-			)
+func _center(c: CanvasItem, font: Font, text: String, baseline: Vector2, px: int, col: Color, outline := 0) -> void:
+	var x := roundf(baseline.x - font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x * 0.5)
+	var origin := Vector2(x, roundf(baseline.y))
+	if outline > 0:
+		c.draw_string_outline(font, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, outline, Color(INK, col.a * 0.84))
+	c.draw_string(font, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
 
-	# Rich burnished gold tint matched to play-approved.jpg; luminous incandescent gold on hit;
-	# missed notes stay the exact same golden note and shape (never dark copper or tilted into a hook!).
-	var mod := Color(0.96, 0.88, 0.76, alpha)
-	if is_qa_hit:
-		mod = Color(1.26, 1.15, 0.92, alpha)
+func _draw_header(c: CanvasItem) -> void:
+	var font := ConcertUI.font_score()
+	var progress := clampf(_audio_time / song_end_time, 0.0, 1.0)
+	var px := 1280.0 * progress
+	c.draw_line(Vector2(0, 4), Vector2(1280, 4), Color("324667c4"), 4.0)
+	c.draw_line(Vector2(0, 4), Vector2(px, 4), _theme_tint, 4.0)
+	ConcertUI.draw_smooth_glow(c, Vector2(px, 5), 60, 18, Color(_theme_tint, 0.84))
+	_spark(c, Vector2(px, 5), 11, CREAM)
+	c.draw_string(ConcertUI.font_bold(), Vector2(160, 49), level_data.name, HORIZONTAL_ALIGNMENT_LEFT, 328, 28, Color.WHITE)
+	var details := "%s  ·  %s  ·  %d BPM" % [GameData.INSTRUMENT_NAMES[instrument], level_data.difficulty_label, int(level_data.bpm)]
+	c.draw_string(ConcertUI.font_bold(), Vector2(161, 76), details, HORIZONTAL_ALIGNMENT_LEFT, 326, 17, Color("c4defa"))
+	if _demo:
+		_center(c, ConcertUI.font_bold(), "演奏示范", Vector2(998, 48), 25, GOLD, 2)
+		_center(c, ConcertUI.font_regular(), "本次不计分", Vector2(998, 73), 16, CREAM, 2)
+		return
+	var digits := "%06d" % score
+	var muted := maxi(0, digits.length() - str(score).length())
+	var x := 1246.0
+	var nudge := _gain_pulse * 2.0
+	for i in range(digits.length() - 1, -1, -1):
+		var col := Color("8199bf") if i < muted else Color.WHITE.lerp(GOLD, _gain_pulse * 0.65)
+		_center(c, font, digits[i], Vector2(x - 14, 65 - nudge), 56, col, 2)
+		x -= 29.0
+	c.draw_string(font, Vector2(x - 134, 62), "SCORE", HORIZONTAL_ALIGNMENT_RIGHT, 118, 21, Color("bed3ee"))
+	c.draw_string(font, Vector2(1006, 92), "ACCURACY   %d%%" % roundi(_get_accuracy()), HORIZONTAL_ALIGNMENT_RIGHT, 240, 22, Color("d0e2f8"))
+	if _gain > 0 and _gain_pulse > 0.0:
+		var rise := (1.0 - _gain_pulse) * 12
+		c.draw_string(font, Vector2(x - 160, 99 - rise), "+%d" % _gain, HORIZONTAL_ALIGNMENT_RIGHT, 144, 26, Color(GOLD, minf(1.0, _gain_pulse * 2.0)))
 
-	c.draw_texture_rect(tex, draw_rect, false, mod)
+func _draw_fever(c: CanvasItem) -> void:
+	var p := Vector2(1116, 321)
+	var font := ConcertUI.font_score()
+	var active := combo >= FEVER_AT
+	var col := ROSE.lerp(GOLD, _fever_light)
+	var rim := Color("ffd977") if active else Color("dddaf9")
+	var count := mini(combo, FEVER_AT)
+	ConcertUI.draw_smooth_glow(c, p, 169, 163, Color(col, 0.25 + _fever_light * 0.39 + 0.12 * _beat_pulse))
+	c.draw_circle(p, 80, Color("09112edb"), true, -1, true)
+	c.draw_arc(p, 83, 0, TAU, 100, Color(rim, 0.46), 1.0, true)
+	c.draw_arc(p, 65, 0, TAU, 100, Color(rim, 0.54), 1.0, true)
+	var first := -PI * 0.5
+	for i in range(FEVER_AT):
+		var angle := first + TAU * float(i) / float(FEVER_AT)
+		var tint := _left.lerp(_right, float(i) / float(FEVER_AT - 1)).lerp(GOLD, _fever_light)
+		var earned := i < count
+		var end := angle + TAU / float(FEVER_AT) - 0.033
+		c.draw_arc(p, 74, angle + 0.033, end, 15, tint if earned else Color("485377"), 8.0, true)
+		if earned:
+			c.draw_arc(p, 74, angle + 0.033, end, 15, Color(Color.WHITE, 0.66), 1.7, true)
+	var phase := _sway * (0.4 + _fever_light)
+	for k in range(2):
+		var start := phase + PI * float(k)
+		c.draw_arc(p, 92, start, start + 1.25, 30, Color(rim, 0.75), 1.5, true)
+		_spark(c, p + Vector2.from_angle(start + 1.25) * 92, 8.5 + 3.0 * _beat_pulse, CREAM)
+	_center(c, font, "FEVER", p - Vector2(0, 13), 25, rim)
+	var multiplier := "ON" if _demo else "x1.5"
+	_center(c, font, multiplier if active else "%d / %d" % [count, FEVER_AT], p + Vector2(0, 21), 40 if active else 32, CREAM)
+	var sub := "加成 +%d" % fever_bonus if active else "12 连击加分"
+	if _demo:
+		sub = "已达 12 连击" if active else "12 连击开启"
+	_center(c, ConcertUI.font_bold(), sub, p + Vector2(0, 129), 18, CREAM, 2)
+
+func _draw_combo(c: CanvasItem) -> void:
+	var font := ConcertUI.font_score()
+	var number := str(combo)
+	var label := "COMBO"
+	var first := float(notes[0].hit_time) if not notes.is_empty() else 0.0
+	if song_time < first and total_judged == 0:
+		var tick := clampi(ceili((first - song_time) / sec_per_beat), 1, 3)
+		number = str(tick)
+		label = "READY"
+	var active := combo >= FEVER_AT
+	var tint := GOLD if active else Color("cce7ff")
+	var burst := _combo_pulse * _combo_pulse
+	var n := 81 + roundi(10.0 * burst)
+	ConcertUI.draw_smooth_glow(c, Vector2(CENTER, 108), 150, 93, Color(INK, 0.80))
+	if active:
+		ConcertUI.draw_smooth_glow(c, Vector2(CENTER, 128), 134, 65, Color(GOLD, 0.16 + 0.26 * burst))
+	_center(c, font, label, Vector2(CENTER, 67), 25, tint, 3)
+	_center(c, font, number, Vector2(CENTER, 131 + 3.0 * burst), n, CREAM if active else Color.WHITE, 4)
+	for side in [-1, 1]:
+		var pt := Vector2(CENTER + side * 82, 102)
+		var end := pt + Vector2(side * (38.0 + 24.0 * burst), 0.0)
+		c.draw_line(pt, end, Color(tint, 0.72), 1.5, true)
+		_spark(c, pt, 8 + _beat_pulse * 3, tint)
+	if active and not _demo:
+		_center(c, font, "FEVER   x1.5", Vector2(CENTER, 166), 24, GOLD, 2)
+
+func _draw_countdown(c: CanvasItem) -> void:
+	var remaining := maxf(0.0, float(_resume_until - Time.get_ticks_usec()) / 1000000.0)
+	var number := str(clampi(ceili(remaining * 3.0 / RESUME_TIME), 1, 3))
+	var pos := Vector2(CENTER, 360)
+	ConcertUI.draw_smooth_glow(c, pos, 260, 185, Color(INK, 0.98))
+	_center(c, ConcertUI.font_score(), number, pos + Vector2(0, 23), 92, CREAM, 3)
+	var prompt := "准备继续"
+	for lane in range(4):
+		if not _demo and active_holds[lane] >= 0:
+			prompt = "请按住 " + str(LANE_LABELS[lane]) if not lane_down[lane] else "保持长按"
+	_center(c, ConcertUI.font_bold(), prompt, pos + Vector2(0, 63), 22, GOLD, 2)
+
+# The QA runner seeks through the same chart and scoring code as normal input.
+func _qa_seek(index: int, delta: float, press: bool, miss := false) -> void:
+	qa_freeze_mode = true
+	for i in range(index):
+		var n := notes[i]
+		song_time = float(n.hit_time) + (0.11 if i == 3 or i == 8 else 0.0)
+		_on_lane_press(int(n.lane))
+		if n.kind == "half":
+			song_time = float(n.end_time)
+		_on_lane_release(int(n.lane))
+		_update_effects(1.0)
+	var now := notes[index]
+	song_time = float(now.hit_time)
+	if press:
+		_on_lane_press(int(now.lane))
+		if now.kind != "half":
+			_on_lane_release(int(now.lane))
+	song_time += delta
+	if miss:
+		_advance_chart()
+	_update_effects(0.11 if miss else maxf(delta, 0.0))
+	_audio_time = song_time
+	_sway = song_time
+	_beat_pulse = 0.6
+	_fever_light = 1.0 if combo >= FEVER_AT else 0.0
+	AudioSynth.stop_all_voices()
+	_redraw_layers()
+
+func setup_qa_showcase_frame() -> void:
+	_qa_seek(12, -0.11, false)
+
+func setup_qa_hit_frame() -> void:
+	_qa_seek(11, 0.112, true)
+
+func setup_qa_hold_frame() -> void:
+	_qa_seek(14, 0.49, true)
+
+func setup_qa_miss_frame() -> void:
+	_qa_seek(12, WIN_OFFSET + 0.11, false, true)

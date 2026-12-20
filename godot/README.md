@@ -1,72 +1,61 @@
-# penguin orchestra（企鹅交响乐团 · Godot 4 版）
+# 高雅人士乐团 · Godot 4.3
 
-温暖木质音乐厅中的室内乐演奏游戏：在透视五线谱舞台上轻点与长按金色音符，逐声部解锁 11 首经典曲目，为你的企鹅乐手穿戴行头，并与同机注册的乐友在后台休息室照片墙交流成果。
+首次打开会创建本机游客档案。点大厅的「开始演奏」即可演奏《小星星》。点下方曲名可以换曲，点左上角头像可以切换或新建乐手。档案保存在本机，密码为本地明文，请勿复用其他账号的密码。
 
-## 直接运行
+Windows 存档位于 `%APPDATA%\Godot\app_userdata\penguin orchestra\penguin_orchestra_save.json`。若存档无法解析，游戏会在写入新进度前将旧文件备份为同目录下的 `.bak` 文件。
 
-### 方式一：一键启动脚本（推荐）
+## 操作
 
-```bash
-cd penguin-orchestra-godot
-./play.sh
+- 曲库用 ↑ ↓ 选曲，← → 切换声部，空格试听，Enter 开始。按 V 可以看演奏示范，未解锁的曲目也能看。示范不计分，Esc 返回原来的曲目和声部。
+- 演奏时从左到右按 D、F、J、K，也可以点击对应轨道。音符到判定线时按下，长音按住至尾端。演奏与示范仅播放当前乐器声部（无伴奏乐器抢戏）。按 Esc 或 P 暂停，可调整音量、流速和延迟。
+- 合奏舞台仅在已有通关声部时开放试听，且只演奏已通关声部。通过任一声部可解锁下一首曲目，继续当前曲目可解锁后续声部。
+- 装扮工坊采用四槽位 9 层纸娃娃系统（礼服披风 / 礼帽头饰 / 眼镜面饰 / 荣耀背饰），可先试穿再购买，也支持一键「恢复经典」。左右切换可看 10 位乐手。乐友列表仅显示添加过的本机档案。
+
+## 目录结构（已清理）
+
+- `scripts/`：场景脚本与共享绘制 (`ConcertUI.gd`, `StageEffects.gd`, `GameData.gd`, `AudioSynth.gd`)
+- `assets/paperdoll/`：29 张 `512×512` 统一注册纸娃娃图层与 `icons/` 13 张 `256×256` 商店图标（与网页版完全一致）
+- `assets/art/`：大厅、剧场、封面、奖章与台座 WebP
+- `assets/audio/samples/`：FluidR3_GM 真实乐器与打击乐采样 WAV
+- `tests/`：独立存档的回归测试场景
+
+## 启动
+
+Windows 免安装版直接运行 `output/windows/高雅人士乐团.exe`。复制给其他人时请连同旁边的 `licenses` 文件夹一起保留。
+
+双击 `开始试玩.bat` 会先寻找本目录的 `Godot_v4.3-stable_win64.exe` 或 PATH 中的 `godot4` / `godot`。找到编辑器时运行源码，首次启动需要导入资源。没有编辑器时直接启动上面生成的免安装版。
+
+也可以在仓库根目录执行以下命令，或用 Godot 4.3 编辑器打开 `godot/project.godot`。
+
+```sh
+godot4 --headless --path godot --import
+godot4 --path godot
 ```
 
-### 方式二：使用 Godot 4.3 命令行启动
+## 验证
 
-```bash
-godot --path penguin-orchestra-godot
+以下测试使用独立存档。截图输出到 `godot/qa/`，音频示例输出到 `godot/samples/`。
+
+```sh
+godot4 --headless --path godot -- --self-test
+godot4 --headless --path godot res://tests/menu_flow_test.tscn
+godot4 --headless --path godot res://tests/play_screen_test.tscn
+godot4 --path godot -- --qa-capture=start,levels,stage,stage-hats-three,play,hit,hold,miss,result,costumes,costumes_cape,costumes_hats,costumes_face,costumes_back,themes,auras,tasks,friends-page
+godot4 --headless --path godot -- --export-samples
 ```
 
-项目自带 `play.sh`，会依次查找 `GODOT_BIN`、`godot4`、`godot`。
+录制从大厅到结算的《土耳其进行曲》演示时，在仓库根目录运行以下命令。回放使用独立存档和自动按键，生成带游戏原声的 AVI 文件。
 
-### 方式三：在 Godot 4 编辑器中打开
-
-打开 Godot 4.3，导入 `penguin-orchestra-godot/project.godot`，点击右上角运行（主场景为 `res://scenes/Main.tscn`）。
-
-## 曲目与声部（共 11 首）
-
-1. **小星星**（莫扎特变奏主题）：长笛、单簧管
-2. **欢乐颂**（贝多芬）：长笛、单簧管、长号
-3. **铃儿响叮当**（传统乐曲）：长笛、圆号、长号
-4. **拉德茨基进行曲**（老约翰·施特劳斯）：长笛、单簧管、长号、爵士鼓
-5. **四季·春**（维瓦尔第）：长笛、双簧管、小提琴、长号
-6. **自新大陆**（德沃夏克）：长笛、单簧管、圆号、长号、爵士鼓
-7. **卡农**（帕赫贝尔）：小提琴、大提琴、长笛
-8. **致爱丽丝**（贝多芬）：钢琴、长笛、小提琴
-9. **土耳其进行曲**（莫扎特）：钢琴、长笛、单簧管、小军鼓
-10. **天鹅湖**（柴可夫斯基）：小提琴、大提琴、长笛、圆号
-11. **茉莉花**（中国传统民歌）：长笛、双簧管、小提琴、大提琴
-
-## 核心玩法与系统
-
-- **透视乐谱演奏**：四条铺在舞台木地板上的透视乐谱通道由远及近，金色八分音符与四分音符到达金线时轻点对应谱道（或按 `D / F / J / K`、`1 / 2 / 3 / 4`），金色空心长音需按住至光带末端松开。
-- **单声部演奏与全曲合奏**：演奏某一乐器时仅呈现与发声该乐器的独立声部；按顺序解锁并通关一首曲目的全部声部后，即可在结算页与舞台界面聆听同速、同长、对齐起奏的全曲合奏。
-- **真实采样乐器音源（FluidR3_GM）**：内置 107 份由 `FluidR3_GM.sf2` 预渲染的真实乐器多采样波形，涵盖长笛、单簧管、双簧管、小提琴、大提琴、圆号、长号、钢琴、爵士鼓、小军鼓 10 种独立音色，配合 Godot 4 复音音频池、乐团声场摆位与木质音乐厅混响，告别电子蜂鸣。
-- **行头穿戴与持久化**：使用演出和排练单赚取的游戏币，在「行头」间收下并穿戴红绒领结、象牙围巾、金边单片镜、黑檀指挥棒、高筒丝绒帽，穿戴效果实时呈现在舞台企鹅、演奏画面与头像徽章上，并本地持久化保存。
-- **排练单（单张五线谱任务）**：每项排练目标写在独立五线谱行上，达成后轻点谱线或金色音符即可收下游戏币。
-- **本地真实乐手账号与休息室照片墙**：无预置假好友或假账号。注册本地账号后，可在后台休息室输入同机已注册乐手的昵称添为好友，点开相框查看对方的真实完奏曲目与当前穿戴行头。
-
-## 试听样本（单声部 vs 同曲全合奏）
-
-位于 `samples/` 目录，由游戏内同一 FluidR3_GM 采样音源与乐谱直接导出（单声部与全合奏严格同速同长对齐）：
-
-- `samples/canon_violin_solo.wav` / `samples/canon_full_ensemble.wav`
-- `samples/fur_elise_piano_solo.wav` / `samples/fur_elise_full_ensemble.wav`
-- `samples/turkish_march_flute_solo.wav` / `samples/turkish_march_full_ensemble.wav`
-
-## 音源署名（Attribution）
-
-本项目乐器采样渲染自 **FluidR3_GM SoundFont**（作者 Frank Wen），遵循 **CC BY 3.0** 协议（Creative Commons Attribution 3.0）。
-
-## 自动化验证与截图脚本
-
-```bash
-# 运行 11 首曲目对齐、持久化与无假好友自测
-./play.sh --headless -- --self-test
-
-# 重新导出单声部与全合奏试听样本
-./play.sh --headless -- --export-samples
-
-# 重新截取 qa/ 画面（含 hit / hold）
-./play.sh -- --qa-capture=login,start,levels,stage,play,hit,hold,result,costumes,tasks,friends
+```sh
+godot4 --path godot --resolution 1792x1008 --fixed-fps 60 --write-movie march.avi res://tests/play_replay.tscn -- --tour
 ```
+
+## 生成 Windows 免安装版
+
+在 Windows 上准备 Python 3.10 或更高版本、Godot 4.3 编辑器和同版本官方导出模板。从模板包中取出 `windows_release_x86_64.exe`。可选的 `--rcedit` 参数用于写入文件图标和中文名称。
+
+```powershell
+python godot/tools/package_windows.py --editor "C:\Godot\Godot_v4.3-stable_win64_console.exe" --template "C:\Godot\templates\windows_release_x86_64.exe" --rcedit "C:\Godot\rcedit-x64.exe"
+```
+
+脚本在临时目录中导入运行所需资源并导出内嵌资源的正式版，再用独立用户目录检查首次启动。通过后复制程序和第三方许可到 `output/windows/`，并生成可分享的 `output/windows-x64.zip`。开发截图、测试场景和旧版素材不会打包。

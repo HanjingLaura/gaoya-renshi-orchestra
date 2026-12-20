@@ -1,7 +1,10 @@
+import { assetURL } from './assets.js';
+
 // ============================================================================
 // penguin orchestra — Sampled Multi-Instrument Web Audio & Ensemble Engine
 // Uses local FluidR3_GM instrument samples (CC BY 3.0 via gleitz/midi-js-soundfonts)
-// with warm wooden concert-hall convolution reverb & sample-accurate ensemble sync.
+// with unified master mute/volume routing, analyser spectrum, lookahead
+// ensemble scheduler, nearest-note pitch fallback & hold-voice stop handles.
 // ============================================================================
 
 const SHARP_TO_FLAT = {
@@ -12,12 +15,26 @@ const SHARP_TO_FLAT = {
   'A#': 'Bb',
 };
 
+const NOTE_SEMITONES = {
+  C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4,
+  F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11,
+};
+
 function toGleitzNote(pitch) {
   if (!pitch || typeof pitch !== 'string') return null;
   const m = /^([A-G][#b]?)(-?\d)$/.exec(pitch);
   if (!m) return null;
   const name = SHARP_TO_FLAT[m[1]] || m[1];
   return `${name}${m[2]}`;
+}
+
+function noteToMidi(pitch) {
+  if (!pitch || typeof pitch !== 'string') return null;
+  const m = /^([A-G][#b]?)(-?\d)$/.exec(pitch);
+  if (!m) return null;
+  const semi = NOTE_SEMITONES[m[1]];
+  if (semi === undefined) return null;
+  return (parseInt(m[2], 10) + 1) * 12 + semi;
 }
 
 const SAMPLED_INSTRUMENTS = new Set([
@@ -31,32 +48,52 @@ const SAMPLED_INSTRUMENTS = new Set([
   'piano',
 ]);
 
-// Tailored concert-hall balance & envelope per orchestral instrument
-// (FluidR3_GM MP3s sit around -19 dBFS peak, so ~3.5x-4.2x gain brings them to lush concert level)
-const INSTRUMENT_MIX = {
-  flute:         { gain: 3.85, reverb: 0.52, attack: 0.006, release: 0.22, sustainHold: false },
-  clarinet:      { gain: 3.55, reverb: 0.48, attack: 0.006, release: 0.18, sustainHold: false },
-  oboe:          { gain: 3.20, reverb: 0.48, attack: 0.008, release: 0.18, sustainHold: false },
-  violin:        { gain: 3.45, reverb: 0.58, attack: 0.012, release: 0.24, sustainHold: false },
-  cello:         { gain: 3.95, reverb: 0.54, attack: 0.014, release: 0.26, sustainHold: false },
-  piano:         { gain: 4.15, reverb: 0.42, attack: 0.003, release: 0.62, sustainHold: true },
-  'french-horn': { gain: 3.25, reverb: 0.60, attack: 0.012, release: 0.24, sustainHold: false },
-  trombone:      { gain: 3.35, reverb: 0.55, attack: 0.010, release: 0.22, sustainHold: false },
+const WAV_BANKS = new Set(['drum-kit', 'snare-drum', 'ui_fx']);
+
+const INSTRUMENT_PAN = {
+  violin: -0.34,
+  piano: -0.22,
+  flute: -0.18,
+  clarinet: -0.06,
+  oboe: 0.12,
+  'snare-drum': 0.08,
+  'drum-kit': 0.0,
+  'french-horn': 0.24,
+  cello: 0.28,
+  trombone: 0.32,
 };
+
+const INSTRUMENT_MIX = {
+  flute:         { gain: 1.92, reverb: 0.16, attack: 0.008, release: 0.15, sustainHold: false },
+  clarinet:      { gain: 1.80, reverb: 0.15, attack: 0.008, release: 0.15, sustainHold: false },
+  oboe:          { gain: 1.62, reverb: 0.15, attack: 0.009, release: 0.15, sustainHold: false },
+  violin:        { gain: 1.75, reverb: 0.20, attack: 0.012, release: 0.20, sustainHold: false },
+  cello:         { gain: 1.98, reverb: 0.19, attack: 0.014, release: 0.20, sustainHold: false },
+  piano:         { gain: 2.05, reverb: 0.14, attack: 0.004, release: 0.42, sustainHold: true },
+  'french-horn': { gain: 1.64, reverb: 0.22, attack: 0.012, release: 0.18, sustainHold: false },
+  trombone:      { gain: 1.70, reverb: 0.20, attack: 0.010, release: 0.18, sustainHold: false },
+};
+
+const NOOP_HANDLE = { stop() {} };
 
 class OrchestraAudio {
   constructor() {
     this.ctx = null;
     this.master = null;
     this.reverbSend = null;
+    this.analyser = null;
+    this._fftData = null;
+
     this.muted = false;
-    this.ensembleTimers = [];
-    this.ensembleNodes = [];
+    this.volume = 0.85;
+
+    this.ensembleSchedulerId = null;
+    this.ensembleTimers = new Set();
+    this.ensembleNodes = new Set();
     this.ensemblePlaying = false;
     this.ensembleToken = 0;
     this.noiseBuffer = null;
 
-    // FluidR3_GM sample bank caches
     this.manifest = null;
     this.manifestPromise = null;
     this.sampleBuffers = new Map();     // key: `${bank}:${note}` -> AudioBuffer
@@ -64,43 +101,58 @@ class OrchestraAudio {
     this.loadedBanks = new Set();
   }
 
+  _targetMasterGain() {
+    return this.muted ? 0 : Math.max(0, Math.min(1, this.volume)) * 0.92;
+  }
+
   ensureContext() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
-      this.ctx = new AC();
+      this.ctx = new AC({ latencyHint: 'interactive' });
 
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.84;
+      this.master.gain.value = this._targetMasterGain();
 
-      // Gentle warm concert-hall dynamics glue
-      const comp = this.ctx.createDynamicsCompressor();
-      comp.threshold.value = -12;
-      comp.knee.value = 18;
-      comp.ratio.value = 3.0;
-      comp.attack.value = 0.008;
-      comp.release.value = 0.22;
-
-      // Warm wooden concert-hall impulse response reverb send
+      // Intimate wooden chamber room reverb (subtle natural space, not cavern hall!)
       const convolver = this.ctx.createConvolver();
-      convolver.buffer = this._createHallImpulse(this.ctx, 1.55, 2.75);
+      convolver.buffer = this._createHallImpulse(this.ctx, 0.52, 3.8);
       const wetGain = this.ctx.createGain();
-      wetGain.gain.value = 0.25;
+      wetGain.gain.value = 0.09;
       const wetFilter = this.ctx.createBiquadFilter();
       wetFilter.type = 'lowpass';
-      wetFilter.frequency.value = 3400;
+      wetFilter.frequency.value = 2500;
 
       this.reverbSend = this.ctx.createGain();
       this.reverbSend.gain.value = 1.0;
 
-      this.master.connect(comp);
       this.reverbSend.connect(convolver);
       convolver.connect(wetFilter);
       wetFilter.connect(wetGain);
-      wetGain.connect(comp);
-      comp.connect(this.ctx.destination);
+      wetGain.connect(this.master);
 
-      // Filtered noise buffer for snare wires & orchestral cymbals
+      const toneShelf = this.ctx.createBiquadFilter();
+      toneShelf.type = 'highshelf';
+      toneShelf.frequency.value = 5200;
+      toneShelf.gain.value = -3.0;
+
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -10;
+      comp.knee.value = 16;
+      comp.ratio.value = 2.5;
+      comp.attack.value = 0.010;
+      comp.release.value = 0.18;
+
+      this.analyser = this.ctx.createAnalyser();
+      this.analyser.fftSize = 64;
+      this.analyser.smoothingTimeConstant = 0.76;
+      this._fftData = new Uint8Array(this.analyser.frequencyBinCount);
+
+      this.master.connect(toneShelf);
+      toneShelf.connect(comp);
+      comp.connect(this.analyser);
+      this.analyser.connect(this.ctx.destination);
+
       const sr = this.ctx.sampleRate;
       const buf = this.ctx.createBuffer(1, Math.floor(sr * 0.8), sr);
       const data = buf.getChannelData(0);
@@ -129,18 +181,30 @@ class OrchestraAudio {
     return impulse;
   }
 
+  getSpectrumBars(count = 12) {
+    const out = new Array(count).fill(0);
+    if (!this.analyser || !this._fftData || this.muted) return out;
+    this.analyser.getByteFrequencyData(this._fftData);
+    const bins = Math.min(this._fftData.length, 24);
+    for (let i = 0; i < count; i++) {
+      const idx = Math.min(bins - 1, Math.floor((i / count) * bins));
+      out[i] = this._fftData[idx] / 255;
+    }
+    return out;
+  }
+
   async _loadManifest() {
     if (this.manifest) return this.manifest;
     if (!this.manifestPromise) {
-      this.manifestPromise = fetch('assets/soundfonts/manifest.json')
+      this.manifestPromise = fetch(assetURL('assets/soundfonts/manifest.json'))
         .then((r) => (r.ok ? r.json() : null))
         .then((json) => {
           this.manifest = json || {};
           return this.manifest;
         })
         .catch(() => {
-          this.manifest = {};
-          return this.manifest;
+          this.manifestPromise = null;
+          return {};
         });
     }
     return this.manifestPromise;
@@ -154,7 +218,8 @@ class OrchestraAudio {
     const ctx = this.ensureContext();
     if (!ctx) return null;
 
-    const p = fetch(`assets/soundfonts/${bank}/${note}.mp3`)
+    const ext = WAV_BANKS.has(bank) ? 'wav' : 'mp3';
+    const p = fetch(assetURL(`assets/soundfonts/${bank}/${note}.${ext}`))
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.arrayBuffer();
@@ -164,7 +229,11 @@ class OrchestraAudio {
         this.sampleBuffers.set(key, decoded);
         return decoded;
       })
-      .catch(() => null);
+      .catch(() => {
+        // Never cache transient network/decode failure forever
+        this.samplePromises.delete(key);
+        return null;
+      });
 
     this.samplePromises.set(key, p);
     return p;
@@ -175,21 +244,23 @@ class OrchestraAudio {
     const manifest = await this._loadManifest();
     const notes = manifest[bank];
     if (!Array.isArray(notes) || notes.length === 0) return;
-    await Promise.all(notes.map((n) => this._loadSingleSample(bank, n)));
-    this.loadedBanks.add(bank);
+    const results = await Promise.all(notes.map((n) => this._loadSingleSample(bank, n)));
+    if (results.every(Boolean)) {
+      this.loadedBanks.add(bank);
+    }
   }
 
   async preloadInstrument(instrumentId) {
     if (!instrumentId) return;
-    if (instrumentId === 'drum-kit' || instrumentId === 'snare-drum') {
-      await Promise.all([
-        this.preloadBank('timpani'),
-        this.preloadBank('taiko_drum'),
-        this.preloadBank('woodblock'),
-      ]);
+    if (instrumentId === 'drum-kit') {
+      await Promise.all([this.preloadBank('drum-kit'), this.preloadBank('ui_fx')]);
       return;
     }
-    if (SAMPLED_INSTRUMENTS.has(instrumentId)) {
+    if (instrumentId === 'snare-drum') {
+      await Promise.all([this.preloadBank('snare-drum'), this.preloadBank('ui_fx')]);
+      return;
+    }
+    if (SAMPLED_INSTRUMENTS.has(instrumentId) || WAV_BANKS.has(instrumentId)) {
       await this.preloadBank(instrumentId);
     }
   }
@@ -212,9 +283,17 @@ class OrchestraAudio {
   }
 
   setMuted(m) {
-    this.muted = !!m;
+    this.muted = Boolean(m);
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.84, this.ctx.currentTime, 0.03);
+      this.master.gain.setTargetAtTime(this._targetMasterGain(), this.ctx.currentTime, 0.025);
+    }
+  }
+
+  setVolume(v) {
+    const num = Number(v);
+    this.volume = Number.isFinite(num) ? Math.max(0, Math.min(1, num)) : 0.85;
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(this._targetMasterGain(), this.ctx.currentTime, 0.025);
     }
   }
 
@@ -223,89 +302,151 @@ class OrchestraAudio {
     return this.muted;
   }
 
-  _connectToHall(node, reverbAmount = 0.55) {
-    node.connect(this.master);
+  _connectToHall(node, reverbAmount = 0.16, pan = 0.0) {
+    let target = node;
+    if (pan && typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.value = pan;
+      node.connect(panner);
+      target = panner;
+    }
+    target.connect(this.master);
     if (this.reverbSend && reverbAmount > 0) {
       const send = this.ctx.createGain();
-      send.gain.value = this.muted ? 0 : reverbAmount;
-      node.connect(send);
+      send.gain.value = reverbAmount;
+      target.connect(send);
       send.connect(this.reverbSend);
     }
   }
 
-  _playSampleBuffer(buffer, now, durationSec, volume, mix, playbackRate = 1.0, trackList = null) {
+  _trackActiveNode(src, trackSet) {
+    if (!trackSet) return;
+    trackSet.add(src);
+    src.onended = () => {
+      trackSet.delete(src);
+    };
+  }
+
+  _makeStopHandle(pairs) {
+    const ctx = this.ctx;
+    let stopped = false;
+    return {
+      stop(fadeSec = 0.08) {
+        if (stopped || !ctx) return;
+        stopped = true;
+        const now = ctx.currentTime;
+        const fade = Math.max(0.02, fadeSec);
+        for (const { src, env } of pairs) {
+          try {
+            if (env && env.gain) {
+              const cur = Math.max(0.0001, env.gain.value || 0.0001);
+              env.gain.cancelScheduledValues(now);
+              env.gain.setValueAtTime(cur, now);
+              env.gain.exponentialRampToValueAtTime(0.0001, now + fade);
+            }
+            if (src) src.stop(now + fade + 0.02);
+          } catch {
+            // already ended
+          }
+        }
+      },
+    };
+  }
+
+  _findNearestBufferedSample(instrument, targetPitch) {
+    const targetMidi = noteToMidi(targetPitch);
+    if (targetMidi === null) return null;
+    const prefix = `${instrument}:`;
+    let bestBuf = null;
+    let bestRate = 1.0;
+    let bestDiff = Infinity;
+    for (const [key, buf] of this.sampleBuffers.entries()) {
+      if (!key.startsWith(prefix) || !buf) continue;
+      const sampleMidi = noteToMidi(key.slice(prefix.length));
+      if (sampleMidi === null) continue;
+      const diff = Math.abs(targetMidi - sampleMidi);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestBuf = buf;
+        bestRate = Math.pow(2, (targetMidi - sampleMidi) / 12);
+        if (diff === 0) break;
+      }
+    }
+    return bestBuf ? { buffer: bestBuf, playbackRate: bestRate } : null;
+  }
+
+  _playSampleBuffer(buffer, now, durationSec, volume, mix, playbackRate = 1.0, trackSet = null, pan = 0.0) {
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     if (playbackRate !== 1.0) src.playbackRate.setValueAtTime(playbackRate, now);
 
     const env = ctx.createGain();
-    const peak = Math.min(4.8, volume * (mix.gain || 3.5));
+    const peak = Math.min(2.6, volume * (mix.gain || 1.8));
     const attack = mix.attack || 0.008;
-    const release = mix.release || 0.2;
-    const dur = Math.max(0.14, durationSec);
+    const release = mix.release || 0.18;
+    const dur = Math.max(0.10, durationSec);
     const stopAt = Math.min(buffer.duration / playbackRate, dur + release + 0.06);
 
     env.gain.setValueAtTime(0.0001, now);
     env.gain.linearRampToValueAtTime(peak, now + attack);
 
     if (mix.sustainHold) {
-      // Natural acoustic piano decay extending gently past note end
-      const fadeStart = Math.max(now + attack + 0.05, now + dur * 0.85);
+      const fadeStart = Math.max(now + attack + 0.04, now + dur * 0.85);
       env.gain.setValueAtTime(peak, fadeStart);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(dur + release, 0.45));
+      env.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(dur + release, 0.35));
     } else {
-      const holdUntil = Math.max(now + attack + 0.03, now + dur * 0.92);
+      const holdUntil = Math.max(now + attack + 0.02, now + dur * 0.90);
       env.gain.setValueAtTime(peak, holdUntil);
       env.gain.exponentialRampToValueAtTime(0.0001, now + dur + release);
     }
 
     src.connect(env);
-    this._connectToHall(env, mix.reverb ?? 0.52);
+    this._connectToHall(env, mix.reverb ?? 0.16, pan);
     src.start(now);
-    src.stop(now + Math.max(0.18, stopAt + 0.08));
-    if (trackList) trackList.push(src);
-    return true;
+    src.stop(now + Math.max(0.14, stopAt + 0.08));
+    this._trackActiveNode(src, trackSet);
+    return this._makeStopHandle([{ src, env }]);
   }
 
-  playNote(instrument, noteObj, durationSec = 0.45, volume = 0.65, startAt = null, trackList = null) {
+  playNote(instrument, noteObj, durationSec = 0.45, volume = 0.65, startAt = null, trackSet = null) {
     const ctx = this.ensureContext();
-    if (!ctx || this.muted || !noteObj) return;
+    if (!ctx || !noteObj) return NOOP_HANDLE;
     const now = startAt !== null ? startAt : ctx.currentTime;
 
     if (instrument === 'drum-kit') {
-      this._playDrum(noteObj.pitch, now, volume, durationSec, trackList);
-      return;
+      return this._playDrum(noteObj.pitch, now, volume, durationSec, trackSet);
     }
     if (instrument === 'snare-drum') {
-      this._playSnarePart(noteObj.pitch, now, volume, durationSec, trackList);
-      return;
+      return this._playSnarePart(noteObj.pitch, now, volume, durationSec, trackSet);
     }
 
-    // Prefer genuine FluidR3_GM sampled instrument recording
     if (SAMPLED_INSTRUMENTS.has(instrument)) {
       const gn = toGleitzNote(noteObj.pitch);
+      const mix = INSTRUMENT_MIX[instrument] || { gain: 1.7, reverb: 0.16, attack: 0.008, release: 0.18 };
+      const pan = INSTRUMENT_PAN[instrument] || 0.0;
       if (gn) {
         const key = `${instrument}:${gn}`;
         const buf = this.sampleBuffers.get(key);
         if (buf) {
-          const mix = INSTRUMENT_MIX[instrument] || { gain: 1.0, reverb: 0.52, attack: 0.008, release: 0.2 };
-          this._playSampleBuffer(buf, now, durationSec, volume, mix, 1.0, trackList);
-          return;
+          return this._playSampleBuffer(buf, now, durationSec, volume, mix, 1.0, trackSet, pan);
         }
-        // Kick off lazy load in background if user tapped before preload finished
+        // Kick off exact sample decode in background and try nearest loaded pitch-shift immediately
         this._loadSingleSample(instrument, gn);
+        const nearest = this._findNearestBufferedSample(instrument, gn);
+        if (nearest) {
+          return this._playSampleBuffer(nearest.buffer, now, durationSec, volume, mix, nearest.playbackRate, trackSet, pan);
+        }
       }
     }
 
-    // Instant non-blocking warm fallback if a sample is still decoding on first tap
-    this._playFallbackSynth(instrument, noteObj, durationSec, volume, now, trackList);
+    return this._playFallbackSynth(instrument, noteObj, durationSec, volume, now, trackSet);
   }
 
-  _playFallbackSynth(instrument, noteObj, durationSec, volume, now, trackList) {
+  _playFallbackSynth(instrument, noteObj, durationSec, volume, now, trackSet) {
     const ctx = this.ctx;
     const freq = noteObj.freq || 440;
-    if (!freq || freq < 20) return;
+    if (!freq || freq < 20) return NOOP_HANDLE;
 
     const dur = Math.max(0.14, durationSec);
     const out = ctx.createGain();
@@ -313,7 +454,11 @@ class OrchestraAudio {
 
     const osc = ctx.createOscillator();
     const lp = ctx.createBiquadFilter();
-    osc.type = instrument === 'flute' ? 'sine' : instrument === 'violin' || instrument === 'cello' || instrument === 'trombone' ? 'sawtooth' : 'triangle';
+    osc.type = instrument === 'flute'
+      ? 'sine'
+      : instrument === 'violin' || instrument === 'cello' || instrument === 'trombone'
+        ? 'sawtooth'
+        : 'triangle';
     osc.frequency.setValueAtTime(freq, now);
     lp.type = 'lowpass';
     lp.frequency.setValueAtTime(instrument === 'cello' || instrument === 'trombone' ? 950 : 2100, now);
@@ -328,15 +473,16 @@ class OrchestraAudio {
 
     osc.start(now);
     osc.stop(now + dur + 0.16);
-    if (trackList) trackList.push(osc);
+    this._trackActiveNode(osc, trackSet);
+    return this._makeStopHandle([{ src: osc, env: out }]);
   }
 
-  _playSnareHit(now, volume, accent = 1.0, trackList = null) {
+  _playSnareHit(now, volume, accent = 1.0, trackSet = null) {
     const ctx = this.ctx;
     const out = ctx.createGain();
     this._connectToHall(out, 0.38);
+    const pairs = [];
 
-    // Layer crisp acoustic snare-wire burst + warm drum shell resonance
     if (this.noiseBuffer) {
       const src = ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
@@ -359,10 +505,10 @@ class OrchestraAudio {
       g.connect(out);
       src.start(now);
       src.stop(now + 0.19);
-      if (trackList) trackList.push(src);
+      this._trackActiveNode(src, trackSet);
+      pairs.push({ src, env: g });
     }
 
-    // Acoustic drum shell punch (FluidR3 taiko pitched up cleanly, or resonant membrane fallback)
     const taiko = this.sampleBuffers.get('taiko_drum:E2');
     if (taiko) {
       const s = ctx.createBufferSource();
@@ -375,7 +521,8 @@ class OrchestraAudio {
       sg.connect(out);
       s.start(now);
       s.stop(now + 0.13);
-      if (trackList) trackList.push(s);
+      this._trackActiveNode(s, trackSet);
+      pairs.push({ src: s, env: sg });
     } else {
       const body = ctx.createOscillator();
       const bg = ctx.createGain();
@@ -388,187 +535,252 @@ class OrchestraAudio {
       bg.connect(out);
       body.start(now);
       body.stop(now + 0.11);
-      if (trackList) trackList.push(body);
+      this._trackActiveNode(body, trackSet);
+      pairs.push({ src: body, env: bg });
     }
+    return this._makeStopHandle(pairs);
   }
 
-  _playSnarePart(type, now, volume, durationSec = 0.4, trackList = null) {
+  _playSnarePart(type, now, volume, durationSec = 0.4, trackSet = null) {
+    const code = type === 'ROLL' ? '41' : type === 'FLAM' ? '40' : type === 'RIM' ? '39' : '38';
+    const buf = this.sampleBuffers.get(`snare-drum:${code}`);
+    if (buf) {
+      const dur = code === '41' ? Math.max(0.25, durationSec) : buf.duration;
+      return this._playSampleBuffer(
+        buf, now, dur, volume,
+        { gain: 0.92, reverb: 0.14, attack: 0.002, release: 0.18, sustainHold: code === '41' },
+        1.0, trackSet, INSTRUMENT_PAN['snare-drum']
+      );
+    }
     const ctx = this.ctx;
     if (type === 'ROLL') {
       const steps = Math.max(5, Math.min(12, Math.round(durationSec / 0.068)));
       const dt = durationSec / steps;
+      const handles = [];
       for (let i = 0; i < steps; i++) {
         const amp = i === steps - 1 ? 1.05 : 0.44 + (i / steps) * 0.48;
-        this._playSnareHit(now + i * dt, volume * 0.88, amp, trackList);
+        handles.push(this._playSnareHit(now + i * dt, volume * 0.88, amp, trackSet));
       }
-    } else if (type === 'RIM') {
+      return {
+        stop(fadeSec = 0.06) {
+          for (const h of handles) h.stop(fadeSec);
+        },
+      };
+    }
+    if (type === 'RIM') {
       const wb = this.sampleBuffers.get('woodblock:G5');
       if (wb) {
-        this._playSampleBuffer(
+        return this._playSampleBuffer(
           wb,
           now,
           0.14,
           volume * 0.72,
           { gain: 1.0, reverb: 0.34, attack: 0.002, release: 0.12 },
           1.15,
-          trackList
+          trackSet
         );
-      } else {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(920, now);
-        osc.frequency.exponentialRampToValueAtTime(480, now + 0.035);
-        g.gain.setValueAtTime(volume * 0.36, now);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
-        osc.connect(g);
-        this._connectToHall(g, 0.25);
-        osc.start(now);
-        osc.stop(now + 0.065);
-        if (trackList) trackList.push(osc);
       }
-    } else if (type === 'FLAM') {
-      this._playSnareHit(now, volume * 0.56, 0.72, trackList);
-      this._playSnareHit(now + 0.028, volume, 1.08, trackList);
-    } else {
-      this._playSnareHit(now, volume, 1.0, trackList);
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(920, now);
+      osc.frequency.exponentialRampToValueAtTime(480, now + 0.035);
+      g.gain.setValueAtTime(volume * 0.36, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+      osc.connect(g);
+      this._connectToHall(g, 0.25);
+      osc.start(now);
+      osc.stop(now + 0.065);
+      this._trackActiveNode(osc, trackSet);
+      return this._makeStopHandle([{ src: osc, env: g }]);
     }
+    if (type === 'FLAM') {
+      const h1 = this._playSnareHit(now, volume * 0.56, 0.72, trackSet);
+      const h2 = this._playSnareHit(now + 0.028, volume, 1.08, trackSet);
+      return {
+        stop(fadeSec = 0.06) {
+          h1.stop(fadeSec);
+          h2.stop(fadeSec);
+        },
+      };
+    }
+    return this._playSnareHit(now, volume, 1.0, trackSet);
   }
 
-  _playDrum(type, now, volume, durationSec = 0.4, trackList = null) {
+  _playDrum(type, now, volume, _durationSec = 0.4, trackSet = null) {
+    const code = type === 'KICK' ? '36' : type === 'SNARE' ? '38' : type === 'HIHAT' ? '42' : type === 'CRASH' ? '49' : null;
+    if (code) {
+      const buf = this.sampleBuffers.get(`drum-kit:${code}`);
+      if (buf) {
+        return this._playSampleBuffer(
+          buf, now, buf.duration, volume,
+          { gain: 0.94, reverb: type === 'CRASH' ? 0.18 : 0.12, attack: 0.002, release: 0.24 },
+          1.0, trackSet, INSTRUMENT_PAN['drum-kit']
+        );
+      }
+    }
     const ctx = this.ctx;
     if (type === 'KICK') {
       const timp = this.sampleBuffers.get('taiko_drum:C2') || this.sampleBuffers.get('timpani:C2');
       if (timp) {
-        this._playSampleBuffer(
+        return this._playSampleBuffer(
           timp,
           now,
           0.26,
           volume * 0.92,
           { gain: 1.15, reverb: 0.26, attack: 0.002, release: 0.22 },
           0.78,
-          trackList
+          trackSet
         );
-      } else {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(140, now);
-        osc.frequency.exponentialRampToValueAtTime(44, now + 0.16);
-        g.gain.setValueAtTime(volume * 0.74, now);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
-        osc.connect(g);
-        this._connectToHall(g, 0.22);
-        osc.start(now);
-        osc.stop(now + 0.26);
-        if (trackList) trackList.push(osc);
       }
-    } else if (type === 'SNARE') {
-      this._playSnareHit(now, volume, 1.0, trackList);
-    } else {
-      const isCrash = type === 'CRASH';
-      if (this.noiseBuffer) {
-        const src = ctx.createBufferSource();
-        src.buffer = this.noiseBuffer;
-        const hp = ctx.createBiquadFilter();
-        hp.type = 'highpass';
-        hp.frequency.value = isCrash ? 3000 : 5800;
-        const peak = ctx.createBiquadFilter();
-        peak.type = 'peaking';
-        peak.frequency.value = isCrash ? 6400 : 8800;
-        peak.Q.value = 1.4;
-        peak.gain.value = 4.5;
-
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(volume * (isCrash ? 0.36 : 0.24), now + 0.004);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + (isCrash ? 0.65 : 0.085));
-        src.connect(hp);
-        hp.connect(peak);
-        peak.connect(g);
-        this._connectToHall(g, isCrash ? 0.5 : 0.22);
-        src.start(now);
-        src.stop(now + (isCrash ? 0.68 : 0.11));
-        if (trackList) trackList.push(src);
-      }
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(44, now + 0.16);
+      g.gain.setValueAtTime(volume * 0.74, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      osc.connect(g);
+      this._connectToHall(g, 0.22);
+      osc.start(now);
+      osc.stop(now + 0.26);
+      this._trackActiveNode(osc, trackSet);
+      return this._makeStopHandle([{ src: osc, env: g }]);
     }
+    if (type === 'SNARE') {
+      return this._playSnareHit(now, volume, 1.0, trackSet);
+    }
+    const isCrash = type === 'CRASH';
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = isCrash ? 3000 : 5800;
+      const peak = ctx.createBiquadFilter();
+      peak.type = 'peaking';
+      peak.frequency.value = isCrash ? 6400 : 8800;
+      peak.Q.value = 1.4;
+      peak.gain.value = 4.5;
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(volume * (isCrash ? 0.36 : 0.24), now + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + (isCrash ? 0.65 : 0.085));
+      src.connect(hp);
+      hp.connect(peak);
+      peak.connect(g);
+      this._connectToHall(g, isCrash ? 0.5 : 0.22);
+      src.start(now);
+      src.stop(now + (isCrash ? 0.68 : 0.11));
+      this._trackActiveNode(src, trackSet);
+      return this._makeStopHandle([{ src, env: g }]);
+    }
+    return NOOP_HANDLE;
   }
 
-  // Pleasant acoustic UI & reward cues (prefers real piano sample if loaded!)
   playUI(kind = 'tap') {
     const ctx = this.ensureContext();
     if (!ctx || this.muted) return;
     const now = ctx.currentTime;
 
-    if (kind === 'tap') {
-      const wb = this.sampleBuffers.get('woodblock:C5');
+    const pianoTap = (pitch, delay = 0, vol = 0.22, dur = 0.20) => {
+      const buf = this.sampleBuffers.get(`piano:${pitch}`);
+      if (buf) {
+        this._playSampleBuffer(buf, now + delay, dur, vol, { gain: 1.5, reverb: 0.12, attack: 0.003, release: 0.28, sustainHold: true }, 1.0, null, 0.0);
+        return true;
+      }
+      return false;
+    };
+
+    if (kind === 'start') {
+      // Quiet single woodblock cue instead of synthetic harp arpeggio before gameplay.
+      const wb = this.sampleBuffers.get('ui_fx:77');
       if (wb) {
-        this._playSampleBuffer(wb, now, 0.08, 0.18, { gain: 0.7, reverb: 0.18, attack: 0.002, release: 0.08 }, 1.25);
+        this._playSampleBuffer(wb, now, 0.09, 0.14, { gain: 0.85, reverb: 0.04, attack: 0.002, release: 0.05 }, 1.0);
+      }
+      return;
+    }
+    if (kind === 'tap') {
+      if (pianoTap('E4', 0, 0.14, 0.14)) return;
+      const wb = this.sampleBuffers.get('ui_fx:77') || this.sampleBuffers.get('woodblock:C5');
+      if (wb) {
+        this._playSampleBuffer(wb, now, 0.07, 0.12, { gain: 0.72, reverb: 0.04, attack: 0.002, release: 0.04 }, 1.15);
         return;
       }
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(520, now);
-      osc.frequency.exponentialRampToValueAtTime(760, now + 0.055);
-      g.gain.setValueAtTime(0.09, now);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+      osc.frequency.exponentialRampToValueAtTime(640, now + 0.035);
+      g.gain.setValueAtTime(0.05, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
       osc.connect(g);
       g.connect(this.master);
       osc.start(now);
-      osc.stop(now + 0.095);
+      osc.stop(now + 0.07);
     } else if (kind === 'claim' || kind === 'coin') {
-      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-        const t = now + i * 0.065;
+      if (pianoTap('G4', 0, 0.18, 0.18) && pianoTap('C5', 0.075, 0.19, 0.24)) return;
+      ['G4', 'C5'].forEach((p, i) => {
+        const f = i === 0 ? 392 : 523.25;
+        const t = now + i * 0.075;
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
-        osc.type = 'triangle';
+        osc.type = 'sine';
         osc.frequency.setValueAtTime(f, t);
         g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(0.15, t + 0.014);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+        g.gain.linearRampToValueAtTime(0.08, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
         osc.connect(g);
-        this._connectToHall(g, 0.38);
+        this._connectToHall(g, 0.12);
         osc.start(t);
-        osc.stop(t + 0.36);
+        osc.stop(t + 0.26);
       });
     } else if (kind === 'miss') {
+      const wb = this.sampleBuffers.get('ui_fx:77');
+      if (wb) {
+        this._playSampleBuffer(wb, now, 0.10, 0.16, { gain: 0.80, reverb: 0.02, attack: 0.002, release: 0.05 }, 0.65);
+        return;
+      }
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(165, now);
-      osc.frequency.linearRampToValueAtTime(125, now + 0.12);
-      g.gain.setValueAtTime(0.13, now);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+      osc.frequency.linearRampToValueAtTime(125, now + 0.10);
+      g.gain.setValueAtTime(0.09, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
       osc.connect(g);
       g.connect(this.master);
       osc.start(now);
-      osc.stop(now + 0.15);
-    } else if (kind === 'fanfare') {
-      [392, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      osc.stop(now + 0.13);
+    } else if (kind === 'fanfare' || kind === 'perfect') {
+      const seq = kind === 'perfect' ? [['C4', 523.25], ['E4', 659.25], ['G4', 783.99], ['C4', 1046.5]] : [['C4', 523.25], ['E4', 659.25], ['G4', 783.99]];
+      seq.forEach(([p, f], i) => {
+        if (pianoTap(p, i * 0.09, 0.18, 0.34)) return;
         const t = now + i * 0.09;
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
-        osc.type = 'triangle';
+        osc.type = 'sine';
         osc.frequency.setValueAtTime(f, t);
         g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(0.17, t + 0.018);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.56);
+        g.gain.linearRampToValueAtTime(0.075, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
         osc.connect(g);
-        this._connectToHall(g, 0.46);
+        this._connectToHall(g, 0.14);
         osc.start(t);
-        osc.stop(t + 0.58);
+        osc.stop(t + 0.36);
       });
     }
   }
 
-  // Sample-accurate aligned ensemble of unlocked parts (awaits sample decode first!)
-  playEnsemble(piece, unlockedInstruments, onNoteCallback, onEndCallback) {
+  // Lookahead scheduler (0.25s window) aligned ensemble player with optional seamless looping
+  playEnsemble(piece, unlockedInstruments, onNoteCallback, onEndCallback, options = {}) {
     this.stopEnsemble();
     if (!piece || !unlockedInstruments || unlockedInstruments.length === 0) return false;
     const ctx = this.ensureContext();
     if (!ctx) return false;
 
+    const loop = Boolean(options && options.loop);
     this.ensemblePlaying = true;
     const myToken = ++this.ensembleToken;
 
@@ -576,39 +788,72 @@ class OrchestraAudio {
       if (!this.ensemblePlaying || myToken !== this.ensembleToken) return;
 
       const secPerBeat = 60 / piece.bpm;
-      const startOrigin = ctx.currentTime + 0.08;
-      const firstBeat = 2; // every track aligns from beat 2
+      const firstBeat = 2;
+      const events = [];
       let maxEndSec = 0;
-
-      // Balanced multi-voice orchestral gain
-      const voiceVol = unlockedInstruments.length >= 4 ? 0.42 : unlockedInstruments.length === 3 ? 0.48 : 0.56;
 
       for (const inst of unlockedInstruments) {
         const notes = piece.tracks[inst] || [];
         for (const n of notes) {
           const relSec = Math.max(0, (n.beat - firstBeat) * secPerBeat);
           const durSec = n.dur * secPerBeat;
-          maxEndSec = Math.max(maxEndSec, relSec + durSec + 0.45);
-
-          this.playNote(inst, n, durSec, voiceVol, startOrigin + relSec, this.ensembleNodes);
-
-          if (onNoteCallback) {
-            const t = setTimeout(() => {
-              if (this.ensemblePlaying && myToken === this.ensembleToken) onNoteCallback(inst, n);
-            }, Math.round(relSec * 1000));
-            this.ensembleTimers.push(t);
-          }
+          maxEndSec = Math.max(maxEndSec, relSec + durSec + 0.35);
+          events.push({ relSec, durSec, inst, note: n });
         }
       }
-
-      const totalPieceSec = Math.max(maxEndSec, (piece.totalBeats - firstBeat) * secPerBeat + 0.45);
-      const endTimer = setTimeout(() => {
-        if (myToken !== this.ensembleToken) return;
+      events.sort((a, b) => a.relSec - b.relSec);
+      if (events.length === 0) {
         this.ensemblePlaying = false;
-        this.ensembleNodes = [];
         if (onEndCallback) onEndCallback();
-      }, Math.round(totalPieceSec * 1000) + 180);
-      this.ensembleTimers.push(endTimer);
+        return;
+      }
+
+      const cycleDuration = Math.max(maxEndSec, (piece.totalBeats - firstBeat) * secPerBeat + 0.45);
+      const voiceVol = unlockedInstruments.length >= 4 ? 0.42 : unlockedInstruments.length === 3 ? 0.48 : 0.56;
+      const LOOKAHEAD_SEC = 0.25;
+
+      let cycleOrigin = ctx.currentTime + 0.08;
+      let cursor = 0;
+
+      const tick = () => {
+        if (!this.ensemblePlaying || myToken !== this.ensembleToken) return;
+        const now = ctx.currentTime;
+        const horizon = now + LOOKAHEAD_SEC;
+
+        while (cursor < events.length) {
+          const ev = events[cursor];
+          const evTime = cycleOrigin + ev.relSec;
+          if (evTime > horizon) break;
+
+          const startAt = Math.max(now + 0.005, evTime);
+          this.playNote(ev.inst, ev.note, ev.durSec, voiceVol, startAt, this.ensembleNodes);
+
+          if (onNoteCallback) {
+            const delayMs = Math.max(0, Math.round((startAt - now) * 1000));
+            const t = setTimeout(() => {
+              this.ensembleTimers.delete(t);
+              if (this.ensemblePlaying && myToken === this.ensembleToken) {
+                onNoteCallback(ev.inst, ev.note);
+              }
+            }, delayMs);
+            this.ensembleTimers.add(t);
+          }
+          cursor++;
+        }
+
+        if (cursor >= events.length && now >= cycleOrigin + cycleDuration) {
+          if (loop) {
+            cycleOrigin = Math.max(cycleOrigin + cycleDuration, now + 0.08);
+            cursor = 0;
+          } else {
+            this.stopEnsemble();
+            if (onEndCallback) onEndCallback();
+          }
+        }
+      };
+
+      tick();
+      this.ensembleSchedulerId = setInterval(tick, 55);
     });
 
     return true;
@@ -617,14 +862,20 @@ class OrchestraAudio {
   stopEnsemble() {
     this.ensemblePlaying = false;
     this.ensembleToken++;
+    if (this.ensembleSchedulerId) {
+      clearInterval(this.ensembleSchedulerId);
+      this.ensembleSchedulerId = null;
+    }
     for (const t of this.ensembleTimers) clearTimeout(t);
-    this.ensembleTimers = [];
+    this.ensembleTimers.clear();
     for (const node of this.ensembleNodes) {
       try {
         node.stop();
-      } catch {}
+      } catch {
+        // already stopped
+      }
     }
-    this.ensembleNodes = [];
+    this.ensembleNodes.clear();
   }
 }
 

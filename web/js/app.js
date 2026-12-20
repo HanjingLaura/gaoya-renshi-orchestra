@@ -5,28 +5,33 @@
 import {
   AVATAR_OPTIONS,
   COSTUMES,
+  COSTUME_SLOTS,
+  DEFAULT_EQUIPPED,
+  DEFAULT_SETTINGS,
   INSTRUMENTS,
-  PENGUIN_ANCHORS,
+  PERFORMANCE_THEMES,
   PIECES,
+  STAGE_AURAS,
   TASKS,
   countUnlockedParts,
-  getPenguinSprite,
+  getAuraById,
+  getClearedParts,
   getPieceTotalStars,
+  getThemeById,
   isPartPlayable,
   isPieceComplete,
   isPieceUnlocked,
+  paperdollInstKey,
 } from './data.js';
 import { audio } from './audio.js';
-import { storage } from './storage.js';
-import { PlayEngine } from './play-engine.js';
+import { assetURL } from './assets.js';
+import { storage, sanitizeEquipped, isDefaultEquipped } from './storage.js';
+import { PlayEngine, getVenueImage } from './play-engine.js';
+import { WINDOWS } from './play-score.js';
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-
-const TREBLE_CLEF_SVG = `
-  <svg class="staff-clef-svg" viewBox="0 0 40 76" aria-hidden="true">
-    <path d="M23 68c-4.8 0-8-2.8-8-6.4 0-3.2 2.4-5.4 5.3-5.4 2.5 0 4.4 1.8 4.4 4.1 0 2-1.3 3.4-3.1 3.7.8.9 1.9 1.2 3.2.8 2.4-.7 3.6-3.2 3.1-7.2L22.2 14.5C21.3 8.8 19.6 5.5 17.8 5.5c-1.8 0-3.3 3.4-3.3 8.2 0 4.9 1.8 9.8 3.9 14.5-6.6 4.4-11.2 9.8-11.2 16.5 0 6.8 5.3 11.8 12.2 11.8 6.5 0 11.4-4.5 11.4-10.7 0-5.7-4.1-9.8-9.6-9.8-4.4 0-7.7 2.8-7.7 6.8 0 2.9 1.8 5.1 4.4 5.8-1.1-1.3-1.5-2.7-1-4.3.6-2 2.4-3.3 4.5-3.3 3.2 0 5.6 2.5 5.6 6.1 0 4.1-3.3 6.9-7.8 6.9-5.2 0-8.9-3.9-8.9-9.1 0-4.9 3.3-9 9.1-12.7l3 16.4c.7 4.4-.5 9.2-5 10.3" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>
-  </svg>
-`;
 
 const state = {
   user: null,
@@ -35,68 +40,93 @@ const state = {
   selectedAvatar: 'flute',
   currentPieceId: 'twinkle',
   currentInstrumentId: 'flute',
+  levelsSelectedInstId: 'flute',
+  levelsAutoPreview: false,
+  difficulty: 0,
+  demo: false,
   lastResult: null,
-  selectedCostumeId: 'bowtie',
-  previewUnownedCostume: false,
+  shopTab: 'costumes', // 'costumes' | 'themes' | 'auras'
+  costumeSlotTab: 'outfit', // 'outfit' | 'head' | 'face' | 'back'
+  selectedCostumeId: 'outfit_classic',
+  selectedThemeId: 'theme_classic',
+  selectedAuraId: 'aura_none',
+  costumePreviewInst: null,
+  previewUnowned: false,
   openFolioFriendUsername: null,
+  playLoadToken: 0,
 };
 
 let playEngine = null;
+let eqRafId = null;
+let resultAnimRaf = null;
+let resultStarTimers = [];
 
 // ============================================================================
-// Helper: Build a pixel-calibrated dressed 3D penguin DOM block
-// Uses a tight aspect-ratio sprite box so costumes sit identically everywhere
-// (Start avatar, Stage musicians, Costumes pedestal, Result flanks, Photo wall)
+// Viewport 16:9 Aspect-Locked Scaling (Fixed 1280x720 Stage Frame)
 // ============================================================================
-function renderDressedPenguin(container, instrumentId, equipped = {}) {
-  const inst = INSTRUMENTS[instrumentId] || INSTRUMENTS.flute;
-  const anchors = PENGUIN_ANCHORS[inst.id] || PENGUIN_ANCHORS.flute;
-  const eq = equipped || {};
+function updateStageScale() {
+  const frame = document.getElementById('stage-frame');
+  if (!frame) return;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const portrait = vh > vw;
+  const scale = portrait ? Math.min(vh / 1280, vw / 720) : Math.min(vw / 1280, vh / 720);
+  frame.classList.toggle('rotated', portrait);
+  frame.style.transform = (portrait ? 'rotate(90deg) ' : '') + 'scale(' + scale + ')';
+}
+
+// ============================================================================
+// Unified 9-Layer 1:1 2D Paper-Doll Renderer (identical stack to Godot)
+// ============================================================================
+function renderDressedPenguin(container, instrumentId, equipped = {}, options = {}) {
+  if (!container) return;
+  const inst = instrumentId ? (INSTRUMENTS[instrumentId] || INSTRUMENTS.flute) : null;
+  const instKey = inst ? paperdollInstKey(inst.id) : '';
+  const eq = equipped && typeof equipped === 'object' ? equipped : {};
+  const outfit = eq.outfit || DEFAULT_EQUIPPED.outfit;
+  const head = eq.head || DEFAULT_EQUIPPED.head;
+  const face = eq.face || DEFAULT_EQUIPPED.face;
+  const back = eq.back || '';
   container.innerHTML = '';
 
   const wrap = document.createElement('div');
   wrap.className = 'dressed-penguin';
+  if (inst) wrap.dataset.instrument = inst.id;
+
+  if (options.auraId && options.auraId !== 'aura_none') {
+    const auraRing = document.createElement('div');
+    auraRing.className = `penguin-inline-aura ${options.auraId}`;
+    wrap.appendChild(auraRing);
+  }
 
   const spriteBox = document.createElement('div');
   spriteBox.className = 'penguin-sprite-box';
-  spriteBox.style.aspectRatio = String(inst.aspect || 0.75);
 
-  const base = document.createElement('img');
-  base.className = 'penguin-base-img';
-  base.src = getPenguinSprite(inst.id, eq);
-  base.alt = inst.name;
-  spriteBox.appendChild(base);
+  const layerPaths = [
+    back && `assets/paperdoll/${back}.png`,
+    outfit !== 'outfit_classic' && `assets/paperdoll/${outfit}_back.png`,
+    instKey === 'trombone' && 'assets/paperdoll/inst_trombone_back.png',
+    instKey ? 'assets/paperdoll/body_torso.png' : 'assets/paperdoll/body_base.png',
+    `assets/paperdoll/${outfit}_front.png`,
+    face && `assets/paperdoll/${face}.png`,
+    head && `assets/paperdoll/${head}.png`,
+    instKey && `assets/paperdoll/inst_${instKey}_front.png`,
+  ].filter(Boolean);
 
-  const layers = [
-    { key: 'scarf', z: 3, src: 'assets/costumes/scarf.png' },
-    { key: 'bowtie', z: 4, src: 'assets/costumes/bowtie.png' },
-    { key: 'monocle', z: 5, src: 'assets/costumes/monocle.png' },
-    { key: 'baton', z: 5, src: 'assets/costumes/baton.png' },
-    { key: 'hat', z: 6, src: 'assets/costumes/hat.png' },
-  ];
-
-  for (const layer of layers) {
-    if (!eq[layer.key]) continue;
-    const a = anchors[layer.key];
-    if (!a) continue;
+  layerPaths.forEach((path, idx) => {
     const img = document.createElement('img');
-    img.className = `costume-layer c-${layer.key}`;
-    img.src = layer.src;
-    img.alt = '';
-    img.style.left = `${(a.x * 100).toFixed(2)}%`;
-    img.style.top = `${(a.y * 100).toFixed(2)}%`;
-    img.style.height = `${(a.h * 100).toFixed(2)}%`;
-    img.style.width = 'auto';
-    img.style.zIndex = String(layer.z);
-    img.style.transform = `translate(-50%, -50%) rotate(${a.rot || 0}deg)`;
+    img.className = path.includes('body_') ? 'paperdoll-layer penguin-base-img' : 'paperdoll-layer';
+    img.style.zIndex = String(idx + 1);
+    img.src = assetURL(path);
+    img.alt = path.includes('body_') && inst ? inst.name : '';
     spriteBox.appendChild(img);
-  }
+  });
 
   wrap.appendChild(spriteBox);
   container.appendChild(wrap);
 }
 
-function showBannerToast(elId, msg, durationMs = 2200) {
+function showBannerToast(elId, msg, durationMs = 2400) {
   const el = document.getElementById(elId);
   if (!el) return;
   el.textContent = msg;
@@ -112,9 +142,76 @@ function updateCoinsUI() {
   });
 }
 
+function syncAudioSettingsFromUser() {
+  const s = (state.user && state.user.settings) || DEFAULT_SETTINGS;
+  audio.setVolume(s.volume);
+  audio.setMuted(Boolean(s.muted));
+  syncMuteButtons();
+}
+
+function syncMuteButtons() {
+  const muted = audio.muted;
+  document.querySelectorAll('.btn-mute-global').forEach((btn) => {
+    btn.classList.toggle('muted', muted);
+    btn.innerHTML = muted ? '<svg><use href="#mute"/></svg>' : '<svg><use href="#sound"/></svg>';
+    btn.title = muted ? '取消静音' : '静音';
+    btn.setAttribute('aria-label', btn.title);
+  });
+}
+
 function hasClaimableTasks() {
   if (!state.user) return false;
   return TASKS.some((t) => !state.user.claimedTasks[t.id] && t.getProgress(state.user) >= t.target);
+}
+
+function getUserTotalStars(user) {
+  if (!user) return { earned: 0, max: 0 };
+  let earned = 0;
+  let max = 0;
+  for (const piece of PIECES) {
+    earned += getPieceTotalStars(user, piece.id);
+    max += piece.instruments.length * 3;
+  }
+  return { earned, max };
+}
+
+function stopEqLoop() {
+  if (eqRafId) {
+    cancelAnimationFrame(eqRafId);
+    eqRafId = null;
+  }
+  document.querySelectorAll('.mini-eq-bars, .stage-eq-bars').forEach(bar => bar.classList.remove('active'));
+}
+
+function startEqLoop(containerId) {
+  stopEqLoop();
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  if (reducedMotion.matches) return;
+  container.classList.add('active');
+  const bars = Array.from(container.querySelectorAll('span'));
+  const step = () => {
+    if (!audio.ensemblePlaying) {
+      stopEqLoop();
+      return;
+    }
+    const vals = audio.getSpectrumBars(bars.length);
+    bars.forEach((b, idx) => {
+      const v = Math.max(0.18, Math.min(1.0, (vals[idx] || 0) * 1.35 + 0.14 * Math.abs(Math.sin(performance.now() * 0.006 + idx))));
+      b.style.transform = `scaleY(${v.toFixed(2)})`;
+    });
+    eqRafId = requestAnimationFrame(step);
+  };
+  eqRafId = requestAnimationFrame(step);
+}
+
+function stopResultAnimations() {
+  if (resultAnimRaf) {
+    cancelAnimationFrame(resultAnimRaf);
+    resultAnimRaf = null;
+  }
+  for (const t of resultStarTimers) clearTimeout(t);
+  resultStarTimers = [];
 }
 
 // ============================================================================
@@ -122,11 +219,28 @@ function hasClaimableTasks() {
 // ============================================================================
 function showScreen(name) {
   audio.stopEnsemble();
+  stopEqLoop();
+  stopResultAnimations();
+  state.playLoadToken++;
+
   if (state.screen === 'play' && name !== 'play' && playEngine) {
     playEngine.stop();
   }
 
+  if (name !== 'levels') state.levelsAutoPreview = false;
+  if (name !== 'play') state.demo = false;
+  if (name === 'start') {
+    state.difficulty = 0;
+    const choice = state.user?.lastPerformance;
+    if (state.screen === 'login' || !isPieceUnlocked(state.user, PIECES.find(p => p.id === state.currentPieceId))) {
+      state.currentPieceId = choice?.pieceId || PIECES[0].id;
+      state.levelsSelectedInstId = choice?.instrumentId || PIECES[0].instruments[0];
+    }
+  }
   state.screen = name;
+  document.getElementById('screen-costumes')?.style.removeProperty('--venue');
+  document.getElementById('stage-frame').style.setProperty('--venue',
+    'url("' + new URL(getVenueImage(state.user?.equippedTheme), document.baseURI).href + '")');
   document.querySelectorAll('.screen').forEach((sec) => {
     sec.classList.toggle('active', sec.dataset.screen === name);
   });
@@ -134,20 +248,29 @@ function showScreen(name) {
   document.getElementById('profile-popover')?.classList.add('hidden');
   document.getElementById('friend-folio-modal')?.classList.add('hidden');
   document.getElementById('add-friend-modal')?.classList.add('hidden');
+  document.getElementById('modal-pause')?.classList.add('hidden');
+  document.getElementById('play-loading-chip')?.classList.add('hidden');
   document.getElementById('costume-toast')?.classList.add('hidden');
   document.getElementById('stage-toast')?.classList.add('hidden');
   document.getElementById('levels-toast')?.classList.add('hidden');
 
   updateCoinsUI();
+  syncMuteButtons();
 
-  if (name === 'start') renderStartScreen();
+  if (name === 'login') {
+    document.getElementById('tab-login').click();
+    renderLoginQuickAccounts();
+  }
+  else if (name === 'start') renderStartScreen();
   else if (name === 'levels') renderLevelsScreen();
   else if (name === 'stage') renderStageScreen();
   else if (name === 'costumes') {
-    state.previewUnownedCostume = false;
+    state.previewUnowned = true;
+    state.costumePreviewInst = state.user?.avatar || 'flute';
+    state.selectedThemeId = state.user.equippedTheme;
+    state.selectedAuraId = state.user.equippedAura;
     renderCostumesScreen();
-  }
-  else if (name === 'tasks') renderTasksScreen();
+  } else if (name === 'tasks') renderTasksScreen();
   else if (name === 'friends') renderFriendsScreen();
   else if (name === 'result') renderResultScreen();
 }
@@ -155,6 +278,53 @@ function showScreen(name) {
 // ============================================================================
 // 1. Login / Register Controller
 // ============================================================================
+function renderLoginAvatarPreview() {
+  const opt = AVATAR_OPTIONS.find((a) => a.id === state.selectedAvatar) || AVATAR_OPTIONS[0];
+  renderDressedPenguin(document.getElementById('login-avatar-preview'), opt.id, {});
+  const lbl = document.getElementById('login-avatar-label');
+  if (lbl) lbl.textContent = opt.label;
+}
+
+function renderLoginQuickAccounts() {
+  const accounts = storage.getAccounts();
+  const keys = Object.keys(accounts);
+  const wrap = document.getElementById('quick-accounts-wrap');
+  const list = document.getElementById('quick-accounts-list');
+  if (!wrap || !list) return;
+  list.innerHTML = '';
+
+  if (keys.length === 0) {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  for (const uname of keys) {
+    const acc = accounts[uname];
+    if (!acc) continue;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'quick-acc-chip';
+    chip.textContent = acc.nickname || uname;
+    chip.addEventListener('click', () => {
+      audio.ensureContext();
+      audio.playUI('tap');
+      document.getElementById('input-username').value = uname;
+      if (!acc.password) {
+        const res = storage.login({ username: uname, password: '' });
+        if (res.ok) {
+          state.user = res.user;
+          syncAudioSettingsFromUser();
+          showScreen('start');
+          return;
+        }
+      }
+      document.getElementById('tab-login').click();
+      document.getElementById('input-password').focus();
+    });
+    list.appendChild(chip);
+  }
+}
+
 function initLoginScreen() {
   const picker = document.getElementById('avatar-picker');
   picker.innerHTML = '';
@@ -163,52 +333,40 @@ function initLoginScreen() {
     btn.type = 'button';
     btn.className = 'avatar-option' + (opt.id === state.selectedAvatar ? ' selected' : '');
     btn.title = opt.label;
-    btn.innerHTML = `<img src="${opt.sprite}" alt="${opt.label}" />`;
+    const img = document.createElement('img');
+    img.src = assetURL(opt.sprite);
+    img.alt = opt.label;
+    btn.appendChild(img);
     btn.addEventListener('click', () => {
       audio.playUI('tap');
       state.selectedAvatar = opt.id;
       picker.querySelectorAll('.avatar-option').forEach((el) => el.classList.remove('selected'));
       btn.classList.add('selected');
+      renderLoginAvatarPreview();
     });
     picker.appendChild(btn);
   }
+  renderLoginAvatarPreview();
 
   const tabLogin = document.getElementById('tab-login');
   const tabRegister = document.getElementById('tab-register');
-  const btnToggle = document.getElementById('btn-auth-toggle');
-
   const setMode = (mode) => {
     state.authMode = mode;
     const isReg = mode === 'register';
     tabLogin.classList.toggle('active', !isReg);
     tabRegister.classList.toggle('active', isReg);
     document.getElementById('group-nickname').classList.toggle('hidden', !isReg);
-    document.getElementById('group-avatar').classList.toggle('hidden', !isReg);
-    document.getElementById('login-welcome-emblem')?.classList.toggle('hidden', isReg);
-    const submitBtn = document.getElementById('btn-auth-submit');
-    const stampText = submitBtn?.querySelector('.wax-stamp-text');
-    if (stampText) stampText.textContent = isReg ? '题名入团' : '启幕登台';
-    else if (submitBtn) submitBtn.textContent = isReg ? '题名入团' : '启幕登台';
-    btnToggle.textContent = isReg ? '‹ 返回首席入席' : '翻页题名入团';
-    document.getElementById('login-hint').textContent = isReg
-      ? '已有名帖席位？'
-      : '初赴金色大厅？';
-    const leafTitle = document.getElementById('login-leaf-title');
-    const leafKicker = document.getElementById('login-leaf-kicker');
-    const leafEpi = document.getElementById('login-leaf-epigraph');
-    if (leafTitle) leafTitle.textContent = isReg ? '新乐手题名' : '首席入席';
-    if (leafKicker) leafKicker.textContent = isReg ? 'REGISTER · 维也纳金色大厅' : 'INVITATION · 维也纳金色大厅';
-    if (leafEpi) leafEpi.textContent = isReg
-      ? '择一高雅形象并题名登台，即刻排练。'
-      : '管风琴与四部乐谱业已就绪，静候登台。';
+    document.getElementById('auth-submit-text').textContent = isReg ? '创建乐手' : '登录';
     document.getElementById('login-error').textContent = '';
   };
 
-  tabLogin.addEventListener('click', () => { audio.playUI('tap'); setMode('login'); });
-  tabRegister.addEventListener('click', () => { audio.playUI('tap'); setMode('register'); });
-  btnToggle.addEventListener('click', () => {
+  tabLogin.addEventListener('click', () => {
     audio.playUI('tap');
-    setMode(state.authMode === 'login' ? 'register' : 'login');
+    setMode('login');
+  });
+  tabRegister.addEventListener('click', () => {
+    audio.playUI('tap');
+    setMode('register');
   });
 
   document.getElementById('login-form').addEventListener('submit', (e) => {
@@ -231,13 +389,16 @@ function initLoginScreen() {
 
     errEl.textContent = '';
     state.user = res.user;
+    syncAudioSettingsFromUser();
     audio.playUI('claim');
     showScreen('start');
   });
+
+  renderLoginQuickAccounts();
 }
 
 // ============================================================================
-// 2. Start Screen Controller
+// 2. Start Lobby Controller
 // ============================================================================
 function renderStartScreen() {
   if (!state.user) return;
@@ -247,37 +408,55 @@ function renderStartScreen() {
   const avatarBox = document.getElementById('start-avatar-box');
   renderDressedPenguin(avatarBox, avatarId, state.user.equipped);
 
-  // Align circular mini-avatar crop around this penguin's head/collar so worn hat/monocle/bowtie shine!
-  const anchors = PENGUIN_ANCHORS[avatarId] || PENGUIN_ANCHORS.flute;
-  const headCenterX = anchors.hat ? anchors.hat.x : 0.5;
-  const shiftX = (0.5 - headCenterX) * 42;
   const inner = avatarBox.querySelector('.dressed-penguin');
-  if (inner) {
-    inner.style.transform = `translate(${shiftX.toFixed(1)}%, 26%) scale(1.32)`;
-  }
+  if (inner) inner.style.transform = 'translate(0%, 16%) scale(1.28)';
 
+  const unlockedCount = countUnlockedParts(state.user);
+  const { earned } = getUserTotalStars(state.user);
+  document.getElementById('start-meta-stat').textContent = storage.canSave
+    ? `${unlockedCount} 声部 · ★ ${earned}` : '本次进度无法保存';
   document.getElementById('popover-user-title').textContent = state.user.nickname;
-  document.getElementById('popover-user-stat').textContent = `已解锁 ${countUnlockedParts(state.user)} 个乐团声部`;
+  document.getElementById('popover-user-stat').textContent = `已解锁 ${unlockedCount} 个声部 · 累计 ${earned} 颗星`;
   document.getElementById('start-task-dot').classList.toggle('hidden', !hasClaimableTasks());
+
+  const piece = PIECES.find(p => p.id === state.currentPieceId && isPieceUnlocked(state.user, p)) || PIECES[0];
+  state.currentPieceId = piece.id;
+  if (!piece.instruments.includes(state.levelsSelectedInstId) ||
+      !isPartPlayable(state.user, piece, state.levelsSelectedInstId)) {
+    state.levelsSelectedInstId = piece.instruments[0];
+  }
+  document.getElementById('lobby-cover').src = assetURL(`assets/art/track-${piece.number}.webp`);
+  document.getElementById('lobby-song').textContent = piece.title + '  ·  ' + INSTRUMENTS[state.levelsSelectedInstId].name;
 }
 
 function initStartScreen() {
+  const full = document.getElementById('btn-fullscreen');
+  full.hidden = !document.fullscreenEnabled;
+  full.addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      full.hidden = true;
+    }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    full.querySelector('use').setAttribute('href', document.fullscreenElement ? '#shrink' : '#expand');
+    full.title = document.fullscreenElement ? '退出全屏' : '全屏';
+    full.setAttribute('aria-label', full.title);
+    updateStageScale();
+  });
   document.getElementById('hotspot-play').addEventListener('click', () => {
-    audio.playUI('tap');
-    showScreen('levels');
+    startPlayPart(state.currentPieceId, state.levelsSelectedInstId);
   });
-  document.getElementById('hotspot-costumes').addEventListener('click', () => {
-    audio.playUI('tap');
-    showScreen('costumes');
-  });
-  document.getElementById('hotspot-tasks').addEventListener('click', () => {
-    audio.playUI('tap');
-    showScreen('tasks');
-  });
-  document.getElementById('hotspot-friends').addEventListener('click', () => {
-    audio.playUI('tap');
-    showScreen('friends');
-  });
+
+  // Match the fixed star glints on the conductor's baton and glasses.
+  const sky = document.querySelector('.stardust');
+  for (const [x,y] of [[59.7,3.9],[34.5,22],[22.3,26.5],[12.1,18.3],[56,78],[8,92],[95,11],[67,66],[86,79],[50,49]]) {
+    const star = document.createElement('i');
+    star.style.cssText = 'left:' + x + '%;top:' + y + '%;animation-delay:-' + (x % 4) + 's';
+    sky.appendChild(star);
+  }
 
   document.getElementById('start-profile-badge').addEventListener('click', () => {
     audio.playUI('tap');
@@ -287,118 +466,342 @@ function initStartScreen() {
   document.getElementById('btn-logout').addEventListener('click', () => {
     audio.playUI('tap');
     storage.logout();
+    state.currentPieceId = PIECES[0].id;
+    state.levelsSelectedInstId = PIECES[0].instruments[0];
     state.user = null;
-    state.selectedCostumeId = 'bowtie';
-    state.previewUnownedCostume = false;
-    document.getElementById('input-password').value = '';
+    state.selectedCostumeId = 'rose';
+    state.previewUnowned = false;
+    document.getElementById('login-form').reset();
     showScreen('login');
-  });
-
-  const muteBtn = document.getElementById('btn-mute-start');
-  muteBtn.addEventListener('click', () => {
-    const muted = audio.toggleMute();
-    muteBtn.classList.toggle('muted', muted);
-    if (!muted) audio.playUI('tap');
   });
 }
 
 // ============================================================================
-// 3. Level Select Screen (节目单 — Open Bound Concert Program Booklet, NO card grid!)
+// 3. Level Select Screen (Hero Music-Game UI: Song Card Deck + Live Showcase)
 // ============================================================================
+// Animate only on scheduled attacks. Keep the podium still during each accent.
+function accentPerformer(instrumentId) {
+  if (reducedMotion.matches) return;
+  const figure = document.querySelector(`.screen.active .dressed-penguin[data-instrument="${instrumentId}"]`);
+  if (!figure?.animate) return;
+  if (['piano', 'snare-drum', 'drum-kit', 'cello'].includes(instrumentId)) {
+    figure.animate([{ filter: 'brightness(1.25)' }, { filter: 'brightness(1)' }], { duration: 310 });
+    return;
+  }
+  figure.animate([
+    { transform: 'scale(1, 1)' },
+    { transform: 'scale(1.018, .963) rotate(-1deg)', offset: .18 },
+    { transform: 'scale(.994, 1.012)', offset: .56 },
+    { transform: 'none' },
+  ], { duration: 305, easing: 'ease-out' });
+}
+
+function startLevelPreview(piece) {
+  audio.stopEnsemble();
+  stopEqLoop();
+  const instId = piece.instruments.includes(state.levelsSelectedInstId)
+    ? state.levelsSelectedInstId : piece.instruments[0];
+  const lbl = document.getElementById('levels-preview-label');
+  const icon = document.getElementById('levels-preview-icon');
+  if (icon) icon.textContent = '❚❚';
+  if (lbl) lbl.textContent = `试听 ${INSTRUMENTS[instId]?.name || '声部'}`;
+
+  audio.playEnsemble(piece, [instId], accentPerformer, null, { loop: true });
+  startEqLoop('levels-eq-bars');
+}
+
+function stopLevelPreview() {
+  audio.stopEnsemble();
+  stopEqLoop();
+  const icon = document.getElementById('levels-preview-icon');
+  const lbl = document.getElementById('levels-preview-label');
+  if (icon) icon.textContent = '▶';
+  if (lbl) lbl.textContent = '试听旋律';
+}
+
+function renderLevelsShowcase(piece) {
+  if (!piece) return;
+  const themeColor = piece.themeColor || '#f4c96b';
+  const themeBg = piece.themeBg || '#21160d';
+  const screenEl = document.getElementById('screen-levels');
+  if (screenEl) {
+    screenEl.style.setProperty('--piece-accent', themeColor);
+    screenEl.style.setProperty('--piece-bg', themeBg);
+  }
+
+  document.getElementById('showcase-num').textContent = String(piece.number).padStart(2, '0');
+  const diffEl = document.getElementById('showcase-diff');
+  diffEl.textContent = piece.difficultyLabel || '入门';
+  diffEl.dataset.diff = String(piece.difficulty || 1);
+  document.getElementById('showcase-bpm').textContent = `${piece.bpm} BPM`;
+
+  const earnedStars = getPieceTotalStars(state.user, piece.id);
+  const maxStars = piece.instruments.length * 3;
+  document.getElementById('showcase-stars').textContent = `★ ${earnedStars} / ${maxStars}`;
+  document.getElementById('showcase-title').textContent = piece.title;
+  document.getElementById('showcase-sub').textContent = piece.subtitle;
+
+  const partsProgress = (state.user.progress[piece.id] && state.user.progress[piece.id].parts) || {};
+
+  // All parts can be demonstrated. Only unlocked parts can be played for credit.
+  if (!piece.instruments.includes(state.levelsSelectedInstId)) {
+    const nextUnfinished = piece.instruments.find(
+      (id) => isPartPlayable(state.user, piece, id) && !partsProgress[id]?.unlocked
+    );
+    const firstPlayable = piece.instruments.find((id) => isPartPlayable(state.user, piece, id));
+    state.levelsSelectedInstId = nextUnfinished || firstPlayable || piece.instruments[0];
+  }
+
+  // Render live penguins on Showcase Stage
+  const row = document.getElementById('levels-stage-penguins');
+  row.style.setProperty('--parts', piece.instruments.length);
+  row.innerHTML = '';
+  piece.instruments.forEach(instId => {
+    const inst = INSTRUMENTS[instId] || INSTRUMENTS.flute;
+    const pData = partsProgress[instId] || { unlocked: false, stars: 0 };
+    const playable = isPartPlayable(state.user, piece, instId);
+    const isSel = instId === state.levelsSelectedInstId;
+
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'showcase-penguin-card'
+      + (pData.unlocked ? ' cleared' : playable ? ' playable' : ' locked')
+      + (isSel ? ' active' : '');
+    card.title = playable ? `选择演奏「${inst.name}」` : `查看${inst.name}示范`;
+    card.setAttribute('aria-pressed', String(isSel));
+
+    const fig = document.createElement('div');
+    fig.className = 'showcase-penguin-fig';
+    renderDressedPenguin(fig, instId, state.user.equipped, { auraId: state.user.equippedAura });
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'showcase-inst-name';
+    nameEl.textContent = inst.name;
+
+    const badgeEl = document.createElement('div');
+    badgeEl.className = 'showcase-inst-status';
+    if (pData.unlocked) {
+      badgeEl.textContent = '★'.repeat(pData.stars || 1) + '☆'.repeat(Math.max(0, 3 - (pData.stars || 1)));
+    } else if (playable) {
+      badgeEl.textContent = isSel ? '已选择' : '可演奏';
+    } else {
+      badgeEl.textContent = isSel ? '仅限示范' : '未解锁';
+    }
+
+    card.appendChild(fig);
+    card.appendChild(nameEl);
+    card.appendChild(badgeEl);
+    card.addEventListener('click', () => {
+      audio.playUI('tap');
+      state.levelsSelectedInstId = instId;
+      renderLevelsShowcase(piece);
+    });
+    row.appendChild(card);
+  });
+
+  const record = partsProgress[state.levelsSelectedInstId];
+  document.getElementById('part-record').textContent = record?.unlocked
+    ? '最佳分数  ' + Number(record.bestScore).toLocaleString('en-US') + '   ·   准确度 ' + record.bestAccuracy + '%'
+    : '选择乐手演奏，通关后解锁下一声部';
+
+  const selInst = INSTRUMENTS[state.levelsSelectedInstId] || INSTRUMENTS.flute;
+  const unlocked = isPieceUnlocked(state.user, piece);
+  const playable = isPartPlayable(state.user, piece, selInst.id);
+  const quickBtn = document.getElementById('btn-levels-quickplay');
+  quickBtn.disabled = !playable;
+  document.getElementById('btn-levels-stage').disabled = !unlocked;
+  document.getElementById('levels-quickplay-label').textContent = playable ? `立即演奏 · ${selInst.name}` : '尚未解锁';
+  if (!playable) {
+    const previous = piece.instruments[piece.instruments.indexOf(selInst.id) - 1];
+    document.getElementById('part-record').textContent = unlocked
+      ? '先通关' + INSTRUMENTS[previous].name + '声部'
+      : '先在《' + PIECES[piece.number - 2].title + '》获得一星';
+  }
+
+  const previewBtn = document.getElementById('btn-levels-preview');
+  if (previewBtn && !audio.ensemblePlaying) {
+    document.getElementById('levels-preview-icon').textContent = '▶';
+    document.getElementById('levels-preview-label').textContent = '试听声部';
+  }
+}
+
 function renderLevelsScreen() {
-  const leftList = document.getElementById('program-list-left');
-  const rightList = document.getElementById('program-list-right');
-  leftList.innerHTML = '';
-  rightList.innerHTML = '';
+  const list = document.getElementById('levels-song-list');
+  list.innerHTML = '';
 
   const totalPartsAll = PIECES.reduce((sum, p) => sum + p.instruments.length, 0);
   const unlockedAll = countUnlockedParts(state.user);
-  const colophon = document.getElementById('program-progress-colophon');
-  if (colophon) colophon.textContent = `已入列声部 ${unlockedAll} / ${totalPartsAll}`;
+  const { earned, max } = getUserTotalStars(state.user);
+  document.getElementById('levels-total-stars').textContent = `★ ${earned} / ${max}`;
+  document.getElementById('levels-total-parts').textContent = `${unlockedAll} / ${totalPartsAll} 声部`;
 
-  PIECES.forEach((piece, index) => {
+  for (const button of document.querySelectorAll('[data-difficulty]')) {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.difficulty) === state.difficulty));
+  }
+  const visible = PIECES.filter(piece => !state.difficulty || piece.difficulty === state.difficulty);
+  const selectedPiece = visible.find(p => p.id === state.currentPieceId) || visible[0];
+  if (selectedPiece.id !== state.currentPieceId) state.levelsSelectedInstId = null;
+  state.currentPieceId = selectedPiece.id;
+
+  visible.forEach(piece => {
     const unlocked = isPieceUnlocked(state.user, piece);
     const complete = isPieceComplete(state.user, piece.id);
     const partsProgress = (state.user.progress[piece.id] && state.user.progress[piece.id].parts) || {};
-    const unlockedCount = piece.instruments.filter((inst) => partsProgress[inst]?.unlocked).length;
     const totalStars = getPieceTotalStars(state.user, piece.id);
-    const maxStars = piece.instruments.length * 3;
-    const roman = ROMAN_NUMERALS[index] || String(piece.number);
+    const isSel = piece.id === state.currentPieceId;
 
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'program-entry-line' + (unlocked ? '' : ' locked') + (complete ? ' completed' : '');
-    row.dataset.pieceId = piece.id;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'song-deck-card'
+      + (isSel ? ' active' : '')
+      + (unlocked ? '' : ' locked')
+      + (complete ? ' completed' : '');
+    card.style.setProperty('--card-accent', piece.themeColor || '#f4c96b');
+    card.dataset.pieceId = piece.id;
 
-    const portraitsHTML = piece.instruments
-      .map((inst) => {
-        const instMeta = INSTRUMENTS[inst];
-        const isU = Boolean(partsProgress[inst]?.unlocked);
-        return `<span class="entry-p-portrait ${isU ? 'unlocked' : ''}" title="${instMeta.name}${isU ? ' · 已入列' : ' · 待排练'}"><img src="${instMeta.sprite}" alt="${instMeta.name}" loading="eager" /></span>`;
-      })
+    const dotsHTML = piece.instruments
+      .map((inst) => `<span class="mini-dot ${partsProgress[inst]?.unlocked ? 'done' : ''}"></span>`)
       .join('');
 
-    let statusHTML = '';
-    if (!unlocked) {
-      statusHTML = `<span class="entry-lock-ink" title="上一曲获得 1 星后开启"><i>◆</i> 待启幕</span>`;
-    } else if (complete) {
-      statusHTML = `<span class="entry-complete-seal">✦ 齐奏 · ★${totalStars}</span>`;
-    } else if (totalStars > 0) {
-      statusHTML = `<span class="entry-ink-stat">${unlockedCount}/${piece.instruments.length} · ★${totalStars}</span>`;
-    } else {
-      statusHTML = `<span class="entry-ink-stat ready">${unlockedCount}/${piece.instruments.length} 声部</span>`;
-    }
-
-    row.innerHTML = `
-      <span class="entry-roman">${roman}.</span>
-      <span class="entry-title-block">
-        <span class="entry-piece-title">${piece.title}</span>
-        <span class="entry-piece-sub">${piece.subtitle}</span>
+    card.innerHTML = `
+      <img class="deck-cover" src="${assetURL(`assets/art/track-${piece.number}.webp`)}" alt="" />
+      <span class="deck-num">${String(piece.number).padStart(2, '0')}</span>
+      <span class="deck-main">
+        <span class="deck-title-row">
+          <span class="deck-title">${piece.title}</span>
+          <span class="deck-diff">${piece.difficultyLabel || '入门'}</span>
+        </span>
+        <span class="deck-sub">${piece.bpm} BPM  ·  ${piece.instruments.length} 声部</span>
       </span>
-      <span class="entry-leader-dots" aria-hidden="true"></span>
-      <span class="entry-right-meta">
-        <span class="entry-penguins">${portraitsHTML}</span>
-        ${statusHTML}
+      <span class="deck-right">
+        <span class="deck-star">${unlocked ? (complete ? `齐奏 ★${totalStars}` : `★ ${totalStars}`) : '<svg aria-label="待解锁"><use href="#lock"/></svg>'}</span>
+        <span class="deck-dots">${dotsHTML}</span>
       </span>
     `;
 
-    row.addEventListener('click', () => {
-      if (!unlocked) {
-        audio.playUI('miss');
-        const prev = PIECES[index - 1];
-        showBannerToast('levels-toast', prev ? `先在「${prev.title}」获得至少 1 颗星即可开启本曲` : '尚未解锁');
-        return;
-      }
+    card.addEventListener('click', () => {
+      if (state.currentPieceId !== piece.id) state.levelsSelectedInstId = null;
       audio.playUI('tap');
       state.currentPieceId = piece.id;
-      showScreen('stage');
+      list.querySelectorAll('.song-deck-card').forEach((c) => c.classList.toggle('active', c.dataset.pieceId === piece.id));
+      renderLevelsShowcase(piece);
+      if (state.levelsAutoPreview) startLevelPreview(piece);
     });
 
-    if (index < 6) leftList.appendChild(row);
-    else rightList.appendChild(row);
+    list.appendChild(card);
+  });
+
+  renderLevelsShowcase(selectedPiece);
+  const active = list.querySelector('.active');
+  if (active) list.scrollTop = active.offsetTop - list.clientHeight * 0.35;
+}
+
+// Keep the four direction keys available for navigation until play begins.
+// Focused controls keep native Enter and Space activation for keyboard users.
+function handleMenuKey(event) {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
+      !['levels', 'start', 'costumes', 'stage'].includes(state.screen)) return;
+  if (document.querySelector('.screen.active .profile-popover:not(.hidden)')) return;
+
+  const { code } = event;
+  const confirm = code === 'Enter' || code === 'NumpadEnter';
+  if (event.repeat && !code.startsWith('Arrow')) return;
+  if ((confirm || code === 'Space') && event.target.closest?.('button:focus-visible')) return;
+  let action;
+  if (state.screen === 'start') {
+    if (confirm || code === 'Space') action = document.getElementById('hotspot-play');
+    if (code === 'KeyL') action = document.getElementById('hotspot-levels');
+  } else if (state.screen === 'levels') {
+    if (code === 'KeyV') action = document.getElementById('btn-levels-demo');
+    if (code === 'Space') action = document.getElementById('btn-levels-preview');
+    if (confirm) action = document.getElementById('btn-levels-quickplay');
+    if (code === 'ArrowUp' || code === 'ArrowDown') {
+      const list = document.getElementById('levels-song-list');
+      const current = list.querySelector('.active');
+      action = code === 'ArrowUp' ? current.previousElementSibling : current.nextElementSibling;
+      if (action) {
+        const y = action.offsetTop;
+        if (y < list.scrollTop) list.scrollTop = y;
+        else if (y + action.offsetHeight > list.scrollTop + list.clientHeight) {
+          list.scrollTop = y + action.offsetHeight - list.clientHeight;
+        }
+      }
+    }
+  } else if (state.screen === 'stage' && (code === 'Space' || confirm)) {
+    action = document.getElementById('btn-ensemble-play');
+  }
+  if (code === 'ArrowLeft' || code === 'ArrowRight') {
+    const selector = state.screen === 'levels' ? '#levels-stage-penguins' :
+      state.screen === 'costumes' ? '#costume-inst-switcher' : null;
+    if (selector) {
+      const buttons = [...document.querySelectorAll(selector + ' button')];
+      const current = buttons.findIndex(b => b.classList.contains('active'));
+      action = buttons[(current + (code === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length];
+    }
+  }
+  if (!action) return;
+  event.preventDefault();
+  if (code.startsWith('Arrow')) document.activeElement?.blur();
+  action.click();
+}
+
+function initLevelsScreen() {
+  document.getElementById('difficulty-filter').addEventListener('click', e => {
+    const btn = e.target.closest('[data-difficulty]');
+    if (!btn) return;
+    audio.playUI('tap');
+    state.difficulty = Number(btn.dataset.difficulty);
+    renderLevelsScreen();
+    if (state.levelsAutoPreview) startLevelPreview(PIECES.find(p => p.id === state.currentPieceId));
+  });
+  document.getElementById('btn-levels-demo').addEventListener('click', () => {
+    startPlayPart(state.currentPieceId, state.levelsSelectedInstId, true);
+  });
+  document.getElementById('btn-levels-preview').addEventListener('click', () => {
+    const piece = PIECES.find((p) => p.id === state.currentPieceId) || PIECES[0];
+    if (audio.ensemblePlaying) {
+      state.levelsAutoPreview = false;
+      stopLevelPreview();
+    } else {
+      audio.ensureContext();
+      state.levelsAutoPreview = true;
+      startLevelPreview(piece);
+    }
+  });
+
+  document.getElementById('btn-levels-stage').addEventListener('click', () => {
+    audio.playUI('tap');
+    showScreen('stage');
+  });
+
+  document.getElementById('btn-levels-quickplay').addEventListener('click', () => {
+    const piece = PIECES.find((p) => p.id === state.currentPieceId) || PIECES[0];
+    if (!isPieceUnlocked(state.user, piece)) return;
+    audio.playUI('tap');
+    startPlayPart(piece.id, state.levelsSelectedInstId || piece.instruments[0]);
   });
 }
 
 // ============================================================================
-// 4. Piece Stage Screen (Only this piece's penguins + Sequential Part Unlocks + Ensemble)
+// 4. Piece Stage Screen
 // ============================================================================
 function renderStageScreen() {
   const piece = PIECES.find((p) => p.id === state.currentPieceId) || PIECES[0];
   const partsProgress = (state.user.progress[piece.id] && state.user.progress[piece.id].parts) || {};
-
-  // Warm-cache genuine FluidR3_GM instrument samples for this piece in background
   audio.preloadPiece(piece);
 
-  const pieceRoman = ROMAN_NUMERALS[(piece.number || 1) - 1] || String(piece.number);
-  const kickerEl = document.getElementById('stage-piece-kicker');
-  if (kickerEl) kickerEl.textContent = `REPERTOIRE · MOVEMENT ${pieceRoman}`;
-  document.getElementById('stage-piece-title').innerHTML = `<span class="stage-title-roman">${pieceRoman}</span><span class="stage-title-dot">·</span><span class="stage-title-cn">${piece.title}</span>`;
+  const stageEl = document.getElementById('screen-stage');
+  if (stageEl) stageEl.style.setProperty('--piece-accent', piece.themeColor || '#f4c96b');
+
+  document.getElementById('stage-piece-kicker').textContent = `${piece.difficultyLabel}  ·  ${piece.bpm} BPM`;
+  document.getElementById('stage-piece-title').textContent = piece.title;
   document.getElementById('stage-piece-sub').textContent = piece.subtitle;
 
   const floor = document.getElementById('stage-penguins');
+  floor.style.setProperty('--parts', piece.instruments.length);
   floor.innerHTML = '';
 
-  const unlockedInsts = piece.instruments.filter((inst) => partsProgress[inst]?.unlocked);
+  const unlockedInsts = getClearedParts(state.user, piece);
   const allUnlocked = unlockedInsts.length === piece.instruments.length;
 
   piece.instruments.forEach((instId, idx) => {
@@ -406,65 +809,37 @@ function renderStageScreen() {
     const pData = partsProgress[instId] || { unlocked: false, stars: 0 };
     const playable = isPartPlayable(state.user, piece, instId);
 
-    const slot = document.createElement('div');
+    const slot = document.createElement('button');
+    slot.type = 'button';
     const stateCls = pData.unlocked ? 'unlocked' : playable ? 'playable' : 'locked';
     slot.className = `stage-musician-slot ${stateCls}`;
     slot.dataset.instrument = instId;
 
-    const mid = (piece.instruments.length - 1) / 2;
-    const dist = Math.abs(idx - mid);
-    // Natural 3D concert semicircle depth: center musicians stand slightly upstage (smaller),
-    // outer wings curve gracefully forward downstage on the warm wooden floorboards,
-    // leaving regal breathing room beneath the centered concert-program masthead.
-    const depthLift = Math.round((1.25 - dist) * 16 + 4);
-    const depthScale = (1.02 - Math.max(0, 1 - dist * 0.65) * 0.05).toFixed(3);
-    slot.style.marginBottom = `${depthLift}px`;
-    slot.style.setProperty('--stage-depth-scale', depthScale);
-    const propSide = idx < mid ? 'prop-left' : idx > mid ? 'prop-right' : 'prop-right';
-
     const partRoman = ROMAN_NUMERALS[idx] || String(idx + 1);
     const partEn = (inst.en || instId).toUpperCase();
-
-    let statusHTML = '';
-    if (pData.unlocked) {
-      const starsText = '★'.repeat(pData.stars || 1) + '☆'.repeat(Math.max(0, 3 - (pData.stars || 1)));
-      statusHTML = `<div class="floor-marker-stars">${starsText}</div>`;
-    } else if (playable) {
-      statusHTML = `<div class="floor-marker-status ready">♪ 登台独奏</div>`;
-    } else if (idx === 0) {
-      statusHTML = `<div class="floor-marker-status awaiting">待前曲启幕</div>`;
-    } else {
-      const prevInst = INSTRUMENTS[piece.instruments[idx - 1]];
-      statusHTML = `<div class="floor-marker-status awaiting">先奏${prevInst ? prevInst.name : '前一声部'}</div>`;
-    }
+    const statusText = pData.unlocked
+      ? '★'.repeat(pData.stars || 1) + '☆'.repeat(Math.max(0, 3 - (pData.stars || 1)))
+      : playable
+        ? '♪ 点击登台演奏'
+        : `先奏${INSTRUMENTS[piece.instruments[idx - 1]]?.name || '前部'}`;
 
     slot.innerHTML = `
       <div class="musician-spotlight"></div>
-      <div class="musician-floor-ring" aria-hidden="true"></div>
-      <span class="musician-float-note">♪</span>
       <div class="musician-figure"></div>
-      <div class="stage-brass-prop ${propSide}" aria-hidden="true">
-        <span class="prop-lyre-head"></span>
-        <span class="prop-brass-stem"></span>
-        <span class="prop-tripod-base"></span>
-      </div>
       <div class="stage-floor-plaque">
         <div class="floor-marker-kicker">PART ${partRoman} · ${partEn}</div>
         <div class="floor-marker-name">${inst.name}</div>
-        <div class="floor-marker-rule" aria-hidden="true"><span></span><i>◆</i><span></span></div>
-        ${statusHTML}
+        <div class="floor-marker-status ${pData.unlocked ? 'stars' : playable ? 'ready' : 'awaiting'}">${statusText}</div>
       </div>
     `;
 
-    // Render 3D penguin wearing player's equipped costumes!
-    const figBox = slot.querySelector('.musician-figure');
-    renderDressedPenguin(figBox, instId, state.user.equipped);
+    renderDressedPenguin(slot.querySelector('.musician-figure'), instId, state.user.equipped, { auraId: state.user.equippedAura });
 
     slot.addEventListener('click', () => {
       if (!playable) {
         audio.playUI('miss');
         const prevInst = INSTRUMENTS[piece.instruments[idx - 1]];
-        showBannerToast('stage-toast', `请先完成「${prevInst ? prevInst.name : '前一声部'}」以按序解锁「${inst.name}」`);
+        showBannerToast('stage-toast', `先通关${prevInst?.name || '前一声部'}，即可解锁${inst.name}`);
         return;
       }
       audio.stopEnsemble();
@@ -475,26 +850,23 @@ function renderStageScreen() {
     floor.appendChild(slot);
   });
 
-  // Update front conductor's music desk for layered / full ensemble listening
   const btnEns = document.getElementById('btn-ensemble-play');
   const kicker = document.getElementById('ensemble-kicker');
   const lbl = document.getElementById('ensemble-label');
   const sub = document.getElementById('ensemble-sub');
   btnEns.classList.remove('is-playing');
 
+  kicker.textContent = `已通关 ${unlockedInsts.length} / ${piece.instruments.length} 声部`;
   if (unlockedInsts.length === 0) {
     const firstInst = INSTRUMENTS[piece.instruments[0]];
-    if (kicker) kicker.textContent = `ENSEMBLE · 0 / ${piece.instruments.length} PARTS`;
-    lbl.textContent = `首声部排练 · ${firstInst.name}`;
-    sub.textContent = '依声部序奏启幕 · 余部静候入列';
+    lbl.textContent = `开始演奏 · ${firstInst.name}`;
+    sub.textContent = '通关至少 1 个声部后，可试听乐团合奏';
   } else if (allUnlocked) {
-    if (kicker) kicker.textContent = `FULL ENSEMBLE · ${piece.instruments.length} / ${piece.instruments.length} PARTS`;
-    lbl.textContent = '全团合奏 · 齐声开演';
-    sub.textContent = '诸声部业已齐备 · 共奏金色大厅终章';
+    lbl.textContent = '试听全团合奏';
+    sub.textContent = '选择乐手可重奏该声部';
   } else {
-    if (kicker) kicker.textContent = `ENSEMBLE · ${unlockedInsts.length} / ${piece.instruments.length} PARTS`;
-    lbl.textContent = '合奏试听';
-    sub.textContent = '已入列声部齐鸣 · 未入列声部静候';
+    lbl.textContent = `试听合奏 (${unlockedInsts.length}/${piece.instruments.length})`;
+    sub.textContent = '试听仅播放已通关声部，选择乐手可单独演奏';
   }
 }
 
@@ -502,12 +874,11 @@ function initStageScreen() {
   const btnEns = document.getElementById('btn-ensemble-play');
   btnEns.addEventListener('click', () => {
     const piece = PIECES.find((p) => p.id === state.currentPieceId) || PIECES[0];
-    const partsProgress = (state.user.progress[piece.id] && state.user.progress[piece.id].parts) || {};
-    const unlockedInsts = piece.instruments.filter((inst) => partsProgress[inst]?.unlocked);
+    const unlockedInsts = getClearedParts(state.user, piece);
 
     if (audio.ensemblePlaying) {
       audio.stopEnsemble();
-      btnEns.classList.remove('is-playing');
+      stopEqLoop();
       document.querySelectorAll('.stage-musician-slot').forEach((s) => s.classList.remove('playing'));
       renderStageScreen();
       return;
@@ -520,71 +891,128 @@ function initStageScreen() {
     }
 
     btnEns.classList.add('is-playing');
-    const isFull = unlockedInsts.length === piece.instruments.length;
-    const ensKicker = document.getElementById('ensemble-kicker');
-    if (ensKicker) ensKicker.textContent = isFull ? 'NOW PERFORMING · FULL ENSEMBLE' : `NOW PERFORMING · ${unlockedInsts.length} / ${piece.instruments.length} PARTS`;
-    document.getElementById('ensemble-label').textContent = isFull
-      ? '全团合奏中 · 轻点收拍'
-      : `合奏进行中 · 轻点收拍`;
-
-    // Animate ONLY unlocked penguins while locked parts stay silent & still
+    document.getElementById('ensemble-label').textContent = '停止试听';
     for (const inst of unlockedInsts) {
-      const slot = document.querySelector(`.stage-musician-slot[data-instrument="${inst}"]`);
-      if (slot) slot.classList.add('playing');
+      document.querySelector(`.stage-musician-slot[data-instrument="${inst}"]`)?.classList.add('playing');
     }
 
     audio.playEnsemble(
       piece,
       unlockedInsts,
-      null,
+      accentPerformer,
       () => {
-        btnEns.classList.remove('is-playing');
+        stopEqLoop();
         document.querySelectorAll('.stage-musician-slot').forEach((s) => s.classList.remove('playing'));
         renderStageScreen();
       }
     );
+    startEqLoop('stage-eq-bars');
   });
 }
 
 // ============================================================================
-// 5. Play Screen Controller (Pure refs/play-approved.jpg — Single-Part Only!)
+// 5. Play Screen & Pause Calibration Modal Controller
 // ============================================================================
-function startPlayPart(pieceId, instrumentId) {
+function syncPauseSettingsUI() {
+  const s = (state.user && state.user.settings) || DEFAULT_SETTINGS;
+  const offEl = document.getElementById('range-offset');
+  const spdEl = document.getElementById('range-speed');
+  const volEl = document.getElementById('range-volume');
+  if (offEl) offEl.value = String(s.audioOffsetMs);
+  if (spdEl) spdEl.value = String(s.scrollSpeed);
+  if (volEl) volEl.value = String(Math.round(s.volume * 100));
+  document.getElementById('val-offset').textContent = `${s.audioOffsetMs > 0 ? '+' : ''}${s.audioOffsetMs} ms`;
+  document.getElementById('val-speed').textContent = `${Number(s.scrollSpeed).toFixed(2)}×`;
+  document.getElementById('val-volume').textContent = `${Math.round(s.volume * 100)}%`;
+}
+
+function openPauseModal() {
+  if (!playEngine?.running) return;
+  if (!playEngine.paused) playEngine.pause();
+  syncPauseSettingsUI();
+  document.getElementById('modal-pause')?.classList.remove('hidden');
+}
+
+function closePauseModal(resumePlay = true) {
+  document.getElementById('modal-pause')?.classList.add('hidden');
+  if (resumePlay && playEngine && playEngine.paused) playEngine.resume();
+}
+
+async function startPlayPart(pieceId, instrumentId, demo = false) {
   const piece = PIECES.find((p) => p.id === pieceId) || PIECES[0];
   const inst = INSTRUMENTS[instrumentId] || INSTRUMENTS.flute;
+  if (!piece.instruments.includes(inst.id) || (!demo && !isPartPlayable(state.user, piece, inst.id))) return;
+  state.demo = demo;
+  if (!demo) {
+    state.user.lastPerformance = { pieceId: piece.id, instrumentId: inst.id };
+    storage.saveUser(state.user);
+  }
+  document.getElementById('btn-play-exit').textContent = demo ? '结束示范' : '返回舞台';
+  document.querySelector('.pause-title').textContent = demo ? '示范暂停' : '演出暂停';
+  document.getElementById('btn-pause-resume').textContent = demo ? '继续示范' : '继续演奏';
   state.currentPieceId = piece.id;
   state.currentInstrumentId = inst.id;
+  state.levelsSelectedInstId = inst.id;
+  playEngine?.stop();
 
   showScreen('play');
+  const loadToken = ++state.playLoadToken;
+  document.getElementById('play-song-title').textContent = piece.title;
+  document.getElementById('play-inst-name').textContent = inst.name;
+  document.getElementById('hud-score').textContent = '0';
+  document.getElementById('hud-acc').textContent = '100%';
+  document.getElementById('hud-combo').textContent = '0';
+  document.getElementById('play-loading-chip')?.classList.remove('hidden');
+
+  const pause = document.getElementById('btn-play-pause');
+  pause.disabled = true;
   audio.ensureContext();
-  audio.preloadInstrument(inst.id);
+  audio.playUI('start');
+  const backdrop = new Image();
+  backdrop.src = getVenueImage(state.user.equippedTheme);
+  await Promise.all([
+    backdrop.decode().catch(() => {}),
+    audio.preloadInstruments([inst.id, 'ui_fx']),
+    document.fonts.load('700 32px Rajdhani').catch(() => {}),
+  ]);
+  if (state.screen !== 'play' || state.playLoadToken !== loadToken) return;
+  pause.disabled = false;
+  document.getElementById('play-loading-chip').classList.add('hidden');
 
   if (!playEngine) {
     playEngine = new PlayEngine(document.getElementById('play-canvas'), {
-      onExit: () => {
-        audio.playUI('tap');
-        if (playEngine) playEngine.stop();
-        showScreen('stage');
+      onPause: () => {
+        document.getElementById('modal-pause')?.classList.remove('hidden');
+        syncPauseSettingsUI();
+      },
+      onResume: () => {
+        document.getElementById('modal-pause')?.classList.add('hidden');
+      },
+      onHudUpdate: ({ score, combo, accuracy }) => {
+        document.getElementById('hud-score').textContent = Number(score || 0).toLocaleString('en-US');
+        document.getElementById('hud-acc').textContent = `${accuracy}%`;
+        document.getElementById('hud-combo').textContent = String(combo || 0);
       },
       onFinish: (result) => {
+        if (result.demo || state.demo) {
+          showScreen('levels');
+          return;
+        }
         const hadPrevStar = getPieceTotalStars(state.user, result.piece.id) >= 1;
-        const { newlyUnlocked } = storage.recordPerformance(
+        const { newlyUnlocked, isNewBest, coinsEarned } = storage.recordPerformance(
           state.user,
           result.piece.id,
           result.instrumentId,
           result
         );
-        if (newlyUnlocked) {
-          state.user.coins += 20;
-          result.coinsEarned += 20;
-          storage.saveUser(state.user);
-        }
+        result.coinsEarned = coinsEarned;
         const nowHasStar = getPieceTotalStars(state.user, result.piece.id) >= 1;
         const nextPiece = PIECES.find((p) => p.number === result.piece.number + 1);
         result.newlyUnlocked = newlyUnlocked;
+        result.isNewBest = isNewBest;
         result.openedNextPiece = !hadPrevStar && nowHasStar && nextPiece ? nextPiece : null;
         state.lastResult = result;
-        if (result.passed) audio.playUI('fanfare');
+        if (result.passed) audio.playUI(result.allPerfect ? 'perfect' : 'fanfare');
         else audio.playUI('miss');
         showScreen('result');
       },
@@ -592,26 +1020,69 @@ function startPlayPart(pieceId, instrumentId) {
   }
 
   playEngine.start({
+    demo,
     piece,
     instrumentId: inst.id,
     equipped: state.user.equipped,
+    theme: getThemeById(state.user.equippedTheme),
+    aura: getAuraById(state.user.equippedAura),
+    settings: state.user.settings,
   });
+  if (document.hidden) openPauseModal();
 }
 
 function initPlayScreen() {
+  document.getElementById('btn-play-pause').addEventListener('click', () => {
+    audio.playUI('tap');
+    openPauseModal();
+  });
+
+  document.getElementById('btn-pause-resume').addEventListener('click', () => {
+    audio.playUI('tap');
+    closePauseModal(true);
+  });
+
+  document.getElementById('btn-pause-restart').addEventListener('click', () => {
+    audio.playUI('tap');
+    closePauseModal(false);
+    startPlayPart(state.currentPieceId, state.currentInstrumentId, state.demo);
+  });
+
   document.getElementById('btn-play-exit').addEventListener('click', () => {
     audio.playUI('tap');
-    if (playEngine) playEngine.stop();
-    showScreen('stage');
+    closePauseModal(false);
+    showScreen(state.demo ? 'levels' : 'stage');
+  });
+
+  document.getElementById('range-offset').addEventListener('input', (e) => {
+    const val = parseInt(e.target.value, 10) || 0;
+    const next = storage.updateSettings(state.user, { audioOffsetMs: val });
+    if (playEngine) playEngine.setSettings(next);
+    document.getElementById('val-offset').textContent = `${next.audioOffsetMs > 0 ? '+' : ''}${next.audioOffsetMs} ms`;
+  });
+
+  document.getElementById('range-speed').addEventListener('input', (e) => {
+    const val = parseFloat(e.target.value) || 1.0;
+    const next = storage.updateSettings(state.user, { scrollSpeed: val });
+    if (playEngine) playEngine.setSettings(next);
+    document.getElementById('val-speed').textContent = `${next.scrollSpeed.toFixed(2)}×`;
+  });
+
+  document.getElementById('range-volume').addEventListener('input', (e) => {
+    const val = (parseInt(e.target.value, 10) || 0) / 100;
+    const next = storage.updateSettings(state.user, { volume: val });
+    audio.setVolume(next.volume);
+    document.getElementById('val-volume').textContent = `${Math.round(next.volume * 100)}%`;
   });
 }
 
 // ============================================================================
-// 6. Result Screen Controller (Stage Objects & Score Footer — NO button row!)
+// 6. Result Screen Controller (Sequential Stars + Score Roll + Breakdown)
 // ============================================================================
 function renderResultScreen() {
   const res = state.lastResult;
   if (!res) return;
+  stopResultAnimations();
 
   const piece = res.piece;
   const inst = INSTRUMENTS[res.instrumentId] || INSTRUMENTS.flute;
@@ -619,117 +1090,128 @@ function renderResultScreen() {
   const nextInst = piece.instruments[idx + 1];
   const canPlayNext = Boolean(nextInst && isPartPlayable(state.user, piece, nextInst));
   const pieceDone = isPieceComplete(state.user, piece.id);
-  const rightInstId = canPlayNext
-    ? nextInst
-    : piece.instruments.find((id) => id !== res.instrumentId) || res.instrumentId;
+  renderDressedPenguin(
+    document.getElementById('result-penguin-left'),
+    inst.id,
+    state.user.equipped,
+    { auraId: state.user.equippedAura }
+  );
 
-  // Render dressed penguins (showing actually worn costumes!) on both interactive stage flanks
-  renderDressedPenguin(document.getElementById('result-penguin-left'), inst.id, state.user.equipped);
-  renderDressedPenguin(document.getElementById('result-penguin-right'), rightInstId, state.user.equipped);
-
-  document.getElementById('result-retry-sub').textContent = inst.name;
-
-  const kickerEl = document.getElementById('result-kicker-en');
-  if (kickerEl) {
-    kickerEl.textContent = res.passed
-      ? 'VIENNA GOLDEN HALL · CURTAIN CALL'
-      : 'VIENNA GOLDEN HALL · REHEARSAL';
+  const rank = res.allPerfect ? 'SSS' : res.accuracy >= 95 ? 'SS' : res.accuracy >= 90 ? 'S'
+    : res.accuracy >= 80 ? 'A' : res.accuracy >= 75 ? 'B' : res.passed ? 'C' : 'D';
+  document.getElementById('res-grade').textContent = rank;
+  document.getElementById('screen-result').classList.toggle('passed', res.passed);
+  document.getElementById('result-heading').textContent = res.allPerfect ? 'ALL PERFECT' :
+    res.fullCombo ? 'FULL COMBO' : res.passed ? '演奏成功' : '再试一次';
+  document.getElementById('res-fever').textContent = res.feverHits
+    ? 'FEVER  +' + res.feverBonus.toLocaleString('en-US') + '  ·  ' + res.feverHits + ' 次' : '';
+  const { early, late } = res.timing;
+  document.getElementById('res-timing').textContent = '偏早 ' + early + '      偏晚 ' + late + '      长按中断 ' + res.brokenHolds;
+  const plot = document.getElementById('res-timing-plot');
+  plot.replaceChildren();
+  for (const { rating, deltaMs } of res.timing.events) {
+    const point = document.createElement('i');
+    point.className = rating;
+    point.style.setProperty('--timing', 50 + (deltaMs || 0) * 45 / (WINDOWS.off * 1000) + '%');
+    point.title = rating === 'miss' ? '漏击' : rating.toUpperCase() + '  ' + deltaMs + ' ms';
+    plot.appendChild(point);
   }
-  document.getElementById('result-heading').textContent = res.passed ? '曲终谢幕' : '排练暂歇';
   document.getElementById('result-sub-piece').textContent = `${piece.title} · ${inst.name}`;
+  document.getElementById('res-new-best').classList.toggle('hidden', !res.isNewBest);
 
-  const starsEl = document.getElementById('result-stars');
-  starsEl.querySelectorAll('.star-icon').forEach((s, i) => {
-    s.classList.toggle('earned', i < res.stars);
-  });
+  // Sequential star animation
+  const starNodes = document.querySelectorAll('#result-stars .star-icon');
+  starNodes.forEach((s) => s.classList.remove('earned'));
+  for (let i = 0; i < (res.stars || 0); i++) {
+    const t = setTimeout(() => {
+      starNodes[i]?.classList.add('earned');
+    }, reducedMotion.matches ? 0 : 180 + i * 240);
+    resultStarTimers.push(t);
+  }
+
+  // Rolling score counter animation
+  const scoreEl = document.getElementById('res-score');
+  scoreEl.textContent = '0';
+  const targetScore = Number(res.score || 0);
+  const startMs = performance.now();
+  const animScore = (now) => {
+    const p = reducedMotion.matches ? 1 : Math.max(0, Math.min(1, (now - startMs) / 620));
+    const eased = 1 - Math.pow(1 - p, 3);
+    scoreEl.textContent = Math.round(targetScore * eased).toLocaleString('en-US');
+    if (p < 1) resultAnimRaf = requestAnimationFrame(animScore);
+  };
+  resultAnimRaf = requestAnimationFrame(animScore);
+
+  document.getElementById('res-accuracy').textContent = `${res.accuracy}%`;
+  document.getElementById('res-combo').textContent = String(res.maxCombo || 0);
+  document.getElementById('res-perfect').textContent = String(res.counts.perfect || 0);
+  document.getElementById('res-good').textContent = String(res.counts.good || 0);
+  document.getElementById('res-off').textContent = String(res.counts.off || 0);
+  document.getElementById('res-miss').textContent = String(res.counts.miss || 0);
+  document.getElementById('res-coins').textContent = `+${res.coinsEarned || 0}`;
 
   const unlockBanner = document.getElementById('result-unlock-banner');
   if (res.newlyUnlocked && pieceDone) {
     unlockBanner.classList.remove('hidden');
-    unlockBanner.textContent = `✦ 「${piece.title}」全部声部已解锁，点击右侧乐手回舞台合奏！`;
+    unlockBanner.textContent = `《${piece.title}》全部声部已通关，可以试听合奏了`;
   } else if (res.newlyUnlocked && res.openedNextPiece) {
     unlockBanner.classList.remove('hidden');
-    unlockBanner.textContent = `✦ ${inst.name}已解锁 (+20币)，并开启新曲「${res.openedNextPiece.title}」！`;
+    unlockBanner.textContent = `首次通关 +20 金币  ·  已解锁《${res.openedNextPiece.title}》`;
   } else if (res.newlyUnlocked) {
     unlockBanner.classList.remove('hidden');
-    unlockBanner.textContent = `✦ ${inst.name}声部已解锁，额外奖励 +20 游戏币！`;
+    unlockBanner.textContent = '首次通关 +20 金币';
   } else if (!res.passed) {
     unlockBanner.classList.remove('hidden');
-    unlockBanner.textContent = '准确率达到 60% 以上即可过关解锁声部';
+    unlockBanner.textContent = '准确度达到 60% 及以上即可通关并解锁下一声部';
   } else {
     unlockBanner.classList.add('hidden');
   }
 
-  const setResultText = (id, text) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = text;
-  };
-  setResultText('res-score', Number(res.score || 0).toLocaleString('en-US'));
-  setResultText('res-accuracy', `${res.accuracy}%`);
-  setResultText('res-combo', String(res.maxCombo));
-  setResultText('res-grade', res.grade);
-  setResultText('res-perfect', String(res.counts.perfect));
-  setResultText('res-good', String(res.counts.good));
-  setResultText('res-off', String(res.counts.off));
-  setResultText('res-miss', String(res.counts.miss));
-  setResultText('res-coins', `+${res.coinsEarned}`);
-
-  const rightActionEl = document.getElementById('result-action-next');
-  const nextKicker = document.getElementById('result-next-kicker');
+  const nextBtn = document.getElementById('result-action-next');
   const nextTitle = document.getElementById('result-next-title');
   const nextSub = document.getElementById('result-next-sub');
-
-  if (canPlayNext) {
-    if (nextKicker) nextKicker.textContent = 'NEXT PART';
-    nextTitle.textContent = '续奏下一声部';
+  const retry = document.getElementById('result-action-retry');
+  retry.classList.toggle('primary', !res.passed);
+  retry.classList.toggle('subtle', res.passed);
+  nextBtn.classList.toggle('primary', res.passed);
+  nextBtn.classList.toggle('subtle', !res.passed);
+  if (!res.passed || (!canPlayNext && !pieceDone)) {
+    nextTitle.textContent = '演奏示范';
+    nextSub.textContent = '';
+    nextBtn.onclick = () => startPlayPart(piece.id, inst.id, true);
+  } else if (canPlayNext) {
+    nextTitle.textContent = '下一声部';
     nextSub.textContent = INSTRUMENTS[nextInst].name;
-    rightActionEl.onclick = () => {
+    nextBtn.onclick = () => {
       audio.playUI('tap');
       startPlayPart(piece.id, nextInst);
     };
-  } else if (pieceDone) {
-    if (nextKicker) nextKicker.textContent = 'FULL ENSEMBLE';
-    nextTitle.textContent = '全团合奏';
-    nextSub.textContent = '回舞台齐声开演';
-    rightActionEl.onclick = () => {
-      audio.playUI('tap');
-      showScreen('stage');
-    };
   } else {
-    if (nextKicker) nextKicker.textContent = 'CONCERT STAGE';
-    nextTitle.textContent = '返回舞台';
-    nextSub.textContent = '整顿后再演';
-    rightActionEl.onclick = () => {
-      audio.playUI('tap');
+    nextTitle.textContent = '试听合奏';
+    nextSub.textContent = '';
+    nextBtn.onclick = () => {
       showScreen('stage');
+      document.getElementById('btn-ensemble-play').click();
     };
   }
 }
 
 function initResultScreen() {
-  const retryEl = document.getElementById('result-action-retry');
-  const triggerRetry = () => {
+  // A short, deterministic shower around the medal never covers the data.
+  const spotlight = document.querySelector('.result-spotlight');
+  for (let i = 0; i < 22; i++) {
+    const flake = document.createElement('i');
+    flake.className = 'medal-spark';
+    const angle = 2 * Math.PI * i / 22;
+    flake.style.setProperty('--dx', (Math.cos(angle) * (203 + i % 4 * 13)) + 'px');
+    flake.style.setProperty('--dy', (Math.sin(angle) * 166) + 'px');
+    flake.style.setProperty('--delay', (170 + i % 5 * 80) + 'ms');
+    spotlight.appendChild(flake);
+  }
+  document.getElementById('result-action-retry').addEventListener('click', () => {
     audio.playUI('tap');
-    if (state.lastResult) {
-      startPlayPart(state.lastResult.piece.id, state.lastResult.instrumentId);
-    }
-  };
-  retryEl.addEventListener('click', triggerRetry);
-  retryEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      triggerRetry();
-    }
+    if (state.lastResult) startPlayPart(state.lastResult.piece.id, state.lastResult.instrumentId);
   });
-
-  const nextEl = document.getElementById('result-action-next');
-  nextEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      if (nextEl.onclick) nextEl.onclick();
-    }
-  });
-
   document.getElementById('btn-result-stage').addEventListener('click', () => {
     audio.playUI('tap');
     showScreen('stage');
@@ -737,223 +1219,344 @@ function initResultScreen() {
 }
 
 // ============================================================================
-// 7. Costumes Screen (行头 — Organic Stage Stands, NO bottom label row!)
+// 7. Costumes Workshop Controller (Turntable + 3-Tab Catalog)
 // ============================================================================
-function showCostumeToast(msg) {
-  showBannerToast('costume-toast', msg, 2200);
-}
-
-function performCostumeAction(item) {
-  if (!item) return;
-  const isOwned = state.user.ownedCostumes.includes(item.id);
-
-  if (!isOwned) {
-    const res = storage.buyCostume(state.user, item);
-    if (!res.ok) {
-      audio.playUI('miss');
-      showCostumeToast(res.error);
-      return;
-    }
-    audio.playUI('claim');
-    updateCoinsUI();
-    showCostumeToast(`已购置并为企鹅穿戴「${item.name}」！`);
-    renderCostumesScreen();
-  } else {
-    const nowEq = storage.toggleEquipCostume(state.user, item.id);
-    audio.playUI('tap');
-    showCostumeToast(nowEq ? `已穿戴「${item.name}」，舞台与头像已同步更新` : `已卸下「${item.name}」`);
-    renderCostumesScreen();
-  }
-}
-
 function renderCostumesScreen() {
-  const leftSide = document.getElementById('costume-stands-left');
-  const rightSide = document.getElementById('costume-stands-right');
-  leftSide.innerHTML = '';
-  rightSide.innerHTML = '';
+  const user = state.user;
+  if (!user) return;
+  const previewInst = state.costumePreviewInst || user.avatar || 'flute';
 
-  const owned = state.user.ownedCostumes || [];
-  const equipped = state.user.equipped || {};
-
-  // Preview shows currently worn items; only tries on an unowned item after the player clicks its stand
-  const previewEq = { ...equipped };
-  if (state.previewUnownedCostume && state.selectedCostumeId && !owned.includes(state.selectedCostumeId)) {
-    previewEq[state.selectedCostumeId] = true;
+  // Instrument switcher pills
+  const swEl = document.getElementById('costume-inst-switcher');
+  swEl.innerHTML = '';
+  for (const opt of AVATAR_OPTIONS) {
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'inst-switch-pill' + (opt.id === previewInst ? ' active' : '');
+    pill.textContent = INSTRUMENTS[opt.id]?.name || opt.label;
+    pill.addEventListener('click', () => {
+      audio.playUI('tap');
+      state.costumePreviewInst = opt.id;
+      renderCostumesScreen();
+    });
+    swEl.appendChild(pill);
   }
+
+  // Determine preview state (supports instant slot-replacing try-on of unowned items!)
+  const ownedCostumes = user.ownedCostumes || [];
+  const equippedCostumes = sanitizeEquipped(user.equipped, ownedCostumes);
+  const previewEq = { ...equippedCostumes };
+  let previewThemeId = user.equippedTheme || 'theme_classic';
+  let previewAuraId = user.equippedAura || 'aura_none';
+
+  const slotTabsEl = document.getElementById('shop-slot-tabs');
+  if (slotTabsEl) {
+    slotTabsEl.classList.toggle('hidden', state.shopTab !== 'costumes');
+    slotTabsEl.innerHTML = '';
+    if (state.shopTab === 'costumes') {
+      for (const s of COSTUME_SLOTS) {
+        const sbtn = document.createElement('button');
+        sbtn.type = 'button';
+        sbtn.className = 'slot-pill-btn' + (state.costumeSlotTab === s.id ? ' active' : '');
+        sbtn.textContent = s.label;
+        sbtn.addEventListener('click', () => {
+          audio.playUI('tap');
+          state.costumeSlotTab = s.id;
+          const activeInSlot = COSTUMES.find((c) => c.slot === s.id && equippedCostumes[s.id] === c.id)
+            || COSTUMES.find((c) => c.slot === s.id);
+          if (activeInSlot) state.selectedCostumeId = activeInSlot.id;
+          state.previewUnowned = false;
+          renderCostumesScreen();
+        });
+        slotTabsEl.appendChild(sbtn);
+      }
+    }
+  }
+
+  if (state.shopTab === 'costumes') {
+    const selItem = COSTUMES.find((c) => c.id === state.selectedCostumeId) || COSTUMES[0];
+    if (state.previewUnowned && selItem) {
+      previewEq[selItem.slot] = selItem.id;
+    }
+  } else if (state.shopTab === 'themes') {
+    previewThemeId = state.selectedThemeId;
+  } else if (state.shopTab === 'auras') {
+    previewAuraId = state.selectedAuraId;
+  }
+
+  const themeObj = getThemeById(previewThemeId);
+  document.getElementById('screen-costumes').style.setProperty('--venue',
+    'url("' + new URL(getVenueImage(themeObj.id), document.baseURI).href + '")');
+  const panelEl = document.getElementById('costume-showcase-panel');
+  if (panelEl) panelEl.style.setProperty('--showcase-accent', themeObj.accent);
 
   renderDressedPenguin(
     document.getElementById('costume-penguin-preview'),
-    state.user.avatar || 'flute',
-    previewEq
+    previewInst,
+    previewEq,
+    { auraId: previewAuraId }
   );
 
-  // Staggered organic backstage heights & tilts resting squarely on the stage floorboards
-  const standProfile = {
-    bowtie:  { postH: 60, lift: 18, tagTilt: -8 },
-    scarf:   { postH: 86, lift: 42, tagTilt: 7 },
-    monocle: { postH: 68, lift: 10, tagTilt: -6 },
-    baton:   { postH: 84, lift: 36, tagTilt: 8 },
-    hat:     { postH: 64, lift: 14, tagTilt: -7 },
-  };
-
-  COSTUMES.forEach((item, index) => {
-    const isOwned = owned.includes(item.id);
-    const isEq = Boolean(equipped[item.id]);
-    const isSel = state.selectedCostumeId === item.id;
-    const prof = standProfile[item.id] || { postH: 80, lift: 10, tagTilt: -6 };
-
-    const stand = document.createElement('button');
-    stand.type = 'button';
-    stand.className = 'costume-stand-item' + (isSel ? ' selected' : '') + (isEq ? ' equipped' : '');
-    stand.dataset.costumeId = item.id;
-    stand.style.marginBottom = `${prof.lift}px`;
-    stand.title = isEq ? `${item.name}（已穿戴，再点可卸下）` : isOwned ? `${item.name}（已拥有，点击试穿）` : `${item.name}（${item.price} 币）`;
-
-    const neckOrnament = !isOwned
-      ? `<span class="tailor-hang-tag" style="transform: rotate(${prof.tagTilt}deg)"><span class="tag-eyelet" aria-hidden="true"></span><span class="tag-val">♪ ${item.price}</span></span>`
-      : isEq
-        ? `<span class="worn-brass-tag" style="transform: rotate(${prof.tagTilt}deg)" aria-label="已穿戴"><span class="tag-eyelet brass" aria-hidden="true"></span><span class="tag-val">在身</span></span>`
-        : '';
-
-    stand.innerHTML = `
-      <span class="costume-stand-aura"></span>
-      <span class="costume-stand-prop">
-        <img src="${item.image}" alt="${item.name}" />
-      </span>
-      <span class="costume-wood-post" style="height:${prof.postH}px">
-        ${neckOrnament}
-      </span>
-      <span class="costume-wood-base"></span>
-    `;
-
-    stand.addEventListener('click', () => {
-      if (state.selectedCostumeId === item.id && (state.previewUnownedCostume || isOwned)) {
-        performCostumeAction(item);
-      } else {
-        audio.playUI('tap');
-        state.selectedCostumeId = item.id;
-        state.previewUnownedCostume = !isOwned;
-        renderCostumesScreen();
-      }
-    });
-
-    if (index < 3) leftSide.appendChild(stand);
-    else rightSide.appendChild(stand);
+  // Sync tab button active state
+  document.querySelectorAll('#shop-tabs .seg-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.shopTab === state.shopTab);
   });
 
-  const selItem = COSTUMES.find((c) => c.id === state.selectedCostumeId) || COSTUMES[0];
-  const isOwned = owned.includes(selItem.id);
-  const isEq = Boolean(equipped[selItem.id]);
-  document.getElementById('costume-selected-name').textContent = selItem.name;
-  document.getElementById('costume-selected-desc').textContent = selItem.desc;
-
-  const makeOvalSeal = (char) => `<svg class="action-ink-seal" viewBox="0 0 32 40" aria-hidden="true"><path d="M16 2.6 C23.6 2.4 29.0 10.0 29.1 20.0 C29.2 30.0 23.8 37.5 16.1 37.6 C8.4 37.7 3.0 30.2 2.9 20.2 C2.8 10.2 8.4 2.8 16 2.6 Z" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-dasharray="38 1.5 26 1.3 32 1.6 20 1.2" opacity="0.96"/><path d="M16 5.6 C21.8 5.5 26.0 11.8 26.1 20.0 C26.2 28.2 22.0 34.4 16.1 34.5 C10.2 34.6 6.0 28.4 5.9 20.2 C5.8 12.0 10.2 5.7 16 5.6 Z" fill="none" stroke="currentColor" stroke-width="0.95" stroke-dasharray="22 1.8 24 1.6 18 1.5" opacity="0.72"/><text x="16" y="25.8" text-anchor="middle" fill="currentColor" stroke="currentColor" stroke-width="0.38" font-size="16.5" font-weight="800" font-family="'LXGW WenKai', 'Songti SC', 'Noto Serif SC', Georgia, serif" opacity="0.98">${char}</text></svg>`;
+  // Render active tab grid
+  const grid = document.getElementById('shop-items-grid');
+  grid.dataset.tab = state.shopTab;
+  grid.innerHTML = '';
 
   const actionBtn = document.getElementById('btn-costume-action');
-  actionBtn.classList.toggle('is-remove', isOwned && isEq);
-  if (!isOwned) {
-    actionBtn.innerHTML = `<span class="action-ornament" aria-hidden="true">❧</span><span class="action-ink-label">收下并换上 · ${selItem.price} 币</span>${makeOvalSeal('藏')}`;
-  } else if (isEq) {
-    actionBtn.innerHTML = `<span class="action-ornament" aria-hidden="true">❧</span><span class="action-ink-label">暂且卸下</span><span class="action-ornament" aria-hidden="true">☙</span>`;
+  const titleEl = document.getElementById('costume-selected-name');
+  const descEl = document.getElementById('costume-selected-desc');
+
+  const unequipBtn = document.getElementById('btn-costume-unequip-all');
+  if (state.shopTab === 'costumes') {
+    const visibleCostumes = COSTUMES.filter((c) => c.slot === state.costumeSlotTab);
+    for (const item of visibleCostumes) {
+      const owned = ownedCostumes.includes(item.id);
+      const eq = equippedCostumes[item.slot] === item.id;
+      const sel = state.selectedCostumeId === item.id;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'shop-card' + (sel ? ' active' : '') + (eq ? ' equipped' : '');
+      card.innerHTML = `
+        <span class="shop-card-thumb"><img src="${assetURL(item.image)}" alt="${item.name}" /></span>
+        <span class="shop-card-name">${item.shortName || item.name}</span>
+        <span class="shop-card-tag">${eq ? '穿戴中' : owned ? '已拥有' : `♪ ${item.price}`}</span>
+      `;
+      card.addEventListener('click', () => {
+        audio.playUI('tap');
+        state.selectedCostumeId = item.id;
+        state.previewUnowned = !eq;
+        renderCostumesScreen();
+      });
+      grid.appendChild(card);
+    }
+
+    const sel = visibleCostumes.find((c) => c.id === state.selectedCostumeId) || visibleCostumes[0] || COSTUMES[0];
+    state.selectedCostumeId = sel.id;
+    const owned = ownedCostumes.includes(sel.id);
+    const eq = equippedCostumes[sel.slot] === sel.id;
+    if (unequipBtn) unequipBtn.hidden = isDefaultEquipped(equippedCostumes);
+    titleEl.textContent = sel.name;
+    descEl.textContent = sel.desc;
+    actionBtn.disabled = Boolean(eq && sel.isDefault);
+    actionBtn.textContent = !owned
+      ? `购买并穿戴 · ${sel.price} 币`
+      : eq
+        ? (sel.isDefault ? '默认穿戴中' : (sel.slot === 'back' ? '卸下背饰' : '切回经典默认'))
+        : '立即穿戴';
+    actionBtn.onclick = () => {
+      if (!owned) {
+        const res = storage.buyCostume(user, sel);
+        if (!res.ok) {
+          audio.playUI('miss');
+          showBannerToast('costume-toast', res.error);
+          return;
+        }
+        audio.playUI('claim');
+        updateCoinsUI();
+        state.previewUnowned = false;
+        showBannerToast('costume-toast', `已购买并穿戴「${sel.name}」！`);
+      } else {
+        const nowEq = storage.toggleEquipCostume(user, sel.id);
+        audio.playUI('tap');
+        state.previewUnowned = false;
+        showBannerToast('costume-toast', nowEq ? `已穿戴「${sel.name}」` : (sel.slot === 'back' ? `已卸下「${sel.name}」` : '已切回经典默认装扮'));
+      }
+      renderCostumesScreen();
+    };
+  } else if (state.shopTab === 'themes') {
+    if (unequipBtn) unequipBtn.hidden = true;
+    const ownedThemes = user.ownedThemes || ['theme_classic'];
+    for (const th of PERFORMANCE_THEMES) {
+      const owned = ownedThemes.includes(th.id);
+      const eq = user.equippedTheme === th.id;
+      const sel = state.selectedThemeId === th.id;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'shop-card' + (sel ? ' active' : '') + (eq ? ' equipped' : '');
+      card.innerHTML = `
+        <img class="shop-card-swatch" alt="" src="${getVenueImage(th.id)}" />
+        <span class="shop-card-name">${th.name}</span>
+        <span class="shop-card-tag">${eq ? '使用中' : owned ? '已拥有' : `♪ ${th.price}`}</span>
+      `;
+      card.addEventListener('click', () => {
+        audio.playUI('tap');
+        state.selectedThemeId = th.id;
+        state.previewUnowned = !owned;
+        renderCostumesScreen();
+      });
+      grid.appendChild(card);
+    }
+
+    const sel = getThemeById(state.selectedThemeId);
+    const owned = ownedThemes.includes(sel.id);
+    const eq = user.equippedTheme === sel.id;
+    titleEl.textContent = sel.name;
+    descEl.textContent = sel.desc;
+    actionBtn.disabled = eq;
+    actionBtn.textContent = !owned
+      ? `解锁皮肤 · ${sel.price} 币`
+      : eq
+        ? '使用中'
+        : '应用演出皮肤';
+    actionBtn.onclick = () => {
+      if (!owned) {
+        const res = storage.buyTheme(user, sel);
+        if (!res.ok) {
+          audio.playUI('miss');
+          showBannerToast('costume-toast', res.error);
+          return;
+        }
+        audio.playUI('claim');
+        updateCoinsUI();
+        state.previewUnowned = false;
+        showBannerToast('costume-toast', `已解锁并切换至「${sel.name}」皮肤！`);
+      } else {
+        storage.equipTheme(user, sel.id);
+        audio.playUI('tap');
+        showBannerToast('costume-toast', `已切换为「${sel.name}」演出皮肤`);
+      }
+      renderCostumesScreen();
+    };
   } else {
-    actionBtn.innerHTML = `<span class="action-ornament" aria-hidden="true">❧</span><span class="action-ink-label">换上此行头</span>${makeOvalSeal('佩')}`;
+    const ownedAuras = user.ownedAuras || ['aura_none'];
+    if (unequipBtn) unequipBtn.hidden = true;
+    for (const au of STAGE_AURAS) {
+      const owned = ownedAuras.includes(au.id);
+      const eq = user.equippedAura === au.id;
+      const sel = state.selectedAuraId === au.id;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'shop-card' + (sel ? ' active' : '') + (eq ? ' equipped' : '');
+      card.innerHTML = `
+        <span class="shop-card-aura-icon"><span class="penguin-inline-aura ${au.id}"></span></span>
+        <span class="shop-card-name">${au.name}</span>
+        <span class="shop-card-tag">${eq ? '穿戴中' : owned ? '已拥有' : `♪ ${au.price}`}</span>
+      `;
+      card.addEventListener('click', () => {
+        audio.playUI('tap');
+        state.selectedAuraId = au.id;
+        state.previewUnowned = !owned;
+        renderCostumesScreen();
+      });
+      grid.appendChild(card);
+    }
+
+    const sel = getAuraById(state.selectedAuraId);
+    const owned = ownedAuras.includes(sel.id);
+    const eq = user.equippedAura === sel.id;
+    titleEl.textContent = sel.name;
+    descEl.textContent = sel.desc;
+    actionBtn.disabled = eq;
+    actionBtn.textContent = !owned
+      ? `购买光环 · ${sel.price} 币`
+      : eq
+        ? '使用中'
+        : '装备舞台光环';
+    actionBtn.onclick = () => {
+      if (!owned) {
+        const res = storage.buyAura(user, sel);
+        if (!res.ok) {
+          audio.playUI('miss');
+          showBannerToast('costume-toast', res.error);
+          return;
+        }
+        audio.playUI('claim');
+        updateCoinsUI();
+        state.previewUnowned = false;
+        showBannerToast('costume-toast', `已装备「${sel.name}」舞台光环！`);
+      } else {
+        storage.equipAura(user, sel.id);
+        audio.playUI('tap');
+        showBannerToast('costume-toast', `已切换舞台光环「${sel.name}」`);
+      }
+      renderCostumesScreen();
+    };
   }
 }
 
 function initCostumesScreen() {
-  document.getElementById('btn-costume-action').addEventListener('click', () => {
-    const selItem = COSTUMES.find((c) => c.id === state.selectedCostumeId) || COSTUMES[0];
-    performCostumeAction(selItem);
+  document.getElementById('btn-costume-unequip-all')?.addEventListener('click', () => {
+    if (!state.user) return;
+    storage.unequipAllCostumes(state.user);
+    state.previewUnowned = false;
+    audio.playUI('tap');
+    showBannerToast('costume-toast', '已恢复经典高雅装扮');
+    renderCostumesScreen();
+  });
+  document.querySelectorAll('#shop-tabs .seg-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audio.playUI('tap');
+      state.shopTab = btn.dataset.shopTab || 'costumes';
+      state.previewUnowned = true;
+      renderCostumesScreen();
+    });
   });
 }
 
 // ============================================================================
-// 8. Tasks Screen (排练单 — ONE SHEET OF MUSIC, tap staff or golden note!)
+// 8. Tasks Screen Controller
 // ============================================================================
 function renderTasksScreen() {
   const list = document.getElementById('tasks-staves-list');
   list.innerHTML = '';
 
-  const staffNotesDecor = [
-    ['♩', '♪', '♫', '♩'],
-    ['♪', '♫', '♩', '♪'],
-    ['♩', '♩', '♪', '♫'],
-    ['♫', '♪', '♩', '♪'],
-    ['♪', '♩', '♫', '♬'],
-  ];
-
   TASKS.forEach((task, idx) => {
     const prog = Math.min(task.target, task.getProgress(state.user));
     const claimed = Boolean(state.user.claimedTasks[task.id]);
     const claimable = !claimed && prog >= task.target;
+    const pct = Math.round((prog / Math.max(1, task.target)) * 100);
 
-    const row = document.createElement('div');
-    row.className = 'task-staff-row' + (claimable ? ' claimable' : '') + (claimed ? ' claimed' : '');
-    row.dataset.taskId = task.id;
-    row.setAttribute('role', claimable ? 'button' : 'listitem');
-    if (claimable) row.tabIndex = 0;
+    const card = document.createElement('div');
+    card.className = 'task-card' + (claimable ? ' claimable' : '') + (claimed ? ' claimed' : '');
 
-    let rightHTML = '';
-    if (claimed) {
-      rightHTML = `<span class="wax-seal-claimed">已收下</span>`;
-    } else {
-      rightHTML = `
-        <div class="staff-note-reward" title="${claimable ? '轻点金色音符收下赏金' : '完成排练目标后点音符收下'}">
-          <span class="golden-note-glyph">${task.noteSymbol}</span>
-          <span class="reward-ink-cluster">
-            <span class="reward-amount-ink">+${task.reward}</span>
-            ${claimable ? '<span class="staff-claim-cue">收下</span>' : ''}
-          </span>
+    card.innerHTML = `
+      <img class="task-glyph" src="${assetURL(task.icon)}" alt="" />
+      <div class="task-body">
+        <div class="task-head">
+          <span class="task-num">${ROMAN_NUMERALS[idx] || idx + 1}.</span>
+          <span class="task-title">${task.title}</span>
         </div>
-      `;
-    }
-
-    const decor = staffNotesDecor[idx % staffNotesDecor.length];
-    const measureRoman = ROMAN_NUMERALS[idx] || String(idx + 1);
-
-    row.innerHTML = `
-      <div class="staff-lyric-header">
-        <span class="staff-measure-num">${measureRoman}.</span>
-        <span class="staff-task-name">${task.title}</span>
-        <span class="staff-lyric-leader" aria-hidden="true"></span>
-        <span class="staff-task-prog">${prog} / ${task.target}</span>
+        <div class="task-bar-track"><div class="task-bar-fill" style="width:${pct}%"></div></div>
       </div>
-      <div class="staff-engraving-band">
-        <div class="staff-clef-col">${TREBLE_CLEF_SVG}<span class="staff-time-sig" aria-hidden="true"><span>4</span><span>4</span></span></div>
-        <div class="staff-melody-marks" aria-hidden="true">
-          <span class="mel-n n1">${decor[0]}</span>
-          <span class="mel-n n2">${decor[1]}</span>
-          <span class="mel-bar"></span>
-          <span class="mel-n n3">${decor[2]}</span>
-          <span class="mel-n n4">${decor[3]}</span>
-        </div>
-        ${rightHTML}
-      </div>
+      <div class="task-progress-text">${prog} / ${task.target}</div>
+      <div class="task-action-col"></div>
     `;
 
-    if (claimable) {
-      const claim = () => {
-        if (storage.claimTask(state.user, task)) {
-          audio.playUI('claim');
-          updateCoinsUI();
-          renderTasksScreen();
-        }
-      };
-      row.addEventListener('click', claim);
-      row.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          claim();
-        }
-      });
+    const actCol = card.querySelector('.task-action-col');
+    if (claimed) {
+      const donePill = document.createElement('span');
+      donePill.className = 'task-done-pill';
+      donePill.textContent = '已领取';
+      actCol.appendChild(donePill);
+    } else {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = claimable ? 'game-btn primary compact' : 'game-btn subtle compact';
+      btn.disabled = !claimable;
+      btn.textContent = claimable ? `领取 +${task.reward} ♪` : `+${task.reward} ♪`;
+      if (claimable) {
+        btn.addEventListener('click', () => {
+          if (storage.claimTask(state.user, task)) {
+            audio.playUI('claim');
+            updateCoinsUI();
+            renderTasksScreen();
+          }
+        });
+      }
+      actCol.appendChild(btn);
     }
 
-    list.appendChild(row);
+    list.appendChild(card);
   });
 }
 
 // ============================================================================
-// 9. Friends Screen (Backstage Lounge Photo Wall — Strictly Real Local Accounts)
+// 9. Friends Screen Controller (XSS-Safe Domestic DOM Creation)
 // ============================================================================
 function openAddFriendModal() {
   document.getElementById('add-friend-error').textContent = '';
@@ -967,92 +1570,74 @@ function renderFriendsScreen() {
   wall.innerHTML = '';
 
   const friends = storage.getResolvedFriends(state.user);
-  wall.classList.toggle('multi-row', friends.length > 3);
-
-  const tilts = [-1.1, 0.4, 1.0, -0.8, 0.7, -0.9];
-  friends.forEach((friend, idx) => {
-    const instMeta = INSTRUMENTS[friend.avatar] || INSTRUMENTS.flute;
-    const frame = document.createElement('div');
-    frame.className = 'photo-frame-card';
-    frame.style.transform = `rotate(${tilts[idx % tilts.length]}deg)`;
-    frame.dataset.friendUsername = friend.username;
-
-    const doneCount = (friend.finishedPieces || []).length;
-    const subMeta = doneCount > 0
-      ? `${instMeta.name} · 齐奏 ${doneCount} 曲`
-      : `${instMeta.name} · 已入列 ${friend.unlockedParts || 0} 声部`;
-    const instEn = (instMeta.en || 'MUSICIAN').toUpperCase();
-
-    frame.innerHTML = `
-      <div class="photo-hanging-wire" aria-hidden="true"></div>
-      <div class="photo-mat-inner">
-        <div class="photo-portrait-well"></div>
-        <div class="photo-kicker-en">${instEn}</div>
-        <div class="photo-nickname-caption">${friend.nickname}</div>
-        <div class="photo-engraved-rule" aria-hidden="true"><span></span><i>◆</i><span></span></div>
-        <div class="photo-sub-caption">${subMeta}</div>
-      </div>
-    `;
-
-    renderDressedPenguin(
-      frame.querySelector('.photo-portrait-well'),
-      friend.avatar || 'flute',
-      friend.equipped || {}
-    );
-
-    frame.addEventListener('click', () => {
-      audio.playUI('tap');
-      openFriendFolio(friend);
-    });
-
-    wall.appendChild(frame);
-  });
-
-  // Under the 3 glowing brass gallery picture lamps, any unoccupied bay holds an authentic empty gilded reserve frame
-  // (Zero fake friends / zero fake accounts — tapping an empty reserve frame opens the nickname guestbook!)
-  const reserveSlots = Math.max(0, 3 - friends.length);
-  for (let s = 0; s < reserveSlots; s++) {
-    const bayIdx = friends.length + s;
-    const emptyFrame = document.createElement('button');
-    emptyFrame.type = 'button';
-    emptyFrame.className = 'photo-frame-card reserve-frame';
-    emptyFrame.style.transform = `rotate(${tilts[bayIdx % tilts.length]}deg)`;
-    emptyFrame.setAttribute('aria-label', '虚位以待，点击按昵称添加本地已注册乐友');
-
-    const subtitle = friends.length === 0 && s === 1
-      ? '翻开右下角名册 · 题名入墙'
-      : '邀同台乐友入墙';
-
-    emptyFrame.innerHTML = `
-      <div class="photo-hanging-wire" aria-hidden="true"></div>
-      <div class="photo-mat-inner reserve-mat">
-        <div class="photo-portrait-well reserve-well">
-          ${TREBLE_CLEF_SVG}
-          <span class="reserve-ornament" aria-hidden="true">✦ · ✦</span>
-        </div>
-        <div class="photo-kicker-en reserve-kicker">RESERVED</div>
-        <div class="photo-nickname-caption reserve-title">虚位以待</div>
-        <div class="photo-engraved-rule" aria-hidden="true"><span></span><i>◆</i><span></span></div>
-        <div class="photo-sub-caption reserve-sub">${subtitle}</div>
-      </div>
-    `;
-
-    emptyFrame.addEventListener('click', () => {
+  document.getElementById('btn-open-add-friend').hidden = friends.length === 0;
+  if (friends.length === 0) {
+    const emptyCard = document.createElement('div');
+    emptyCard.className = 'friends-empty-card glass-panel';
+    const h = document.createElement('h3');
+    h.textContent = '还没有乐友';
+    const p = document.createElement('p');
+    p.textContent = '添加同一设备上的乐手，查看彼此的成绩和装扮。';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'game-btn primary';
+    btn.textContent = '添加乐友';
+    btn.addEventListener('click', () => {
       audio.playUI('tap');
       openAddFriendModal();
     });
+    const duo = document.createElement('img');
+    duo.src = assetURL('assets/art/friends.webp');
+    duo.alt = '';
+    emptyCard.appendChild(duo);
+    emptyCard.appendChild(h);
+    emptyCard.appendChild(p);
+    emptyCard.appendChild(btn);
+    wall.appendChild(emptyCard);
+    return;
+  }
 
-    wall.appendChild(emptyFrame);
+  for (const friend of friends) {
+    const instMeta = INSTRUMENTS[friend.avatar] || INSTRUMENTS.flute;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'friend-gallery-card glass-panel';
+
+    const well = document.createElement('div');
+    well.className = 'friend-portrait-well';
+    renderDressedPenguin(well, friend.avatar || 'flute', friend.equipped || {}, {
+      auraId: friend.equippedAura || 'aura_none',
+    });
+
+    const nickEl = document.createElement('div');
+    nickEl.className = 'friend-nick';
+    nickEl.textContent = friend.nickname; // Strict XSS-safe .textContent!
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'friend-meta';
+    const doneCount = (friend.finishedPieces || []).length;
+    metaEl.textContent = doneCount > 0
+      ? `${instMeta.name} · 齐奏 ${doneCount} 曲 · ★${friend.stars || 0}`
+      : `${instMeta.name} · ${friend.unlockedParts || 0} 声部 · ★${friend.stars || 0}`;
+
+    card.appendChild(well);
+    card.appendChild(nickEl);
+    card.appendChild(metaEl);
+    card.addEventListener('click', () => {
+      audio.playUI('tap');
+      openFriendFolio(friend);
+    });
+    wall.appendChild(card);
   }
 }
 
 function openFriendFolio(friend) {
   state.openFolioFriendUsername = friend.username;
-
   renderDressedPenguin(
     document.getElementById('folio-portrait'),
     friend.avatar || 'flute',
-    friend.equipped || {}
+    friend.equipped || {},
+    { auraId: friend.equippedAura || 'aura_none' }
   );
   document.getElementById('folio-nickname').textContent = friend.nickname;
   document.getElementById('folio-motto').textContent =
@@ -1062,7 +1647,10 @@ function openFriendFolio(friend) {
   piecesEl.innerHTML = '';
   const finished = friend.finishedPieces || [];
   if (finished.length === 0) {
-    piecesEl.innerHTML = '<span class="folio-tag">尚未演完全部声部，正在排练中</span>';
+    const tag = document.createElement('span');
+    tag.className = 'folio-tag';
+    tag.textContent = '尚未演完全部声部，正在排练中';
+    piecesEl.appendChild(tag);
   } else {
     for (const pid of finished) {
       const p = PIECES.find((x) => x.id === pid);
@@ -1079,7 +1667,10 @@ function openFriendFolio(friend) {
   costumesEl.innerHTML = '';
   const eqKeys = Object.keys(friend.equipped || {}).filter((k) => friend.equipped[k]);
   if (eqKeys.length === 0) {
-    costumesEl.innerHTML = '<span class="folio-tag">经典礼帽与黑领带</span>';
+    const tag = document.createElement('span');
+    tag.className = 'folio-tag';
+    tag.textContent = '经典音乐厅礼服';
+    costumesEl.appendChild(tag);
   } else {
     for (const k of eqKeys) {
       const c = COSTUMES.find((x) => x.id === k);
@@ -1105,7 +1696,6 @@ function initFriendsScreen() {
       document.getElementById('friend-folio-modal').classList.add('hidden');
     }
   });
-
   document.getElementById('btn-remove-friend').addEventListener('click', () => {
     if (!state.openFolioFriendUsername) return;
     audio.playUI('tap');
@@ -1119,7 +1709,6 @@ function initFriendsScreen() {
     audio.playUI('tap');
     openAddFriendModal();
   });
-
   document.getElementById('btn-close-add-friend').addEventListener('click', () => {
     audio.playUI('tap');
     document.getElementById('add-friend-modal').classList.add('hidden');
@@ -1149,8 +1738,13 @@ function initFriendsScreen() {
 // Bootstrap
 // ============================================================================
 function boot() {
+  updateStageScale();
+  window.addEventListener('resize', updateStageScale);
+  window.addEventListener('keydown', handleMenuKey);
+
   initLoginScreen();
   initStartScreen();
+  initLevelsScreen();
   initStageScreen();
   initPlayScreen();
   initResultScreen();
@@ -1164,27 +1758,45 @@ function boot() {
     });
   });
 
-  // Clean QA/verification handle (reads/controls real app state, zero mock data)
-  window.__penguinOrchestra = {
-    state,
-    PIECES,
-    INSTRUMENTS,
-    storage,
-    audio,
-    showScreen,
-    startPlayPart,
-    getPlayEngine: () => playEngine,
-    seekPlayPreview: (t, opts) => playEngine && playEngine.seekForPreview(t, opts),
-    completePlayForTest: () => playEngine && playEngine.autoCompleteForTest(),
-    openFriendFolioByIndex: (idx) => {
-      const list = storage.getResolvedFriends(state.user);
-      if (list[idx]) openFriendFolio(list[idx]);
-    },
-  };
+  document.querySelectorAll('.btn-mute-global').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const muted = audio.toggleMute();
+      if (state.user) storage.updateSettings(state.user, { muted });
+      syncMuteButtons();
+      if (!muted) audio.playUI('tap');
+    });
+  });
 
-  const existing = storage.getCurrentUser();
+  // Global Esc handler for closing open modals or dismissing popovers
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || state.screen === 'play') return;
+    if (!document.querySelector('.active .modal-backdrop:not(.hidden), .active .profile-popover:not(.hidden)')) {
+      const back = document.querySelector('.active .back-pill');
+      if (back) back.click();
+      return;
+    }
+    document.getElementById('friend-folio-modal')?.classList.add('hidden');
+    document.getElementById('add-friend-modal')?.classList.add('hidden');
+    document.getElementById('profile-popover')?.classList.add('hidden');
+  });
+
+  if (new URLSearchParams(window.location.search).has('qa')) {
+    window.__penguinOrchestra = {
+      state,
+      PIECES,
+      INSTRUMENTS,
+      storage,
+      audio,
+      showScreen,
+      startPlayPart,
+      getPlayEngine: () => playEngine,
+    };
+  }
+
+  const existing = storage.getCurrentUser() || storage.enterGuest();
   if (existing) {
     state.user = existing;
+    syncAudioSettingsFromUser();
     showScreen('start');
   } else {
     showScreen('login');
