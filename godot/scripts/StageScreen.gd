@@ -13,6 +13,7 @@ var _preview: Button
 var _play: Button
 var _parts: Array[Button] = []
 var _hint := ""
+var _mixers := {}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -40,15 +41,15 @@ func _ready() -> void:
 
 func _layout_parts() -> void:
 	var n := _insts.size()
-	var spacing := minf(340.0, 1140.0 / n)
+	var spacing := minf(340.0, 1180.0 / n)
 	for i in n:
 		var x := 640.0 + (i - (n - 1) * 0.5) * spacing
 		var center_dist := absf(x - 640.0) / 500.0
-		var feet := Vector2(x, 464.0 + 29.0 * center_dist)
+		var feet := Vector2(x, 414.0 + 24.0 * center_dist)
 		var inst := str(_insts[i])
 		var button := Button.new()
 		button.position = feet - Vector2(spacing * 0.5, 310)
-		button.size = Vector2(spacing, 414)
+		button.size = Vector2(spacing, 424)
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		button.flat = true
 		for field in ["normal", "hover", "pressed", "focus"]:
@@ -57,6 +58,31 @@ func _layout_parts() -> void:
 		button.draw.connect(_draw_performer.bind(button, inst, i))
 		_parts.append(button)
 		add_child(button)
+		if inst in _cleared:
+			var y := feet.y + maxf(65, minf(136, spacing * 0.40) * 0.28 + 40) + 42
+			var mute := ConcertUI.action(self, Rect2(x - 87, y, 84, 36), "静音", _mix.bind(inst, false), "ghost", 15)
+			var solo := ConcertUI.action(self, Rect2(x + 3, y, 84, 36), "SOLO", _mix.bind(inst, true), "ghost", 15)
+			_mixers[inst] = [mute, solo]
+
+func _mix(inst: String, solo: bool) -> void:
+	if solo:
+		AudioSynth.set_ensemble_solo(inst)
+	else:
+		AudioSynth.set_ensemble_part_muted(inst, not AudioSynth.is_ensemble_part_muted(inst))
+	_sync_mixers()
+
+func _sync_mixers() -> void:
+	var active := _cleared.filter(func(part): return not AudioSynth.is_ensemble_part_muted(part))
+	for inst in _mixers:
+		var muted: bool = inst not in active
+		var mute: Button = _mixers[inst][0]
+		var solo: Button = _mixers[inst][1]
+		mute.text = "取消静音" if muted else "静音"
+		ConcertUI.style_glass_button(mute, 15, "danger" if muted else "secondary")
+		ConcertUI.style_glass_button(solo, 15, "primary" if active == [inst] and _cleared.size() > 1 else "ghost")
+
+func _exit_tree() -> void:
+	AudioSynth.clear_ensemble_mute_state()
 
 func _leave() -> void:
 	AudioSynth.stop_ensemble_preview()
@@ -96,6 +122,7 @@ func _sync_preview() -> void:
 		_preview.disabled = true
 		_preview.text = "通关后可听合奏"
 		return
+	_sync_mixers()
 	_preview.disabled = false
 	var label := "试听全团合奏" if _cleared.size() == _insts.size() else "试听合奏 (%d/%d)" % [_cleared.size(), _insts.size()]
 	_preview.text = "停止试听" if AudioSynth.is_ensemble_playing() else label
@@ -109,6 +136,11 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if event.keycode not in [KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		return
+	var vp := get_viewport()
+	if vp:
+		vp.set_input_as_handled()
 	match event.keycode:
 		KEY_ESCAPE:
 			_leave()
@@ -122,17 +154,13 @@ func _input(event: InputEvent) -> void:
 			_start("")
 		KEY_SPACE:
 			_toggle_preview()
-		_:
-			return
-	var vp := get_viewport()
-	if vp:
-		vp.set_input_as_handled()
 
 func _draw_performer(button: Button, inst: String, idx: int) -> void:
 	var unlocked := GameData.is_part_unlocked(_level["id"], inst)
 	var selected := inst == _selected
 	var hovering := button.is_hovered() or button.has_focus()
-	var performing := inst in _cleared and AudioSynth.is_ensemble_playing()
+	var muted := inst in _cleared and AudioSynth.is_ensemble_part_muted(inst)
+	var performing := inst in _cleared and not muted and AudioSynth.is_ensemble_playing()
 	var pulse := AudioSynth.get_beat_pulse() if performing else 0.0
 	var radius := minf(136.0, button.size.x * 0.40)
 	var feet := Vector2(button.size.x * 0.5, 310)
@@ -145,6 +173,10 @@ func _draw_performer(button: Button, inst: String, idx: int) -> void:
 	if selected:
 		h += 9.0
 	var pmod := Color.WHITE if unlocked else Color(0.68, 0.76, 0.90, 0.86)
+	if muted:
+		pmod = Color(0.62, 0.67, 0.76, 0.8)
+	elif performing:
+		colour = colour.lerp(ConcertUI.GOLD, 0.5 + pulse * 0.5)
 	ConcertUI.draw_soloist(button, inst, aura, feet, h, radius, colour, pulse, _t + idx * 0.63, pmod)
 	var center := feet + Vector2(0, maxf(65.0, radius * 0.28 + 40.0))
 	var bounds := Rect2(center - Vector2(87, 34), Vector2(174, 68))
@@ -167,6 +199,11 @@ func _draw_contents() -> void:
 	ConcertUI.draw_centered(c, Vector2(640, 37), _level["name"], ConcertUI.font_bold(), 33, ConcertUI.GOLD, 4.0)
 	var composer := "%s   ·   %d BPM" % [_level["composer"], int(_level["bpm"])]
 	ConcertUI.draw_centered(c, Vector2(640, 106), composer, ConcertUI.font_regular(), 19, ConcertUI.PAPER)
+	var beat := AudioSynth.get_beat_pulse() if AudioSynth.is_ensemble_playing() else 0.0
+	var skin := ConcertUI.skin_tex(GameData.get_equipped_skin().id)
+	var size_px := Vector2(skin.get_size().aspect(), 1) * 78
+	c.draw_texture_rect(skin, Rect2(Vector2(85, 646 - 4 * beat) - size_px * 0.5, size_px), false)
+	ConcertUI.draw_centered(c, Vector2(85, 699), "首席指挥", ConcertUI.font_bold(), 15, ConcertUI.GOLD)
 	if _hint.is_empty():
 		var label := "已通过   %d / %d   声部" % [_cleared.size(), _insts.size()]
 		c.draw_string(ConcertUI.font_bold(), Vector2(168, 649), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ConcertUI.PAPER)

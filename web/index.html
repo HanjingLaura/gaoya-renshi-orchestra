@@ -125,7 +125,7 @@
           </button>
           <nav class="lobby-dock" aria-label="大厅">
             <button type="button" id="hotspot-levels" title="曲库 (L)" aria-keyshortcuts="l" data-nav="levels"><img src="assets/art/levels.webp" alt="">曲库</button>
-            <button type="button" id="hotspot-costumes" data-nav="costumes"><img src="assets/art/costumes.webp" alt="">定制</button>
+            <button type="button" id="hotspot-costumes" data-nav="costumes"><img src="assets/art/costumes.webp" alt="">装扮</button>
             <button type="button" id="hotspot-tasks" data-nav="tasks"><img src="assets/art/tasks.webp" alt="">任务<span class="claim-dot hidden" id="start-task-dot" aria-label="有可领取奖励"></span></button>
             <button type="button" id="hotspot-friends" data-nav="friends"><img src="assets/art/friends.webp" alt="">乐友</button>
           </nav>
@@ -159,7 +159,7 @@
           </div>
           <div class="top-bar-right">
             <span class="glass-pill stat-pill" id="levels-total-stars">★ 0 / 0</span>
-            <span class="glass-pill stat-pill" id="levels-total-parts">0 / 39 声部</span>
+            <span class="glass-pill stat-pill" id="levels-total-parts">0 / 59 声部</span>
             <div class="coin-pill glass-pill">
               <span class="coin-glyph">♪</span>
               <span class="coin-val" data-coin-value>0</span>
@@ -206,7 +206,11 @@
               <div class="showcase-penguins-row" id="levels-stage-penguins"></div>
             </div>
 
-            <!-- Selectable Parts + Primary Quick-Play CTA -->
+            <div class="segmented-tabs play-modes" role="group" aria-label="演奏模式">
+              <button type="button" class="seg-tab" data-mode="normal">标准演奏</button>
+              <button type="button" class="seg-tab" data-mode="practice" title="放慢速度练习，不计通关">排练 0.75×</button>
+              <button type="button" class="seg-tab" data-mode="master" title="更快的下落速度，更严格的判定">大师挑战</button>
+            </div>
             <div class="showcase-footer">
               <div class="part-record" id="part-record"></div>
               <div class="showcase-cta-row">
@@ -251,6 +255,7 @@
           </div>
         </header>
 
+        <div class="stage-chief"><div id="stage-conductor"></div>首席指挥</div>
         <div class="piece-orchestra-floor" id="stage-penguins"></div>
 
         <div class="conductor-dock">
@@ -378,11 +383,11 @@
             <div id="result-penguin-left"></div>
           </div>
           <div class="result-card">
-            <div class="result-sub-line"><span id="result-sub-piece"></span><span class="new-best-pill hidden" id="res-new-best">新纪录</span></div>
+            <div class="result-sub-line"><span id="result-sub-piece"></span><span id="res-mode"></span><span class="new-best-pill hidden" id="res-new-best">新纪录</span></div>
             <h2 class="result-heading" id="result-heading"></h2>
             <div class="result-score-box">
               <strong id="res-score">0</strong>
-              <div id="res-fever"></div>
+              <div><div id="res-fever"></div><div id="res-accents"></div></div>
             </div>
             <div class="result-stats-grid">
               <div><span>准确度</span><strong id="res-accuracy"></strong></div>
@@ -419,7 +424,7 @@
         <header class="top-bar">
           <div class="top-bar-left">
             <button type="button" class="glass-pill back-pill" data-nav="start">‹ 返回大厅</button>
-            <span class="top-title">舞台定制</span>
+            <span class="top-title">高雅装扮工坊</span>
           </div>
           <div class="top-bar-right">
             <div class="coin-pill glass-pill">
@@ -433,16 +438,22 @@
         <div class="costumes-workspace">
           <!-- Left 45% Turntable Showcase -->
           <div class="costume-showcase-col glass-panel" id="costume-showcase-panel">
+            <div class="segmented-tabs" id="costume-view">
+              <button type="button" class="seg-tab" data-view="conductor">指挥家穿搭</button>
+              <button type="button" class="seg-tab" data-view="musician">乐团试穿</button>
+            </div>
             <div class="turntable-penguin-mount" id="costume-penguin-preview"></div>
             <canvas id="shop-fx-preview" class="shop-fx-preview hidden" width="380" height="220"></canvas>
-            <div class="turntable-pedestal"></div>
             <div class="inst-preview-switcher" id="costume-inst-switcher" aria-label="试穿乐手切换"></div>
           </div>
 
           <!-- Right 55% 3-Tab Workshop -->
           <div class="costume-shop-col glass-panel">
             <div class="segmented-tabs shop-tabs" id="shop-tabs">
-              <button type="button" class="seg-tab active" data-shop-tab="hitfx">打击特效</button>
+              <button type="button" class="seg-tab active" data-shop-tab="skins">指挥礼服</button>
+              <button type="button" class="seg-tab" data-shop-tab="backs">荣耀背饰</button>
+              <button type="button" class="seg-tab" data-shop-tab="podiums">专属台座</button>
+              <button type="button" class="seg-tab" data-shop-tab="hitfx">打击特效</button>
               <button type="button" class="seg-tab" data-shop-tab="themes">演出皮肤</button>
               <button type="button" class="seg-tab" data-shop-tab="auras">舞台光环</button>
             </div>

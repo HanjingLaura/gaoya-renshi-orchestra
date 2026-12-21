@@ -16,6 +16,7 @@ func _ready() -> void:
 	await _test_performance()
 	await _test_shop()
 	await _test_claims()
+	await _test_mixer()
 	await _test_accounts()
 	_main.queue_free()
 	await get_tree().process_frame
@@ -86,6 +87,11 @@ func _test_performance() -> void:
 	_check(AudioSynth.is_ensemble_playing(), "Selecting an available song should preview it")
 	await _key(KEY_SPACE)
 	_check(not AudioSynth.is_ensemble_playing(), "Stopping preview should silence it")
+	_check(levels._cards.size() == 16 and levels._stars.max == 177, "Expected 16 songs and 59 three-star parts")
+	await _click(900, 560)
+	_check(GameData.selected_play_mode == "practice", "Practice selection")
+	await _click(1100, 560)
+	_check(GameData.selected_play_mode == "master", "Master selection")
 	await _click(751, 38)
 	await _click(226, 339)
 	await _key(KEY_LEFT)
@@ -100,7 +106,7 @@ func _test_performance() -> void:
 	if not _screen("Play"):
 		return
 	play = _main._current_screen
-	_check(play._demo and play.instrument == "cello" and play.level_idx == 10, "Demo selection changed")
+	_check(play._demo and play._play_mode == "normal" and play.instrument == "cello" and play.level_idx == 10, "Demo selection changed")
 	await _key(KEY_ESCAPE)
 	if not _screen("Levels"):
 		return
@@ -110,6 +116,9 @@ func _test_performance() -> void:
 	_check(GameData.selected_level_index == 0 and GameData.selected_instrument == "flute", "Demo became the default song")
 	await _click(438, 39)
 	await get_tree().process_frame
+	levels._select(15)
+	await get_tree().process_frame
+	_check(levels._part_row.get_child_count() == 5 and levels._part_row.get_global_rect().end.x <= 1280, "Five-part layout")
 	var card: Button = levels._cards.back()
 	var visible: Rect2 = levels._scroll.get_global_rect()
 	_check(visible.encloses(card.get_global_rect()), "Selected song %s outside %s" % [card.get_global_rect(), visible])
@@ -120,6 +129,15 @@ func _test_performance() -> void:
 	if not _screen("Levels"):
 		return
 	_check(_main._current_screen._selected_idx == 0, "Locked selection should be discarded on return")
+	await _click(998, 650)
+	if not _screen("Play"):
+		return
+	_check(_main._current_screen._play_mode == "master", "Mode did not reach scored play")
+	_main._current_screen._exit_performance()
+	await get_tree().process_frame
+	await _key(KEY_ESCAPE)
+	await _click(690, 560)
+	_check(GameData.selected_play_mode == "normal", "Reset to normal")
 	GameData.record_play_result(0, "flute", 8500, 94.0, 22, {})
 	await _key(KEY_DOWN)
 	await _key(KEY_ESCAPE)
@@ -133,22 +151,50 @@ func _test_shop() -> void:
 	var shop = _main._current_screen
 	var profile := GameData.get_profile()
 	var balance := int(profile.coins)
-	# Tab 0: Hit FX — click card 1 (fx_gold_notes, 50 coins) to preview, then buy
+	var labels := ["指挥礼服", "荣耀背饰", "专属台座", "打击特效", "演出皮肤", "舞台光环"]
+	var before := profile.duplicate(true)
+	for i in 6:
+		var tab: Button = shop._tabs[i]
+		var center := tab.get_global_rect().get_center()
+		await _click(center.x, center.y)
+		_check(tab.text == labels[i] and shop._items.size() == [6, 5, 4, 4, 4, 4][i], "Workshop tab " + labels[i])
+		for card in shop._items:
+			_check(card.position.y >= 188 and card.get_rect().end.y <= 502, "Card bounds " + labels[i])
+		_check(not shop._previewing, "Preview discarded on tab change")
+		await _click(903 if i < 2 else 1069, 254)
+		_check(shop._previewing and profile == before, "Preview must not modify profile")
+		if i == 1:
+			await _click(368, 581)
+			for j in 16:
+				await _click(464, 627)
+				_check(not shop._conductor and shop._inst_index == (j + 1) % 16, "Musician cycle")
+	await _click(688, 112)
+	_check(shop._conductor, "Skin tab returns to conductor")
+	await _click(688, 160)
 	await _click(1069, 254)
 	_check(shop._previewing and profile.coins == balance and profile.equipped_hit_fx == "fx_prism", "Hit FX preview should not buy an item")
 	await _click(906, 653)
 	_check(profile.equipped_hit_fx == "fx_gold_notes" and profile.coins == balance - 50, "Failed to purchase hit FX")
-	# Tab 1: Themes — click card 1 (theme_swan, 60 coins) to preview, then buy
-	await _click(906, 131)
+	await _click(906, 160)
 	await _click(1069, 254)
 	_check(shop._backdrop.texture == ConcertUI.stage_texture("theme_swan") and profile.equipped_theme == "theme_classic", "Theme preview changed saved stage")
 	await _click(906, 653)
 	_check(profile.equipped_theme == "theme_swan" and profile.coins == balance - 110, "Theme purchase failed")
-	# Preview theme_jade (card 3) then switch to Tab 2 (Auras) to discard preview
+	# Preview theme_jade (card 3) then switch to Tab 5 (Auras) to discard preview
 	await _click(1069, 414)
 	_check(shop._backdrop.texture == ConcertUI.stage_texture("theme_jade"), "Theme did not preview")
-	await _click(1124, 131)
+	await _click(1124, 160)
 	_check(shop._backdrop.texture == ConcertUI.stage_texture("theme_swan"), "Theme preview was not discarded on tab change")
+	profile.coins = 500
+	for i in 3:
+		await _click(688 + i * 218, 112)
+		await _click(903 if i < 2 else 1069, 254)
+		var price := int(shop._selection.price)
+		var prior := int(profile.coins)
+		await _click(906, 653)
+		_check(profile[shop.EQUIPPED[i]] == shop._selection.id and profile.coins == prior - price, "Purchase " + labels[i])
+		await _click(906, 653)
+		_check(profile.coins == prior - price, "No duplicate purchase")
 	await _key(KEY_ESCAPE)
 	_screen("Start")
 
@@ -166,6 +212,35 @@ func _test_claims() -> void:
 	await _click(239, 625)
 	_check(GameData.get_profile().coins == balance + available and tasks._all.disabled, "Claim-all left a reward outstanding")
 
+func _test_mixer() -> void:
+	var before := GameData.get_profile().duplicate(true)
+	var profile := GameData.get_profile()
+	var lvl := GameData.get_level(15)
+	profile.unlocked_parts[lvl.id] = lvl.instruments.duplicate()
+	for inst in lvl.instruments:
+		profile.part_stars["%s:%s" % [lvl.id, inst]] = 3
+	GameData.selected_level_index = 15
+	_main.show_stage()
+	await get_tree().process_frame
+	var stage = _main._current_screen
+	_check(stage._mixers.size() == 5 and AudioSynth.is_ensemble_playing(), "Five mixer columns")
+	var events: Array = AudioSynth._seq_events
+	for button in stage._mixers.violin:
+		var point: Vector2 = button.get_global_rect().get_center()
+		await _click(point.x, point.y)
+		if not _screen("Stage"):
+			return
+		_check(is_same(events, AudioSynth._seq_events), "Mixer restarted playback")
+		if button.text == "SOLO":
+			_check(not AudioSynth.is_ensemble_part_muted("violin") and AudioSynth.is_ensemble_part_muted("flute"), "Solo isolates violin")
+			await _click(point.x, point.y)
+			_check(not AudioSynth.is_ensemble_part_muted("flute"), "Solo releases")
+		else:
+			_check(AudioSynth.is_ensemble_part_muted("violin"), "Mute toggles")
+	GameData.accounts[GameData.current_user] = before
+	GameData.selected_level_index = 1
+	AudioSynth.stop_ensemble_preview()
+
 func _test_accounts() -> void:
 	_main.show_start()
 	await get_tree().process_frame
@@ -174,6 +249,9 @@ func _test_accounts() -> void:
 		return
 	var login = _main._current_screen
 	await _click(1057, 182)
+	for i in 16:
+		login._cycle_avatar(1)
+		_check(login._avatar_idx == (i + 1) % 16, "Login avatar cycling")
 	await _click(476, 613)
 	login._nickname.text = "试奏乐手"
 	login._password.text = "1234"

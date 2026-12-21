@@ -175,9 +175,18 @@ static func draw_tail_ring(c: CanvasItem, center: Vector2, sc: float, tint: Colo
 		c.draw_colored_polygon(_diamond_poly(dp, 7.5 * sc, 6.0 * sc), Color(bright, alpha))
 		c.draw_colored_polygon(_diamond_poly(dp, 3.8 * sc, 3.0 * sc), Color(PEARL, alpha))
 
-static func draw_musical_note(c: CanvasItem, center: Vector2, sc: float, tint: Color, notation: String, alpha: float, held: bool = false, shimmer_t: float = 0.0, approach_bloom: float = 0.0) -> void:
+static func draw_chord_bridge(c: CanvasItem, p1: Vector2, p2: Vector2, sc: float, col: Color, alpha: float, sway: float) -> void:
+	for width in [24.0, 12.0, 6.0]:
+		c.draw_line(p1, p2, Color(col, alpha * 3.6 / width), width * sc, true)
+	c.draw_line(p1, p2, Color(PEARL, alpha), maxf(1.0, 2.6 * sc), true)
+	var glint := 0.5 + 0.32 * sin(sway * 4.0)
+	ConcertUI.draw_twinkle(c, p1.lerp(p2, glint), 10.0 * sc, Color(PEARL, alpha))
+
+static func draw_musical_note(c: CanvasItem, center: Vector2, sc: float, tint: Color, notation: String, alpha: float, held: bool = false, shimmer_t: float = 0.0, approach_bloom: float = 0.0, accent: bool = false) -> void:
 	if alpha <= 0.01:
 		return
+	if accent:
+		tint = Color("ffb72d")
 	var is_whole := notation == "whole"
 	var is_hollow := is_whole or notation == "half" or notation == "dotted_half"
 	var has_stem := not is_whole
@@ -339,3 +348,19 @@ static func draw_musical_note(c: CanvasItem, center: Vector2, sc: float, tint: C
 		ConcertUI.draw_twinkle(c, center, 21.0 * s, Color(PEARL, alpha * 0.95))
 	elif has_stem:
 		ConcertUI.draw_twinkle(c, Vector2(stem_x, stem_top_y + 2.0 * s), 7.2 * s, Color(PEARL, alpha * 0.90))
+	if accent:
+		var gold := Color("ffcf47", alpha)
+		var crown := center - Vector2(8, 46) * s
+		ConcertUI.draw_smooth_glow(c, crown, 55 * s, 42 * s, Color(gold, alpha * 0.8))
+		c.draw_arc(crown, 20 * s, 0, TAU, 32, gold, maxf(1.0, 3 * s), true)
+		var crest := PackedVector2Array()
+		for point in [Vector2(-18, -19), Vector2(-21, -33), Vector2(-9, -26), Vector2(0, -39), Vector2(9, -26), Vector2(21, -33), Vector2(18, -19)]:
+			crest.append(crown + point * s)
+		c.draw_polyline(crest, gold, maxf(1.0, 3.0 * s), true)
+		var star := PackedVector2Array()
+		for i in 8:
+			var ray := Vector2.from_angle(shimmer_t * 2.0 + PI * i / 4.0)
+			star.append(crown + ray * (26 if i % 2 == 0 else 7) * s)
+		c.draw_colored_polygon(star, Color(PEARL, alpha))
+		star.append(star[0])
+		c.draw_polyline(star, gold, maxf(1.0, 2.5 * s), true)

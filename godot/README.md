@@ -1,22 +1,25 @@
 # 高雅人士乐团 · Godot 4.3
 
-首次打开会创建本机游客档案。点大厅的「开始演奏」即可演奏《小星星》。点下方曲名可以换曲，点左上角头像可以切换或新建乐手。档案保存在本机，密码为本地明文，请勿复用其他账号的密码。
+首次打开会创建本机游客档案。点大厅的「开始演奏」即可演奏《小星星》，曲库中的《彩云追月》（古筝）同样默认解锁。点下方曲名可以换曲，点左上角头像可以切换或新建乐手。档案保存在本机，密码为本地明文，请勿复用其他账号的密码。
 
-Windows 存档位于 `%APPDATA%\Godot\app_userdata\penguin orchestra\penguin_orchestra_save.json`。若存档无法解析，游戏会在写入新进度前将旧文件备份为同目录下的 `.bak` 文件。
+Windows 存档位于 `%APPDATA%\Godot\app_userdata\penguin orchestra\penguin_orchestra_save.json`；macOS 原生版存档位于 `~/Library/Application Support/Godot/app_userdata/penguin orchestra/penguin_orchestra_save.json`。若存档无法解析，游戏会在写入新进度前将旧文件备份为同目录下的 `.bak` 文件。
 
 ## 操作
 
-- 曲库用 ↑ ↓ 选曲，← → 切换声部，空格试听，Enter 开始。按 V 可以看演奏示范，未解锁的曲目也能看。示范不计分，Esc 返回原来的曲目和声部。
-- 演奏时从左到右按 D、F、J、K，也可以点击对应轨道。音符到判定线时按下，长音按住至尾端。演奏与示范仅播放当前乐器声部（无伴奏乐器抢戏）。按 Esc 或 P 暂停，可调整音量、流速和延迟。
-- 合奏舞台仅在已有通关声部时开放试听，且只演奏已通关声部。通过任一声部可解锁下一首曲目，继续当前曲目可解锁后续声部。
-- 「舞台定制」工坊提供零穿帮的三类定制：**打击特效**（星辉棱镜 / 金色乐章 / 绯红花雨 / 银河星爆）、**演出皮肤**（金色大厅 / 月光天鹅 / 绯红歌剧 / 青瓷茉莉）与**舞台光环**（素雅聚光 / 金色音符环 / 星辉礼赞 / 殿堂金芒），支持实时动画预览与切换。左右切换可看 10 位整绘乐手。乐友列表仅显示添加过的本机档案。
+- 曲库用 ↑ ↓ 选曲，← → 切换声部，空格试听，Enter 开始，也可切换 **标准演奏 / 排练 0.75x / 大师挑战** 三种模式。按 V 可以看演奏示范，未解锁的曲目也能看。示范不计分，Esc 返回原来的曲目和声部。
+- 演奏时从左到右按 D、F、J、K，也可以点击对应轨道。音符到判定线时按下，金色长音按住至尾端，带水平光桥的双音符需双键同时按下，黄金华彩重音提供 2× 基础分与额外 +1 格 FEVER 充能。演奏与示范仅播放当前乐器声部（无伴奏乐器抢戏）。按 Esc 或 P 暂停，可调整音量、流速和延迟。
+- 合奏舞台仅在已有通关声部时开放试听，且只演奏已通关声部；支持针对每个已通关声部实时点击 **静音 / 取消静音** 与 **SOLO**。通过任一声部可解锁下一首曲目，继续当前曲目可解锁后续声部。
+- **「高雅装扮工坊」** 提供六类严格分层、零穿帮定制：**指挥礼服**（6 套整绘造型）、**荣耀背饰**（5 款严格后置 `z < body`）、**专属台座**（4 款脚下承托 `z < feet`）、**打击特效**（星辉棱镜 / 金色乐章 / 绯红花雨 / 银河星爆）、**演出皮肤**（金色大厅 / 月光天鹅 / 绯红歌剧 / 青瓷茉莉）与**舞台光环**（素雅聚光 / 金色音符环 / 星辉礼赞 / 殿堂金芒），支持「指挥家穿搭 / 乐团试穿」与 16 位整绘乐手实时预览。乐友列表仅显示添加过的本机档案。
 
 ## 目录结构
 
-- `scripts/`：场景脚本与共享绘制 (`ConcertUI.gd`, `StageEffects.gd`, `GameData.gd`, `AudioSynth.gd`)
-- `assets/penguins/`：10 张完整绘制、零穿帮的高雅人士企鹅乐手透明立绘 PNG
-- `assets/art/`：大厅、剧场、定制图标、封面、奖章与台座 WebP
-- `assets/audio/samples/`：FluidR3_GM 真实乐器与打击乐采样 WAV
+- `scripts/`：场景脚本与共享绘制 (`ConcertUI.gd`, `StageEffects.gd`, `GameData.gd`, `AudioSynth.gd`, `CostumesScreen.gd`, `PlayScreen.gd`, `StageScreen.gd` 等)
+- `assets/penguins/`：16 张对齐参考形象重绘、零穿帮的高雅人士企鹅乐手透明立绘 PNG
+- `assets/skins/`：6 张整绘指挥家造型透明立绘 PNG
+- `assets/back/`：4 张严格后置荣耀背饰透明 PNG
+- `assets/art/`：大厅、剧场、定制图标、16 张曲目封面、奖章与 4 款舞台台座 WebP（含 `podium.webp`、`podium_vienna.webp`、`podium_celadon.webp`、`podium_prism.webp`）
+- `assets/audio/samples/`：16 种乐器与打击乐 FluidR3_GM 真实采样 WAV 及 `manifest.json`
+- `assets/ui/app_icon.png`：重绘后的 256×256 应用图标
 - `tests/`：独立存档的回归测试场景
 
 ## 启动
@@ -40,7 +43,7 @@ godot4 --path godot
 godot4 --headless --path godot -- --self-test
 godot4 --headless --path godot res://tests/menu_flow_test.tscn
 godot4 --headless --path godot res://tests/play_screen_test.tscn
-godot4 --path godot -- --qa-capture=start,levels,stage,stage-three,stage-five,play,hit,hit-gold,hit-petal,hit-celestial,result,studio-fx,themes,auras,tasks,friends-page
+godot4 --path godot -- --qa-capture=login,start,levels,levels_guofeng,costumes_skins,costumes_back,costumes_back_guzheng,costumes_podium,studio-fx,themes,auras,stage,stage_mixer,play,play_chord_accent,hit,hit-gold,hit-petal,hit-celestial,result,tasks,friends-page
 godot4 --headless --path godot -- --export-samples
 ```
 
@@ -60,12 +63,12 @@ python godot/tools/package_windows.py --editor "C:\Godot\Godot_v4.3-stable_win64
 
 脚本在临时目录中导入运行所需资源并导出内嵌资源的正式版，再用独立用户目录检查首次启动。通过后复制程序和第三方许可到 `output/windows/`，并生成可分享的 `output/windows-x64.zip`。开发截图、测试场景和旧版素材不会打包。
 
-## 生成 macOS 通用版（Apple Silicon + Intel）
+## 生成 macOS 原生通用版（Apple Silicon + Intel）
 
-使用 Godot 4.3 编辑器与官方导出模板中的 `templates/macos.zip`，在 Windows 上也可交叉导出保留 POSIX 可执行权限与 ad-hoc 自签名的 `output/macos-universal.zip`（含 `penguin orchestra.app`、离线网页版、`licenses/` 与 `Mac启动说明.txt`）：
+使用 Godot 4.3 编辑器与官方导出模板中的 `templates/macos.zip`，在 Windows 上也可交叉导出保留 POSIX 可执行权限与 ad-hoc 自签名的 `output/macos-universal.zip`（纯原生 Godot `penguin orchestra.app`、`licenses/` 与 `Mac启动说明.txt`，**不内嵌网页 `.html`**）：
 
 ```powershell
 python godot/tools/package_macos.py --editor "C:\Godot\Godot_v4.3-stable_win64_console.exe" --template "C:\Godot\templates\macos.zip"
 ```
 
-由于使用开源自签名（`codesign/codesign=1`）而非苹果付费开发者公证，macOS 首次打开时可能出现 Gatekeeper 提示，可在终端执行 `xattr -cr <app路径>` 或右键 →「打开」放行一次，也可直接用浏览器打开包内 `高雅人士乐团.html`。
+由于使用开源自签名（`codesign/codesign=1`）而非苹果付费开发者公证，macOS 首次打开时可能出现 Gatekeeper 提示，可在终端执行 `xattr -cr <app路径>` 或右键 →「打开」放行一次。如需免授权浏览器版本，请单独下载离线网页单文件包 `output/高雅人士乐团.html`。

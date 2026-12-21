@@ -99,6 +99,20 @@ export function glint(ctx, x, y, r, color = WHITE, stretch = 1) {
   ], color);
 }
 
+export function accentCrown(ctx, x, y, scale, sparkle) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.shadowColor = '#ffa31a';
+  ctx.shadowBlur = 10;
+  ellipse(ctx, 0, 0, 52, 24, null, GOLD, 3);
+  polygon(ctx, [-23,-23, -28,-42, -12,-33, 0,-51, 12,-33, 28,-42, 23,-23], GOLD, WHITE, 2);
+  glint(ctx, 0, -1, 20 + sparkle * 3, '#9a4800');
+  glint(ctx, 0, -1, 16 + sparkle * 3, '#fff8be');
+  glint(ctx, 0, -1, 10, WHITE);
+  ctx.restore();
+}
+
 function noteGlyph(color, halo, notation, dpi) {
   return surface(248, 216, dpi, ctx => {
     ctx.translate(124, 160);

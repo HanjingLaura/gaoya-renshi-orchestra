@@ -57,7 +57,6 @@ var finished := false
 var paused := false
 var _start_usec := 0
 var _resume_until := 0
-var _last_tick := 0
 var _audio_offset_ms := 0
 var _scroll_speed := 1.0
 var _theme_tint := GOLD
@@ -67,6 +66,13 @@ var _hold := GOLD
 var _aura_id := "aura_none"
 var _hit_fx_id := "fx_prism"
 var _demo := false
+var _play_mode := "normal"
+var chord_groups: Array[Dictionary] = []
+var _accent_total := 0
+var _accent_hits := 0
+var _fever_bonus_charge := 0
+var _back_id := "back_none"
+var _podium_id := "podium_star"
 var qa_freeze_mode := false
 
 # A held lane stays down until its last physical input is released.
@@ -123,13 +129,20 @@ var _offset_val_lbl: Label
 var _speed_val_lbl: Label
 var _modal_mute_btn: Button
 
-func setup(p_level_idx: int, p_instrument: String, demo := false) -> void:
-	var changed := level_idx != p_level_idx or instrument != p_instrument or _demo != demo
+func setup(p_level_idx: int, p_instrument: String, demo := false, play_mode := "") -> void:
+	if play_mode.is_empty():
+		play_mode = GameData.selected_play_mode
+	if play_mode not in ["practice", "master"]:
+		play_mode = "normal"
+	var changed := _play_mode != play_mode or level_idx != p_level_idx or instrument != p_instrument or _demo != demo
 	level_idx = p_level_idx
 	instrument = p_instrument
 	_demo = demo
+	_play_mode = play_mode
 	level_data = GameData.get_level(level_idx)
 	sec_per_beat = 60.0 / maxf(30.0, float(level_data.bpm))
+	if _play_mode == "practice":
+		sec_per_beat /= 0.75
 	if is_node_ready() and changed:
 		_restart_song()
 
@@ -156,6 +169,8 @@ func _load_preferences() -> void:
 		_left = ICE.lerp(theme.get("secondary", ICE), 0.58)
 		_right = ROSE.lerp(theme.get("hold", ROSE), 0.54)
 		_hold = GOLD.lerp(_theme_tint, 0.30)
+	_back_id = str(GameData.get_equipped_back().id)
+	_podium_id = str(GameData.get_equipped_podium().id)
 	_aura_id = str(GameData.get_equipped_aura().get("id", "aura_none"))
 	_hit_fx_id = str(GameData.get_equipped_hit_fx().get("id", "fx_prism"))
 	_stage.set_shader_parameter("theme_tint", _rgb(_theme_tint))
@@ -184,6 +199,11 @@ static func _note_notation(dur_beats: float) -> String:
 
 func _build_chart() -> void:
 	notes.clear()
+	chord_groups.clear()
+	_accent_total = 0
+	_accent_hits = 0
+	_fever_bonus_charge = 0
+	var group := {}
 	var lid := str(level_data.id)
 	var raw := GameData.get_score(lid, instrument)
 	var max_t := 0.0
@@ -199,7 +219,19 @@ func _build_chart() -> void:
 			# A new tap can be due on the exact beat of a release.
 			notes[prev].joined_tail = true
 		last_hold[lane] = notes.size() if kind == "half" else -1
+		var accent := bool(rn.get("accent", false))
+		if accent:
+			_accent_total += 1
+		# Scores are in beat order. Keep references to the actual heads for bridge visibility.
+		if group.is_empty() or absf(hit_t - float(group.hit_time)) >= 0.001:
+			group = {"hit_time": hit_t, "lanes": [], "indices": []}
+		if lane not in group.lanes:
+			group.lanes.append(lane)
+			group.indices.append(notes.size())
+			if group.lanes.size() == 2:
+				chord_groups.append(group)
 		notes.append({
+			"accent": accent,
 			"hit_time": hit_t, "dur_sec": dur, "end_time": hit_t + dur,
 			"kind": kind, "notation": _note_notation(dur_beats), "lane": lane,
 			"midi": int(rn.midi), "voice_token": 0,
@@ -465,7 +497,6 @@ func _set_paused(p: bool) -> void:
 		_hud.queue_redraw()
 	else:
 		_resume_until = Time.get_ticks_usec() + int(RESUME_TIME * 1000000.0)
-		_last_tick = 4
 		for key in KEY_LANES:
 			var lane := int(KEY_LANES[key])
 			if active_holds[lane] >= 0 and Input.is_key_pressed(key):
@@ -488,7 +519,16 @@ func _end_countdown() -> void:
 			_on_lane_release(lane)
 
 func _approach() -> float:
-	return APPROACH / _scroll_speed
+	return APPROACH / (_scroll_speed * (1.15 if _play_mode == "master" else 1.0))
+
+func _win_perfect() -> float:
+	return 0.065 if _play_mode == "master" else WIN_PERFECT
+
+func _win_good() -> float:
+	return 0.125 if _play_mode == "master" else WIN_GOOD
+
+func _win_offset() -> float:
+	return 0.195 if _play_mode == "master" else WIN_OFFSET
 
 func _note_y(dt: float) -> float:
 	# A softened pinhole curve keeps the full late-hit window inside the viewport.
@@ -595,9 +635,9 @@ func _sample_input_time() -> void:
 		_advance_chart()
 
 func _classify_delta(dt: float) -> String:
-	if dt <= WIN_PERFECT + 0.000001:
+	if dt <= _win_perfect() + 0.000001:
 		return "perfect"
-	return "good" if dt <= WIN_GOOD + 0.000001 else "offset"
+	return "good" if dt <= _win_good() + 0.000001 else "offset"
 
 func _on_lane_press(lane: int) -> void:
 	if lane_down[lane]:
@@ -607,7 +647,7 @@ func _on_lane_press(lane: int) -> void:
 	if _resume_until > 0 or active_holds[lane] >= 0:
 		return
 	var best := -1
-	var nearest := WIN_OFFSET + 0.000001
+	var nearest := _win_offset() + 0.000001
 	for i in range(notes.size()):
 		var n := notes[i]
 		if n.state != "pending" or int(n.lane) != lane:
@@ -632,9 +672,7 @@ func _hit_note(idx: int, delta: float) -> void:
 		lane_hold_glow[lane] = 1.0
 	else:
 		note.state = "done"
-	_apply_judgment(grade, lane, delta)
-	if not qa_freeze_mode:
-		_play_accent(int(note.midi), grade, false)
+	_apply_judgment(grade, lane, delta, note.accent)
 
 func _on_lane_release(lane: int) -> void:
 	lane_down[lane] = false
@@ -659,6 +697,7 @@ func _score_tail(lane: int, released_at: float) -> void:
 		points = 60 if fraction >= 0.6 - 0.000001 else 0
 		grade = "break"
 		combo = 0
+		_fever_bonus_charge = 0
 		broken_holds += 1
 		weighted_hits = maxf(0.0, weighted_hits - 0.35)
 	elif dt > TAIL_LATE + 0.000001:
@@ -670,46 +709,47 @@ func _score_tail(lane: int, released_at: float) -> void:
 	if grade != "perfect":
 		_nonperfect_tails += 1
 	_award(points, grade, lane, dt, true)
-	if not qa_freeze_mode:
-		_play_accent(int(note.midi), grade, true)
 
-func _play_accent(_midi: int, grade: String, _tail: bool) -> void:
-	# Keep solo instrument sound completely pure: no melodic backing chimes or synth arpeggios.
-	if grade == "break":
-		AudioSynth.play_miss_thud()
+func _fever_charge() -> int:
+	return combo + _fever_bonus_charge
 
-func _apply_judgment(grade: String, lane: int, dt: float) -> void:
+func _apply_judgment(grade: String, lane: int, dt: float, accent := false) -> void:
 	total_judged += 1
 	counts[grade] += 1
 	var points := 0
 	if grade == "perfect" or grade == "good":
 		weighted_hits += 1.0 if grade == "perfect" else 0.82
+		var was_active := _fever_charge() >= FEVER_AT
 		combo += 1
 		max_combo = maxi(max_combo, combo)
 		points = (300 if grade == "perfect" else 200) + mini(combo * 12, 180)
-		if combo >= FEVER_AT:
+		if accent:
+			_accent_hits += 1
+			_fever_bonus_charge += 1
+			points *= 2
+		var entering := not was_active and _fever_charge() >= FEVER_AT
+		if _fever_charge() >= FEVER_AT:
 			fever_hits += 1
 			if not _demo:
 				fever_bonus += roundi(float(points) * 0.5)
 			points = roundi(float(points) * 1.5)
-			if combo == FEVER_AT:
+			if entering:
 				_fever_entry = 1.0
 				_hit_shake = maxf(_hit_shake, 5.0)
-		if combo in [FEVER_AT, 20, 30, 50]:
+		if entering or combo in [20, 30, 50]:
 			_milestone_t = 0.85
-			_milestone_label = "FEVER  ×1.5" if combo == FEVER_AT else ("%d  COMBO!" % combo)
+			_milestone_label = "FEVER  ×1.5" if entering else ("%d  COMBO!" % combo)
 		_combo_pulse = 1.0
 	else:
 		combo = 0
+		_fever_bonus_charge = 0
 		if grade == "offset":
 			weighted_hits += 0.42
 			points = 80
-		else:
-			AudioSynth.play_miss_thud()
 	_timings.append({"grade": grade, "ms": roundi(dt * 1000.0)})
-	_award(points, grade, lane, dt, false)
+	_award(points, grade, lane, dt, false, accent and grade in ["perfect", "good"])
 
-func _award(points: int, grade: String, lane: int, dt: float, tail: bool) -> void:
+func _award(points: int, grade: String, lane: int, dt: float, tail: bool, accent := false) -> void:
 	if combo == 0:
 		_effects.hits.clear()
 	elif not tail:
@@ -736,7 +776,7 @@ func _award(points: int, grade: String, lane: int, dt: float, tail: bool) -> voi
 		if grade == "perfect" and not tail:
 			_hit_shake = maxf(_hit_shake, 2.8)
 	hit_bursts.append({
-		"lane": lane, "grade": grade, "failed": failed, "strength": strength,
+		"lane": lane, "accent": accent, "grade": grade, "failed": failed, "strength": strength,
 		"t": 0.0, "dur": 0.43 if failed else 0.48,
 	})
 	for i in range(_judgments.size() - 1, -1, -1):
@@ -751,7 +791,7 @@ func _award(points: int, grade: String, lane: int, dt: float, tail: bool) -> voi
 				popup_y = minf(popup_y, next_y - 46.0)
 			break
 	_judgments.append({
-		"lane": lane, "grade": grade, "ms": roundi(dt * 1000.0), "tail": tail,
+		"lane": lane, "accent": accent, "grade": grade, "ms": roundi(dt * 1000.0), "tail": tail,
 		"points": points, "t": 0.0, "dur": 0.42, "y": popup_y,
 	})
 
@@ -773,7 +813,7 @@ func _advance_chart() -> void:
 				_score_tail(lane, float(n.end_time))
 				lane_down[lane] = false
 			continue
-		if n.state == "pending" and song_time > float(n.hit_time) + WIN_OFFSET + 0.000001:
+		if n.state == "pending" and song_time > float(n.hit_time) + _win_offset() + 0.000001:
 			n.state = "missed"
 			_apply_judgment("miss", lane, 0.0)
 		elif n.state == "holding" and song_time > float(n.end_time) + TAIL_LATE + 0.000001:
@@ -801,7 +841,9 @@ func _complete_song() -> void:
 	if _demo:
 		back_requested.emit()
 		return
-	var res := GameData.record_play_result(level_idx, instrument, score, roundf(_get_accuracy()), max_combo, counts.duplicate())
+	var res := GameData.record_play_result(level_idx, instrument, score, roundf(_get_accuracy()), max_combo, counts.duplicate(), _play_mode)
+	res["accent_hits"] = _accent_hits
+	res["accent_total"] = _accent_total
 	# This performance's detail is transient, so existing profiles stay compatible.
 	var full := _is_full_combo()
 	res["full_combo"] = full
@@ -818,10 +860,6 @@ func _process(raw_delta: float) -> void:
 	if _resume_until > 0:
 		var remaining := float(_resume_until - Time.get_ticks_usec()) / 1000000.0
 		if remaining > 0.0:
-			var tick := ceili(remaining * 3.0 / RESUME_TIME)
-			if tick < _last_tick:
-				AudioSynth.play_note("ui_fx", 77, 0.10, 0.13)
-				_last_tick = tick
 			_hud.queue_redraw()
 			return
 		_end_countdown()
@@ -840,7 +878,7 @@ func _update_effects(delta: float) -> void:
 	_recoil = maxf(0.0, _recoil - 2.6 * delta)
 	_combo_pulse = maxf(0.0, _combo_pulse - 4.6 * delta)
 	_gain_pulse = maxf(0.0, _gain_pulse - 2.1 * delta)
-	_fever_light = move_toward(_fever_light, 1.0 if combo >= FEVER_AT else 0.0, 3.8 * delta)
+	_fever_light = move_toward(_fever_light, 1.0 if _fever_charge() >= FEVER_AT else 0.0, 3.8 * delta)
 	_fever_entry = maxf(0.0, _fever_entry - 1.6 * delta)
 	_hit_shake = maxf(0.0, _hit_shake - 18.0 * delta)
 	_milestone_t = maxf(0.0, _milestone_t - delta)
@@ -873,6 +911,8 @@ func _redraw_layers() -> void:
 		if note.state == "holding" or (note.state == "pending" and float(note.hit_time) - song_time <= app):
 			_visible.append(note)
 	_track_layer.queue_redraw()
+	# Move the complete layer so a note's internal transforms cannot detach its bridge.
+	_note_layer.position = _shake_offset()
 	_note_layer.queue_redraw()
 	_hud.queue_redraw()
 
@@ -920,7 +960,7 @@ func _draw_track() -> void:
 		_spark(c, star, (2.3 + float(i % 4) + _fever_light * 2.0) * k, Color(color, k))
 	_draw_performer(c)
 	_draw_rail(c)
-	_effects.draw_chain(c, song_time, combo >= FEVER_AT)
+	_effects.draw_chain(c, song_time, _fever_charge() >= FEVER_AT)
 	for n in _visible:
 		if n.kind == "half":
 			_draw_ribbon(c, n)
@@ -932,7 +972,7 @@ func _draw_performer(c: CanvasItem) -> void:
 	var accent := _left.lerp(_theme_tint, _fever_light)
 	var pulse := maxf(_bounce, _beat_pulse * 0.45)
 	ConcertUI.draw_smooth_glow(c, foot - Vector2(0, 94), 177, 172, Color(INK, 0.8))
-	ConcertUI.draw_podium(c, foot, 111, accent, pulse, _sway)
+	ConcertUI.draw_podium(c, foot, 111, accent, pulse, _sway, _podium_id)
 	var tex := ConcertUI.penguin_tex(instrument)
 	if tex == null:
 		return
@@ -943,13 +983,14 @@ func _draw_performer(c: CanvasItem) -> void:
 		var k := 245.0 / draw_w
 		draw_w *= k
 		draw_h *= k
-	var grounded := instrument in ["piano", "snare_drum", "drum_kit", "cello"]
+	var grounded := instrument in ["piano", "snare_drum", "drum_kit", "cello", "guzheng", "marimba"]
 	var v := 0.0 if grounded else -pulse * 12.0 + _recoil * 4.0
 	var angle := 0.0 if grounded else 0.024 * sin(_sway * 3.3) + _lean * (_bounce * 0.12 - _recoil * 0.10)
 	var shift := 0.0 if grounded else _recoil * sin(_sway * 54.0) * 4.0
 	var transform := Transform2D(angle, foot + Vector2(shift, v))
 	c.draw_set_transform_matrix(transform)
 	ConcertUI.draw_stage_aura(c, Vector2(0.0, -draw_h * 0.50), draw_h * 0.58, _aura_id, pulse)
+	ConcertUI.draw_back_ornament(c, _back_id, Vector2(0, -draw_h * 0.50), 266, pulse, _sway)
 	var mod := Color.WHITE.lerp(Color("ff91a2"), _recoil * 0.65)
 	c.draw_texture_rect(tex, Rect2(-draw_w * 0.5, -draw_h * 0.97, draw_w, draw_h), false, mod)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -994,7 +1035,7 @@ func _draw_rail(c: CanvasItem) -> void:
 
 func _note_alpha(dt: float) -> float:
 	var app := _approach()
-	return clampf((app - dt) / 0.12, 0.0, 1.0) * clampf((dt + WIN_OFFSET) / 0.15, 0.0, 1.0)
+	return clampf((app - dt) / 0.12, 0.0, 1.0) * clampf((dt + _win_offset()) / 0.15, 0.0, 1.0)
 
 func _draw_ribbon(c: CanvasItem, note: Dictionary) -> void:
 	var lane := int(note.lane)
@@ -1040,9 +1081,21 @@ func _draw_ribbon(c: CanvasItem, note: Dictionary) -> void:
 		c.draw_line(tail + l * top, tail + r * top, Color(CREAM, a), 3.8, true)
 
 func _draw_notes() -> void:
-	var shake := _shake_offset()
-	if shake != Vector2.ZERO:
-		_note_layer.draw_set_transform(shake)
+	for group in chord_groups:
+		var dt := float(group.hit_time) - song_time
+		var alpha := _note_alpha(dt)
+		if alpha <= 0.01:
+			continue
+		var first := 4
+		var last := -1
+		for idx in group.indices:
+			var head := notes[idx]
+			if head.state == "pending":
+				first = mini(first, head.lane)
+				last = maxi(last, head.lane)
+		if first < last:
+			var y := _note_y(dt)
+			StageEffects.draw_chord_bridge(_note_layer, _lane_at(first, y), _lane_at(last, y), _width_at(y) / HALF_JUDGE, ICE, alpha, _sway)
 	for note in _visible:
 		var lane := int(note.lane)
 		var held: bool = note.state == "holding"
@@ -1060,9 +1113,7 @@ func _draw_notes() -> void:
 		var head_sc := _width_at(head_y) / HALF_JUDGE
 		var notation := str(note.get("notation", "half" if note.kind == "half" else "quarter"))
 		var bloom := 1.0 if held else clampf(1.0 - absf(dt) / 0.16, 0.0, 1.0)
-		StageEffects.draw_musical_note(_note_layer, _lane_at(lane, head_y), head_sc, color, notation, alpha, held, _sway, bloom)
-	if shake != Vector2.ZERO:
-		_note_layer.draw_set_transform_matrix(Transform2D.IDENTITY)
+		StageEffects.draw_musical_note(_note_layer, _lane_at(lane, head_y), head_sc, color, notation, alpha, held, _sway, bloom, note.accent)
 
 # Feedback stays at the struck lane. Short-lived light and shards leave the next head readable.
 func _draw_hud() -> void:
@@ -1137,6 +1188,11 @@ func _draw_impact(c: CanvasItem, burst: Dictionary) -> void:
 			c.draw_line(start, end, Color(col, fade), 4.0, true)
 			c.draw_line(center + Vector2(side * 13, -13), center - Vector2(side * 13, -13), Color(col, fade), 4.0, true)
 		return
+	if burst.accent:
+		ConcertUI.draw_smooth_glow(c, center, 165, 104, Color(GOLD, fade))
+		for i in 8:
+			var ray := Vector2.from_angle(i * TAU / 8.0 - 0.2)
+			_spark(c, center + ray * (32 + 92 * k), 15 * fade, Color(GOLD, fade))
 	var strength := float(burst.strength)
 	ConcertUI.draw_hit_fx_burst(c, center, _hit_fx_id, _lane_color(lane), col, progress, strength)
 
@@ -1152,18 +1208,23 @@ func _draw_judgment(c: CanvasItem, event: Dictionary) -> void:
 	var color: Color = GRADE_COLORS[grade]
 	var px := 38 if grade == "perfect" else (31 if grade == "good" else 28)
 	var label := str(GRADE_LABELS[grade])
+	if event.accent:
+		label += " ★"
+		color = GOLD
+	if _judgments.size() > 1:
+		px = mini(px, 26)
 	var popup := 1.0 + 0.13 * maxf(0.0, 1.0 - progress * 4.0)
 	ConcertUI.draw_smooth_glow(c, pos - Vector2(0, 8), 115, 53, Color(INK, 0.95 * fade))
 	var basis := Transform2D(Vector2(popup, 0), Vector2(-0.16, popup), pos)
 	c.draw_set_transform_matrix(basis)
 	_center(c, ConcertUI.font_score(), label, Vector2(0, 0), px, Color(color, fade), 3)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
-	if fail or _demo:
+	if _demo or grade == "miss" or (fail and _play_mode != "practice"):
 		return
 	var sub := "+%d" % int(event.points)
-	if grade == "good" or grade == "offset":
+	if _play_mode == "practice" or (not event.tail and grade in ["good", "offset"]):
 		var ms := int(event.ms)
-		sub = ("%s %d ms" % ["EARLY" if ms < 0 else "LATE", absi(ms)]) if not event.tail else "TAIL  " + sub
+		sub = "%s %d ms" % ["EARLY" if ms < 0 else "LATE", absi(ms)]
 	elif event.tail:
 		sub = "TAIL  " + sub
 	_center(c, ConcertUI.font_score(), sub, pos + Vector2(0, 19), 20, Color(CREAM, fade), 2)
@@ -1190,6 +1251,9 @@ func _draw_header(c: CanvasItem) -> void:
 		_center(c, ConcertUI.font_bold(), "演奏示范", Vector2(998, 48), 25, GOLD, 2)
 		_center(c, ConcertUI.font_regular(), "本次不计分", Vector2(998, 73), 16, CREAM, 2)
 		return
+	if _play_mode != "normal":
+		var master := _play_mode == "master"
+		_center(c, ConcertUI.font_bold(), "大师挑战 MASTER" if master else "排练 0.75×", Vector2(255, 106), 18, GOLD if master else ICE, 2)
 	var digits := "%06d" % score
 	var muted := maxi(0, digits.length() - str(score).length())
 	var x := 1246.0
@@ -1207,10 +1271,10 @@ func _draw_header(c: CanvasItem) -> void:
 func _draw_fever(c: CanvasItem) -> void:
 	var p := Vector2(1116, 321)
 	var font := ConcertUI.font_score()
-	var active := combo >= FEVER_AT
+	var active := _fever_charge() >= FEVER_AT
 	var col := ROSE.lerp(GOLD, _fever_light)
 	var rim := Color("ffd977") if active else Color("dddaf9")
-	var count := mini(combo, FEVER_AT)
+	var count := mini(_fever_charge(), FEVER_AT)
 	ConcertUI.draw_smooth_glow(c, p, 169, 163, Color(col, 0.25 + _fever_light * 0.39 + 0.12 * _beat_pulse))
 	c.draw_circle(p, 80, Color("09112edb"), true, -1, true)
 	c.draw_arc(p, 83, 0, TAU, 100, Color(rim, 0.46), 1.0, true)
@@ -1232,9 +1296,9 @@ func _draw_fever(c: CanvasItem) -> void:
 	_center(c, font, "FEVER", p - Vector2(0, 13), 25, rim)
 	var multiplier := "ON" if _demo else "x1.5"
 	_center(c, font, multiplier if active else "%d / %d" % [count, FEVER_AT], p + Vector2(0, 21), 40 if active else 32, CREAM)
-	var sub := "加成 +%d" % fever_bonus if active else "12 连击加分"
+	var sub := "加成 +%d" % fever_bonus if active else "蓄满 12 格加分"
 	if _demo:
-		sub = "已达 12 连击" if active else "12 连击开启"
+		sub = "已蓄满" if active else "蓄满 12 格开启"
 	_center(c, ConcertUI.font_bold(), sub, p + Vector2(0, 129), 18, CREAM, 2)
 
 func _draw_combo(c: CanvasItem) -> void:
@@ -1246,7 +1310,7 @@ func _draw_combo(c: CanvasItem) -> void:
 		var tick := clampi(ceili((first - song_time) / sec_per_beat), 1, 3)
 		number = str(tick)
 		label = "READY"
-	var active := combo >= FEVER_AT
+	var active := _fever_charge() >= FEVER_AT
 	var tint := GOLD if active else Color("cce7ff")
 	var burst := _combo_pulse * _combo_pulse
 	var n := 81 + roundi(10.0 * burst)
@@ -1299,7 +1363,7 @@ func _qa_seek(index: int, delta: float, press: bool, miss := false) -> void:
 	_audio_time = song_time
 	_sway = song_time
 	_beat_pulse = 0.6
-	_fever_light = 1.0 if combo >= FEVER_AT else 0.0
+	_fever_light = 1.0 if _fever_charge() >= FEVER_AT else 0.0
 	AudioSynth.stop_all_voices()
 	_redraw_layers()
 
@@ -1313,4 +1377,4 @@ func setup_qa_hold_frame() -> void:
 	_qa_seek(14, 0.49, true)
 
 func setup_qa_miss_frame() -> void:
-	_qa_seek(12, WIN_OFFSET + 0.11, false, true)
+	_qa_seek(12, _win_offset() + 0.11, false, true)

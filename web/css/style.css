@@ -380,17 +380,35 @@ button.glass-pill:hover {
   justify-content: center;
 }
 
-/* Canonical whole-drawn penguin sprite container (zero layering, zero clipping) */
-.dressed-penguin { transform-origin: 50% 96%; }
-.penguin-sprite-box {
-  position: relative;
-  height: 100%;
-  top: 0;
-  flex-shrink: 0;
-  display: block;
+/* The four layers share a bottom-center anchor, independent of sprite width. */
+.dressed-penguin { transform-origin: 50% 96%; isolation: isolate; }
+.penguin-podium, .penguin-back {
+  position: absolute;
+  left: 50%;
+  object-fit: contain;
+  pointer-events: none;
 }
+.penguin-podium { z-index: 1; width: 100%; top: 100%; transform: translate(-50%, -41%); }
+.dressed-penguin .penguin-inline-aura { z-index: 2; }
+.penguin-back {
+  z-index: 3;
+  height: 112%;
+  max-width: 114%;
+  top: 50%;
+  translate: -50% -50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .penguin-back { animation: breatheBack 4s ease-in-out infinite alternate; }
+  .penguin-back.back_astrolabe { animation: turnBack 38s linear infinite; }
+  #stage-conductor.playing { animation: conduct .7s ease-in-out infinite alternate; }
+}
+@keyframes turnBack { to { rotate: 360deg; } }
+@keyframes breatheBack { to { scale: 1.025; } }
+@keyframes conduct { to { translate: 0 -4px; rotate: 3deg; } }
+.penguin-sprite-box { position: relative; z-index: 4; height: 100%; width: 100%; }
 
 .penguin-base-img {
+  object-position: center bottom;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -513,13 +531,13 @@ button.glass-pill:hover {
 
 .avatar-picker-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 5px;
   width: 100%;
 }
 
 .avatar-option {
-  height: 58px;
+  height: 54px;
   border-radius: 10px;
   border: 1px solid rgba(244, 201, 107, 0.18);
   background: #0e1c45;
@@ -662,7 +680,7 @@ button.glass-pill:hover {
   transition: transform 0.18s ease;
 }
 
-.stage-musician-slot:hover:not(.locked) {
+.stage-musician-slot:has(.part-launch:hover):not(.locked) {
   transform: translateY(-6px);
 }
 
@@ -670,18 +688,47 @@ button.glass-pill:hover {
   cursor: not-allowed;
 }
 .stage-musician-slot.locked .musician-figure { filter: grayscale(.8) brightness(.63); }
-.stage-musician-slot .musician-figure::before, #result-penguin-left::before {
+.stage-chief {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   position: absolute;
-  content: '';
-  width: 100%;
-  height: 95px;
-  bottom: -57px;
-  left: 0;
-  background: center / 100% 100% no-repeat url('../assets/art/podium.webp');
+  top: 10px;
+  left: 206px;
+  z-index: 21;
+  color: var(--gold-bright);
+  font-size: 18px;
+  pointer-events: none;
 }
-
-.stage-musician-slot.playing .musician-figure::before {
-  filter: drop-shadow(0 2px 14px var(--piece-accent));
+#stage-conductor { width: 54px; height: 60px; }
+.part-launch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.stage-musician-slot { padding-bottom: 38px; }
+.stage-musician-slot.playing .penguin-podium { filter: drop-shadow(0 2px 14px var(--piece-accent)); }
+.stage-musician-slot.muted .part-launch { opacity: .48; }
+.stage-musician-slot.solo .stage-floor-plaque { border-color: var(--gold-bright); }
+.part-mixer { position: absolute; bottom: 0; display: flex; gap: 6px; }
+.part-mixer button {
+  color: var(--ivory);
+  background: #091632ef;
+  font: 700 17px Rajdhani,sans-serif;
+  min-width: 55px;
+  height: 34px;
+  border-radius: 7px;
+  border: 1px solid #91a9cf78;
+}
+.part-mixer button:hover, .part-mixer button[aria-pressed=true] {
+  color: var(--gold-bright);
+  border-color: currentColor;
+  background: #493524;
 }
 
 .musician-spotlight {
@@ -695,13 +742,12 @@ button.glass-pill:hover {
 }
 
 .musician-figure {
-  height: min(295px, calc(1060px / var(--parts)));
+  height: min(264px, calc(1060px / var(--parts)));
   width: 100%;
   position: relative;
   z-index: 2;
 }
 
-.musician-figure:has(.has-hat) { height: min(268px, calc(1060px / var(--parts))); }
 
 .stage-floor-plaque {
   width: 182px;
@@ -960,35 +1006,31 @@ button.glass-pill:hover {
 }
 
 .turntable-penguin-mount {
-  position: relative;
-  z-index: 2;
-  height: 355px;
-  width: 365px;
-  margin-top: 60px;
-}
-
-.turntable-pedestal {
-  width: 390px;
-  height: 115px;
-  background: center / 100% 100% no-repeat url('../assets/art/podium.webp');
   position: absolute;
-  top: 389px;
-  filter: drop-shadow(0 5px 8px #000526);
+  z-index: 2;
+  height: 306px;
+  width: 385px;
+  top: 108px;
 }
-
+.turntable-penguin-mount .penguin-back { max-width: 122%; height: 117%; }
 .inst-preview-switcher {
   display: grid;
-  grid-template-columns: repeat(5, 91px);
-  gap: 7px;
+  width: 100%;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px 3px;
+  overflow: auto;
+  max-height: 94px;
+  z-index: 3;
 }
+.shop-tabs .seg-tab { flex: 1; padding-inline: 3px; font-size: 17px; white-space: nowrap; }
 
 .inst-switch-pill {
   border: 1px solid rgba(255, 240, 200, 0.16);
   background: #061231e6;
   color: var(--muted-ivory);
   font-family: var(--font-serif);
-  font-size: 16px;
-  padding: 8px 5px;
+  font-size: 14px;
+  padding: 9px 0;
   border-radius: 999px;
   cursor: pointer;
 }
@@ -1012,6 +1054,7 @@ button.glass-pill:hover {
   flex: 1;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: 12px;
   align-content: start;
   overflow-y: auto;
@@ -1029,12 +1072,12 @@ button.glass-pill:hover {
   z-index: 6;
 }
 .shop-fx-preview.hidden { display: none; }
-.shop-items-grid[data-tab="hitfx"] { grid-template-columns: repeat(2, 1fr); }
+.shop-items-grid[data-tab="podiums"], .shop-items-grid[data-tab="hitfx"] { grid-template-columns: repeat(2, 1fr); }
 .shop-items-grid[data-tab="themes"] { grid-template-columns: repeat(2, 1fr); }
 .shop-items-grid[data-tab="themes"] .shop-card {
   display: grid;
   grid-template-columns: 1fr auto;
-  grid-template-rows: 140px auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   justify-items: start;
   gap: 6px;
   padding: 10px 14px;
@@ -1080,7 +1123,9 @@ button.glass-pill:hover {
 .shop-card-fx-badge.fx_prism i::after { content: '◆'; font-style: normal; font-size: 24px; color: #fff9e4; text-shadow: 0 0 14px #61deff; position: relative; z-index: 2; }
 .shop-card {
   position: relative;
-  padding: 14px 10px;
+  min-height: 0;
+  justify-content: center;
+  padding: 9px 10px;
   border-radius: 14px;
   border: 1px solid rgba(255, 240, 200, 0.14);
   background: #081534b8;
@@ -1089,7 +1134,7 @@ button.glass-pill:hover {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   cursor: pointer;
   transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
 }
@@ -1109,8 +1154,9 @@ button.glass-pill:hover {
 }
 
 .shop-card-thumb {
-  width: 78px;
-  height: 78px;
+  width: 96%;
+  height: 116px;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1132,7 +1178,7 @@ button.glass-pill:hover {
   margin: 0;
 }
 
-.shop-card-aura-icon { position: relative; height: 125px; width: 125px; }
+.shop-card-aura-icon { position: relative; height: 98px; width: 98px; }
 .shop-card-aura-icon .aura_none {
   background: radial-gradient(ellipse at 50% 72%, #fffac6, #ffc65a55 5%, transparent 44%),
     conic-gradient(from 145deg at 50% 6%, transparent, #fff2c565 35deg, transparent 70deg);
@@ -1347,15 +1393,10 @@ button.glass-pill:hover {
   position: relative;
   width: 170px;
   height: 162px;
-  margin: 24px 0;
+  margin: 24px 0 34px;
 }
-.friend-portrait-well::before {
-  position: absolute;
-  content: '';
-  inset: auto -5px -28px;
-  height: 50px;
-  background: center / 100% 100% no-repeat url('../assets/art/podium.webp');
-}
+.friend-look { font-size: 14px; color: var(--gold-dim); margin-top: 6px; }
+.folio-portrait-frame { margin-bottom: 28px; }
 
 .friend-nick {
   margin-top: 8px;
@@ -1474,8 +1515,6 @@ button.glass-pill:hover {
 .quick-accounts-list { flex-wrap: nowrap; overflow-x: auto; max-width: 340px; padding-bottom: 6px; }
 .quick-acc-chip { flex-shrink: 0; max-width: 200px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .friend-nick, .folio-nickname { max-width: 100%; overflow-wrap: anywhere; }
-.shop-card { min-height: 194px; justify-content: center; }
-.shop-card-thumb { width: 92px; height: 92px; }
 .shop-detail-footer .game-btn { flex-shrink: 0; }
 .setting-row input[type=range] { height: 30px; }
 .game-btn, .seg-tab { min-height: 46px; }

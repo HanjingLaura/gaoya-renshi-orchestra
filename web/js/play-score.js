@@ -1,15 +1,20 @@
 // Head judgments count once. A hold tail adds points and can break a chain,
 // but never contributes a second note to the result or to the combo.
 export const FEVER_COMBO = 12;
-export const WINDOWS = { perfect: 0.095, good: 0.175, off: 0.265 };
+export const MODE_WINDOWS = {
+  normal: { perfect: 0.095, good: 0.175, off: 0.265 },
+  practice: { perfect: 0.095, good: 0.175, off: 0.265 },
+  master: { perfect: 0.065, good: 0.125, off: 0.195 },
+};
+export const WINDOWS = MODE_WINDOWS.normal;
 export const TAIL_LATE = 0.3;
 const EPSILON = 1e-7;
 
-export function rateHead(deltaSec) {
+export function rateHead(deltaSec, windows = WINDOWS) {
   const abs = Math.abs(deltaSec);
-  if (abs <= WINDOWS.perfect + EPSILON) return 'perfect';
-  if (abs <= WINDOWS.good + EPSILON) return 'good';
-  if (abs <= WINDOWS.off + EPSILON) return 'off';
+  if (abs <= windows.perfect + EPSILON) return 'perfect';
+  if (abs <= windows.good + EPSILON) return 'good';
+  if (abs <= windows.off + EPSILON) return 'off';
   return null;
 }
 
@@ -20,6 +25,8 @@ export class RunScore {
     this.maxCombo = 0;
     this.counts = { perfect: 0, good: 0, off: 0, miss: 0 };
     this.feverHits = 0;
+    this.feverCharge = 0;
+    this.accentHits = 0;
     this.feverBonus = 0;
     this.brokenHolds = 0;
     this.perfectTails = 0;
@@ -29,8 +36,12 @@ export class RunScore {
     this.events = [];
   }
 
+  get feverProgress() {
+    return this.combo + this.feverCharge;
+  }
+
   get fever() {
-    return this.combo >= FEVER_COMBO;
+    return this.feverProgress >= FEVER_COMBO;
   }
 
   get accuracy() {
@@ -41,7 +52,7 @@ export class RunScore {
     return Math.max(0, Math.round(100 * points / total));
   }
 
-  head(rating, deltaSec = 0, noteIndex = this.events.length) {
+  head(rating, deltaSec = 0, noteIndex = this.events.length, isAccent = false) {
     this.counts[rating]++;
     this.events[noteIndex] = {
       rating,
@@ -58,6 +69,11 @@ export class RunScore {
       this.combo++;
       this.maxCombo = Math.max(this.maxCombo, this.combo);
       points = (rating === 'perfect' ? 300 : 200) + Math.min(180, this.combo * 12);
+      if (isAccent) {
+        this.accentHits++;
+        this.feverCharge++;
+        points *= 2;
+      }
       if (this.fever) {
         this.feverHits++;
         this.feverBonus += points / 2;
@@ -65,6 +81,7 @@ export class RunScore {
       }
     } else {
       this.combo = 0;
+      this.feverCharge = 0;
       points = rating === 'off' ? 80 : 0;
     }
     this.score += points;
@@ -77,6 +94,7 @@ export class RunScore {
     if (deltaSec < -0.22 - EPSILON) {
       this.brokenHolds++;
       this.combo = 0;
+      this.feverCharge = 0;
       rating = 'break';
       points = durationSec + deltaSec >= durationSec * 0.6 - EPSILON ? 60 : 0;
     } else if (interrupted || deltaSec > TAIL_LATE + EPSILON) {
@@ -112,6 +130,8 @@ export class RunScore {
       grade: ['仍需排练', '顺利过关', '优秀合奏', '首席华彩'][stars],
       fullCombo,
       allPerfect,
+      accentHits: this.accentHits,
+      accentTotal: notes.filter(n => n.accent).length,
       feverHits: this.feverHits,
       feverBonus: this.feverBonus,
       brokenHolds: this.brokenHolds,

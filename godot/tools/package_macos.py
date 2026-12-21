@@ -25,6 +25,8 @@ FILES = (
     "assets/audio/samples/manifest.json",
     "assets/fonts/*.ttf",
     "assets/penguins/*.png",
+    "assets/skins/*.png",
+    "assets/back/*.png",
     "assets/ui/app_icon.png",
 )
 PRESET = """[preset.0]
@@ -45,8 +47,8 @@ custom_template/release="{template}"
 application/name="高雅人士乐团"
 application/icon="res://assets/ui/app_icon.png"
 application/bundle_identifier="com.penguinorchestra.gaoya"
-application/short_version="1.0.0"
-application/version="1.0.0"
+application/short_version="2.0.0"
+application/version="2.0.0"
 display/high_res=true
 texture_format/s3tc_bptc=true
 texture_format/etc2_astc=true
@@ -54,13 +56,14 @@ codesign/codesign=1
 notarization/notarization=0
 """
 
-MAC_README = """《高雅人士乐团》macOS 通用版（Apple Silicon + Intel）
-======================================================
+MAC_README = """《高雅人士乐团》v2.0 macOS 原生通用版（Apple Silicon + Intel）
+============================================================
 
 内含：
-1. 高雅人士乐团.app — 原生 macOS 通用版（支持 M1–M4 与 Intel Mac）
-2. 高雅人士乐团.html — 离线网页单文件版（Chrome / Edge / Safari 直接打开，零弹窗）
-3. licenses/ — 第三方开源许可说明
+1. penguin orchestra.app — 纯原生 Godot 4.3 macOS 通用版（应用名：高雅人士乐团，支持 M1–M4 与 Intel Mac）
+2. licenses/ — 第三方开源许可说明
+
+（如需免授权的网页离线版，请在 Release 页面单独下载 gaoya-renshi-orchestra-v2.0.0-web-offline.html。）
 
 启动方法：
 1. 双击解压本 ZIP（推荐直接用系统自带的「归档实用工具」解压）。
@@ -69,19 +72,17 @@ MAC_README = """《高雅人士乐团》macOS 通用版（Apple Silicon + Intel�
    方法 A（最稳妥，推荐）：
    - 打开「终端」（Terminal）
    - 输入：xattr -cr （注意 -cr 后面有一个空格）
-   - 把解压出来的 高雅人士乐团.app 拖进终端窗口，然后按回车
-   - 再双击 高雅人士乐团.app 即可正常运行
+   - 把解压出来的 penguin orchestra.app 拖进终端窗口，然后按回车
+   - 再双击 penguin orchestra.app 即可正常运行
 
    方法 B：
-   - 按住 Control 点击（或右键点击）高雅人士乐团.app → 选择「打开」
+   - 按住 Control 点击（或右键点击）penguin orchestra.app → 选择「打开」
    - 在弹出的对话框中再次点击「打开」
    - 若系统版本较新（macOS Sequoia 等），可到「系统设置 → 隐私与安全性」底部点击「仍要打开」
 
-3. 零弹窗备选方案：
-   - 直接用 Chrome / Edge / Safari 打开包内的 高雅人士乐团.html 离线游玩，无需任何授权。
-
 操作与存档：
 - 演奏按键：D / F / J / K（也支持鼠标点击轨道）；金色长音需按住至尾端
+- 玩法：支持双押和弦、黄金华彩音符、标准/排练(0.75×)/大师挑战三种模式及合奏舞台混音台
 - Esc / P 暂停，可调节音画偏移、下落速度和音量
 - 原生版存档位置：~/Library/Application Support/Godot/app_userdata/penguin orchestra/penguin_orchestra_save.json
 """
@@ -167,7 +168,6 @@ def assemble_release_zip(export_zip: Path, destination: Path) -> None:
     notices = {file.name: file for file in (PROJECT / "licenses").glob("*.txt")}
     notices["OFL-Rajdhani.txt"] = PROJECT / "assets/fonts/OFL-Rajdhani.txt"
     notices["FluidR3_GM.txt"] = PROJECT.parent / "web/assets/soundfonts/LICENSE.txt"
-    html_fallback = OUTPUT / f"{TITLE}.html"
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     # Copy ZipInfo directly without touching NTFS so Unix modes, symlinks and signatures survive intact.
@@ -186,8 +186,6 @@ def assemble_release_zip(export_zip: Path, destination: Path) -> None:
 
         for name, source in sorted(notices.items()):
             dst.write(source, f"licenses/{name}")
-        if html_fallback.is_file():
-            dst.write(html_fallback, f"{TITLE}.html")
         dst.writestr("Mac启动说明.txt", MAC_README.encode("utf-8"))
 
     # Final structural re-check on the assembled release archive.

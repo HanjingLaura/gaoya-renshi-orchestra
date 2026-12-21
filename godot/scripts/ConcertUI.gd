@@ -428,11 +428,38 @@ static func draw_twinkle(c: CanvasItem, center: Vector2, size: float, tint: Colo
 		p.append(center + Vector2.from_angle(i * PI / 4.0) * size * (1.0 if i % 2 == 0 else 0.20))
 	c.draw_colored_polygon(p, tint)
 
-static func draw_podium(c: CanvasItem, feet: Vector2, radius: float, tint: Color, pulse: float, t: float) -> void:
+static func skin_tex(skin_id: String) -> Texture2D:
+	var path := "res://assets/skins/%s.png" % skin_id
+	return get_tex(path if ResourceLoader.exists(path) else "res://assets/skins/skin_classic.png")
+
+static func back_tex(back_id: String) -> Texture2D:
+	if back_id in ["", "back_none"]:
+		return null
+	return get_tex("res://assets/back/%s.png" % back_id)
+
+static func podium_tex(podium_id: String) -> Texture2D:
+	return get_tex("res://assets/art/podium.webp" if podium_id in ["", "podium_star"] else "res://assets/art/%s.webp" % podium_id)
+
+static func draw_back_ornament(c: CanvasItem, back_id: String, center: Vector2, size_w: float, pulse: float, t: float) -> void:
+	var tex := back_tex(back_id)
+	if tex == null:
+		return
+	var extent := Vector2(1, 1.0 / tex.get_size().aspect()) * size_w * (1.0 + 0.025 * pulse)
+	var angle := t * 0.14 if back_id == "back_astrolabe" else 0.0
+	# Rotate the quad itself so nested previews retain the caller's draw transform.
+	var uv := PackedVector2Array([Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN])
+	var points := PackedVector2Array()
+	for corner in uv:
+		points.append(center + ((corner - Vector2.ONE * 0.5) * extent).rotated(angle))
+	c.draw_polygon(points, PackedColorArray([Color.WHITE]), uv, tex)
+
+static func draw_podium(c: CanvasItem, feet: Vector2, radius: float, tint: Color, pulse: float, t: float, podium_id := "") -> void:
+	if podium_id.is_empty():
+		podium_id = str(GameData.get_equipped_podium()["id"])
 	var size := Vector2(radius * 2.0, radius * 2.0 / 3.0)
 	var rect := Rect2(feet - size * Vector2(0.5, 0.39), size)
 	draw_smooth_glow(c, feet, radius * 1.8, radius * 0.42, Color(tint, 0.22 + 0.16 * pulse))
-	c.draw_texture_rect(get_tex("res://assets/art/podium.webp"), rect, false)
+	c.draw_texture_rect(podium_tex(podium_id), rect, false)
 	draw_soft_ellipse_shadow(c, feet, radius * 0.67, radius * 0.086, 0.85)
 	for i in 2:
 		var a := float(i) * PI + t * 0.4
@@ -441,11 +468,21 @@ static func draw_podium(c: CanvasItem, feet: Vector2, radius: float, tint: Color
 		draw_twinkle(c, pos, 3.0 + 3.0 * pulse, PAPER)
 
 static func foot_drop(_inst: String) -> float:
-	# All 10 whole-drawn penguin sprites are bottom-trimmed uniformly.
+	# All 16 whole-drawn penguin sprites are bottom-trimmed uniformly.
 	return 0.0
 
-static func draw_soloist(c: CanvasItem, inst: String, aura: String, feet: Vector2, h: float, radius: float, tint: Color, pulse: float, t: float, mod: Color = Color.WHITE) -> void:
-	var tex := penguin_tex(inst)
+static func draw_soloist(c: CanvasItem, inst: String, aura: String, feet: Vector2, h: float, radius: float, tint: Color, pulse: float, t: float, mod: Color = Color.WHITE, back_id := "__equipped__", podium_id := "__equipped__") -> void:
+	if back_id == "__equipped__":
+		back_id = str(GameData.get_equipped_back().id)
+	if podium_id == "__equipped__":
+		podium_id = str(GameData.get_equipped_podium().id)
+	var grounded := inst in ["piano", "snare_drum", "drum_kit", "cello", "guzheng", "marimba"]
+	_draw_artist(c, penguin_tex(inst), aura, back_id, podium_id, feet, h, radius, tint, pulse, t, mod, grounded)
+
+static func draw_conductor(c: CanvasItem, skin_id: String, aura: String, back_id: String, podium_id: String, feet: Vector2, h: float, radius: float, tint: Color, pulse: float, t: float, mod: Color = Color.WHITE) -> void:
+	_draw_artist(c, skin_tex(skin_id), aura, back_id, podium_id, feet, h, radius, tint, pulse, t, mod, false)
+
+static func _draw_artist(c: CanvasItem, tex: Texture2D, aura: String, back_id: String, podium_id: String, feet: Vector2, h: float, radius: float, tint: Color, pulse: float, t: float, mod: Color, grounded: bool) -> void:
 	if tex == null:
 		return
 	var asp := tex.get_size().aspect()
@@ -456,14 +493,17 @@ static func draw_soloist(c: CanvasItem, inst: String, aura: String, feet: Vector
 		var k := max_w / draw_w
 		draw_w *= k
 		draw_h *= k
-	var grounded := inst in ["piano", "snare_drum", "drum_kit", "cello"]
 	draw_stage_spotlight(c, feet - Vector2(0.0, draw_h * 0.45), radius * 1.45, draw_h * 0.62, 0.19 + pulse * 0.08, tint)
-	draw_podium(c, feet, radius, tint, pulse, t)
+	draw_podium(c, feet, radius, tint, pulse, t, podium_id)
 	var base := Transform2D(0.0, feet) if grounded else Transform2D(sin(t * 2.5) * 0.009, feet + Vector2(0.0, -pulse * 3.6))
 	c.draw_set_transform_matrix(base)
 	draw_stage_aura(c, Vector2(0.0, -draw_h * 0.50), draw_h * 0.56, aura, pulse)
+	draw_back_ornament(c, back_id, Vector2(0, -draw_h * 0.50), minf(draw_h * 1.54, radius * 2.42), pulse, t)
 	c.draw_texture_rect(tex, Rect2(-draw_w * 0.5, -draw_h * 0.97, draw_w, draw_h), false, mod)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
+	for side in [-1, 1]:
+		var rim := feet + Vector2(side * radius * 0.91, radius * 0.09)
+		draw_twinkle(c, rim, radius * (0.024 + 0.018 * pulse), Color(tint, 0.85))
 
 static func action(parent: Control, rect: Rect2, text: String, callback: Callable, variant: String = "secondary", font_size: int = 19) -> Button:
 	var button := Button.new()

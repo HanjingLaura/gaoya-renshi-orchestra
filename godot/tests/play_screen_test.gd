@@ -29,6 +29,7 @@ func _ready() -> void:
 	_test_holds()
 	_test_pause()
 	await _test_events()
+	_test_modes_and_chords()
 	_test_tracks()
 	await _test_results()
 	await _test_demo()
@@ -208,6 +209,52 @@ func _test_events() -> void:
 	check(play.paused, "focus loss pauses the game")
 	play._restart_song()
 
+func _test_modes_and_chords() -> void:
+	play.setup(0, "flute", false, "practice")
+	check(is_equal_approx(play.sec_per_beat, 60.0 / 104.0 / 0.75), "practice tempo")
+	check(play._win_perfect() == 0.095 and play._win_good() == 0.175 and play._win_offset() == 0.265, "practice windows")
+	_tap(0, -0.03)
+	check(play._judgments.back().ms == -30, "practice perfect timing")
+	play._complete_song()
+	check(GameData.last_result.play_mode == "practice" and GameData.last_result.coins_earned == 10, "practice result")
+	play.setup(0, "flute", false, "master")
+	check(is_equal_approx(play._approach(), play.APPROACH / (play._scroll_speed * 1.15)), "master speed")
+	for pair in [[0.065, "perfect"], [0.066, "good"], [0.125, "good"], [0.126, "offset"]]:
+		check(play._classify_delta(pair[0]) == pair[1], "master boundary " + str(pair[0]))
+	_tap(0, -0.196)
+	check(play.total_judged == 0 and play._note_alpha(-0.196) == 0, "master window and visibility")
+	_tap(0, 0.195)
+	play.song_time = play.notes[1].hit_time + 0.196
+	play._advance_chart()
+	check(play.counts.offset == 1 and play.counts.miss == 1, "master expiry")
+	play._complete_song()
+	check(GameData.last_result.play_mode == "master", "master result")
+	play.setup(11, "guzheng", false, "invalid")
+	check(play._play_mode == "normal" and play.chord_groups[0].lanes == [3, 1], "opening chord and mode fallback")
+	for touch in [false, true]:
+		play._restart_song()
+		play._start_usec = Time.get_ticks_usec() - roundi(play.notes[0].hit_time * 1000000)
+		for lane in [3, 1]:
+			if touch:
+				_send_touch(lane, play._lane_at(lane, play.Y_JUDGE), true)
+			else:
+				_send_key(play.LANE_KEYS[lane], true)
+		check(play.counts.perfect == 2 and play.active_holds == [-1, 1, -1, 0], "independent chord presses, touch=" + str(touch))
+		check(play.score == 312 * 2 + 324 and play._accent_hits == 1 and play._fever_bonus_charge == 1, "accent perfect doubles points and charges")
+		play._start_usec = Time.get_ticks_usec() - roundi(play.notes[0].end_time * 1000000)
+		for lane in [1, 3]:
+			if touch:
+				_send_touch(lane, Vector2.ZERO, false)
+			else:
+				_send_key(play.LANE_KEYS[lane], false)
+		check(play.score == 1308 and play.broken_holds == 0, "both chord tails score independently")
+	play._restart_song()
+	play.combo = 10
+	play._apply_judgment("good", 3, -0.12, true)
+	check(play.score == (200 + 132) * 3 and play.fever_hits == 1 and play._fever_entry == 1, "accent GOOD crosses FEVER at 11 combo")
+	play._apply_judgment("offset", 0, 0.2, true)
+	check(play._fever_charge() == 0 and play._accent_hits == 1, "offset resets charge without awarding accent")
+
 func _test_tracks() -> void:
 	check(play._note_notation(0.25) == "sixteenth", "sixteenth notation")
 	check(play._note_notation(0.5) == "eighth", "eighth notation")
@@ -225,19 +272,37 @@ func _test_tracks() -> void:
 			play.setup(li, inst)
 			play._restart_song()
 			var expected := 0
+			var accents := 0
+			var events: Array[Dictionary] = []
 			for i in range(play.notes.size()):
 				var n: Dictionary = play.notes[i]
 				seen_notations[str(n.get("notation", ""))] = true
-				_tap(i)
+				events.append({"time": n.hit_time, "lane": n.lane, "down": true})
+				events.append({"time": n.end_time if n.kind == "half" else n.hit_time + 0.01, "lane": n.lane, "down": false})
 				var base := 300 + mini((i + 1) * 12, 180)
-				expected += int(base * 1.5) if i >= 11 else base
+				if n.accent:
+					accents += 1
+					base *= 2
+				expected += int(base * 1.5) if i + 1 + accents >= 12 else base
 				if n.kind == "half":
 					expected += 180
+			# Release joined tails before pressing the next head at the same instant.
+			events.sort_custom(func(a, b): return not a.down and b.down if is_equal_approx(a.time, b.time) else a.time < b.time)
+			for event in events:
+				play.song_time = event.time
+				play._advance_chart()
+				if event.down:
+					play._add_lane_source(event.lane, "finger")
+				else:
+					play._remove_lane_source(event.lane, "finger")
+			play._complete_song()
 			var label := "%s / %s" % [lvl.id, inst]
 			check(play.counts.perfect == play.notes.size(), "all notes playable in " + label)
 			check(play.max_combo == play.notes.size() and play.score == expected, "score in " + label)
 			check(play._get_accuracy() == 100.0, "accuracy in " + label)
+			check(GameData.last_result.all_perfect and GameData.last_result.accent_hits == accents and GameData.last_result.accent_total == accents, "ALL PERFECT and accents in " + label)
 			tested += 1
+	check(tested == 59 and GameData.LEVELS.size() == 16, "16 songs with 59 parts")
 	for expected_notation in ["eighth", "quarter", "dotted_quarter", "half"]:
 		check(seen_notations.has(expected_notation), "chart uses notation " + expected_notation)
 	print("Verified %d instrument charts" % tested)
@@ -246,7 +311,7 @@ func _test_results() -> void:
 	play._complete_song()
 	var res := GameData.last_result
 	check(res.all_perfect and res.full_combo and res.stars == 3, "ALL PERFECT unlocks three stars")
-	check(res.fever_hits == play.notes.size() - 11, "result includes FEVER")
+	check(res.fever_hits == play.fever_hits and res.fever_hits >= play.notes.size() - 11, "result includes FEVER")
 	check(res.score == play.score, "result matches HUD")
 	var profile := GameData.get_profile().duplicate(true)
 	play._complete_song()

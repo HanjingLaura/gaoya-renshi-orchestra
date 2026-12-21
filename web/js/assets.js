@@ -16,3 +16,12 @@ export function assetURL(path) {
   embedded[path] = url;
   return url;
 }
+
+export function podiumURL(id) {
+  const file = !id || id === 'podium_star' ? 'podium' : id;
+  return assetURL('assets/art/' + file + '.webp');
+}
+
+export function backURL(id) {
+  return !id || id === 'back_none' ? null : assetURL('assets/back/' + id + '.png');
+}

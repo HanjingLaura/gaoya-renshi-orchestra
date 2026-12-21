@@ -89,3 +89,14 @@
     to { opacity: 0; transform: translate(calc(var(--dx) * 1.12), calc(var(--dy) + 185px)) rotate(510deg) scale(.38); }
   }
 }
+
+#res-mode:empty { display: none; }
+#res-mode {
+  font-size: 18px;
+  border: 1px solid currentColor;
+  padding: 2px 9px;
+  color: #ffda7f;
+  white-space: nowrap;
+}
+#res-mode[data-mode=practice] { color: #99f8ff; }
+#res-accents { color: #ffe19a; font-size: 19px; }

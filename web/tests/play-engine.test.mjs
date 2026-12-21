@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RunScore, rateHead } from '../js/play-score.js';
+import { MODE_WINDOWS, WINDOWS, RunScore, rateHead } from '../js/play-score.js';
 import { APPROACH, FAR_Y, LINE_Y, hitLane, projectY, rail } from '../js/play-geometry.js';
 import { PIECES, noteNotation } from '../js/data.js';
 import { PlayEngine } from '../js/play-engine.js';
@@ -147,9 +147,8 @@ test('rendered rail centers accept the same touches at every scale and in portra
   }
 });
 
-test('OS cancellation before blur preserves a hold, while a second finger can keep it down', t => {
-  // The event path only needs DOM targets. It never starts the audio device
-  // or the canvas renderer and can run in the built-in Node test runner.
+function testCanvas(t) {
+  // Exercise real keyboard/pointer listeners without a browser or audio device.
   const original = { window: globalThis.window, document: globalThis.document, Image: globalThis.Image };
   t.after(() => {
     for (const [name, value] of Object.entries(original)) {
@@ -164,6 +163,11 @@ test('OS cancellation before blur preserves a hold, while a second finger can ke
     getContext: () => null,
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
   });
+  return canvas;
+}
+
+test('OS cancellation before blur preserves a hold, while a second finger can keep it down', t => {
+  const canvas = testCanvas(t);
   const pointer = (type, pointerId) => Object.assign(new Event(type), {
     pointerId, clientX: rail(0.5, LINE_Y), clientY: LINE_Y, button: 0,
   });
@@ -213,4 +217,136 @@ test('gameplay audio stays strictly solo with count-in only, and demo plays only
   } finally {
     audio.ensureContext = originalEnsure;
   }
+});
+
+function testEngine(t) {
+  // Node runs cleanup hooks in registration order. Dispose while window exists.
+  t.after(() => engine.destroy());
+  const engine = new PlayEngine(testCanvas(t));
+  t.mock.method(audio, 'ensureContext', () => null);
+  engine._requestFrame = () => {};
+  engine.stage.start = () => engine.stage.reset();
+  return engine;
+}
+
+test('accent doubles successful heads before FEVER and bonus charge resets with the chain', () => {
+  const run = new RunScore();
+  assert.equal(run.head('perfect', 0, 0, true), 624);
+  assert.equal(run.feverCharge, 1);
+  assert.equal(run.feverProgress, 2);
+  for (let i = 1; i <= 8; i++) run.head('perfect');
+  assert.equal(run.fever, false);
+  assert.equal(run.head('good', 0.11, 9, true), (200 + 120) * 2 * 1.5);
+  assert.equal(run.fever, true);
+  assert.equal(run.combo, 10);
+  assert.equal(run.head('off', 0.2, 10, true), 80);
+  assert.equal(run.feverProgress, 0);
+  assert.equal(run.head('miss', 0, 11, true), 0);
+  const result = run.result(Array.from({ length: 12 }, (_, i) => ({ accent: i === 0 || i >= 9 })));
+  assert.equal(result.accentHits, 2);
+  assert.equal(result.accentTotal, 4);
+  run.head('perfect', 0, 12, true);
+  run.tail(-0.4, 1);
+  assert.equal(run.feverProgress, 0);
+});
+
+test('practice scales notes, count-in and demo together, master tightens judgments and approach', t => {
+  const e = testEngine(t);
+  const piece = PIECES[11];
+  const args = { piece, instrumentId: piece.instruments[0], settings: { scrollSpeed: 1.2 } };
+  assert.equal(WINDOWS, MODE_WINDOWS.normal);
+  e.start({ ...args, playMode: 'practice', demo: true });
+  assert.deepEqual(e.windows, WINDOWS);
+  assert.equal(e.secPerBeat, 60 / piece.bpm / 0.75);
+  assert.equal(e.approach, APPROACH / 1.2);
+  const clicks = e.sound.events.filter(ev => !ev.note);
+  assert.equal(clicks.length, 3);
+  for (const ev of clicks) assert.equal(ev.time, e.firstTime + ev.beat * e.secPerBeat);
+  const demo = e.sound.events.filter(ev => ev.note);
+  e.notes.forEach((note, i) => {
+    assert.equal(note.hitTime, demo[i].time);
+    assert.equal(note.durSec, demo[i].duration);
+    assert.ok(Math.abs(note.endTime - note.hitTime - note.durSec) < 1e-7);
+  });
+  e.start({ ...args, playMode: 'master' });
+  assert.equal(e.secPerBeat, 60 / piece.bpm);
+  assert.equal(e.approach, APPROACH / (1.2 * 1.15));
+  for (const sign of [1, -1]) {
+    assert.deepEqual([65, 66, 125, 126, 195, 196].map(ms => rateHead(sign * ms / 1000, e.windows)),
+      ['perfect', 'good', 'good', 'off', 'off', null]);
+  }
+  e.pressLane(e.notes[0].lane, 'test', e.firstTime + 0.09);
+  assert.equal(e.counts.good, 1);
+  e.start({ ...args, playMode: 'master' });
+  e._advanceDue(e.firstTime + 0.196, e.firstTime + 0.196);
+  assert.ok(e.counts.miss > 0);
+});
+
+test('songs 12–16 accept both simultaneous chord heads by keyboard and by touch', t => {
+  const e = testEngine(t);
+  for (const piece of PIECES.slice(11)) {
+    const instrumentId = piece.instruments.find(id => piece.tracks[id].some((n, i, track) => n.beat === track[i - 1]?.beat));
+    assert.ok(instrumentId, piece.title);
+    for (const touch of [false, true]) {
+      e.start({ piece, instrumentId });
+      const [a, b] = e.chordBridges[0];
+      assert.equal(a.chordPair, b);
+      assert.equal(b.chordPair, a);
+      assert.notEqual(a.lane, b.lane);
+      e._inputTime = () => a.hitTime;
+      for (const { lane } of [b, a]) {
+        if (touch) {
+          e.canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
+            pointerId: lane + 1, button: 0, clientX: rail(lane + 0.5, LINE_Y), clientY: LINE_Y,
+          }));
+        } else {
+          window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Key' + 'DFJK'[lane] }));
+        }
+      }
+      assert.equal(e.counts.perfect, 2);
+      assert.ok(e.lanePressed[a.lane] && e.lanePressed[b.lane]);
+    }
+  }
+});
+
+test('all 16 pieces and 59 parts reach ALL PERFECT with solo live inputs and solo demo', t => {
+  const e = testEngine(t);
+  let parts = 0;
+  assert.equal(PIECES.length, 16);
+  const voices = [];
+  t.mock.method(e.sound, '_voice', id => { voices.push(id); });
+  for (const piece of PIECES) {
+    for (const instrumentId of piece.instruments) {
+      parts++;
+      for (const demo of [false, true]) {
+        e.start({ piece, instrumentId, demo });
+        const name = `${piece.id}/${instrumentId}/${demo ? 'demo' : 'live'}`;
+        const scheduled = e.sound.events.filter(ev => ev.note);
+        assert.equal(scheduled.length, demo ? e.notes.length : 0, name);
+        assert.ok(scheduled.every(ev => ev.instrument === instrumentId));
+        if (demo) {
+          e._advanceDue(e.songDuration, e.songDuration);
+        } else {
+          voices.length = 0;
+          e.sound.ctx = { currentTime: 0 };
+          e.sound.strike = () => {};
+          const inputs = e.notes.flatMap(n => [
+            { n, down: true, time: n.hitTime },
+            { n, down: false, time: n.isHold ? n.endTime : n.hitTime + 0.03 },
+          ]).sort((a, b) => a.time - b.time || Number(a.down) - Number(b.down));
+          for (const { n, down, time } of inputs) {
+            if (down) e.pressLane(n.lane, n.id, time);
+            else e.releaseLane(n.lane, n.id, time);
+          }
+          assert.equal(voices.length, e.notes.length, name);
+          assert.ok(voices.every(id => id === instrumentId), name);
+        }
+        const result = e.run.result(e.notes);
+        assert.equal(result.allPerfect, true, name);
+        assert.equal(result.accuracy, 100, name);
+        assert.equal(result.accentHits, result.accentTotal, name);
+      }
+    }
+  }
+  assert.equal(parts, 59);
 });

@@ -135,7 +135,7 @@ func _draw_contents() -> void:
 	var prof: Dictionary = GameData.accounts.get(_nickname.text, {}) if not _register else {}
 	var inst: String = prof.get("avatar", GameData.AVATAR_CHOICES[_avatar_idx])
 	var pulse := 0.5 + 0.5 * sin(_t * 2.1)
-	ConcertUI.draw_soloist(c, inst, prof.get("equipped_aura", "aura_none"), Vector2(321, 520), 372, 195, ConcertUI.GOLD, pulse, _t)
+	ConcertUI.draw_soloist(c, inst, prof.get("equipped_aura", "aura_none"), Vector2(321, 520), 372, 195, ConcertUI.GOLD, pulse, _t, Color.WHITE, prof.get("equipped_back", "back_none"), prof.get("equipped_podium", "podium_star"))
 	var caption: String = GameData.INSTRUMENT_NAMES.get(inst, "长笛")
 	if _register:
 		caption += "   %d / %d" % [_avatar_idx + 1, GameData.AVATAR_CHOICES.size()]

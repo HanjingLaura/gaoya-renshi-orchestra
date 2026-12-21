@@ -1,11 +1,11 @@
-import { assetURL } from './assets.js';
+import { assetURL, backURL, podiumURL } from './assets.js';
 import { INSTRUMENTS } from './data.js';
 import { audio } from './audio.js';
-import { W, H, FAR_Y, LINE_Y, KEYS, APPROACH, clamp, projectY, rail, widthAt } from './play-geometry.js';
+import { W, H, FAR_Y, LINE_Y, KEYS, clamp, projectY, rail, widthAt } from './play-geometry.js';
 import { FEVER_COMBO } from './play-score.js';
 import {
   TAU, GOLD, ERROR, WHITE, DRAW_FONT, ZH_FONT, buildTextures, buildBackdrop,
-  rgba, gradient, polygon, diamond, ellipse, glow, glint, surface,
+  accentCrown, rgba, gradient, polygon, diamond, ellipse, glow, glint, surface,
 } from './play-art.js';
 
 const GOLD_INK = '#ffe3a0';
@@ -53,7 +53,6 @@ export class PlayStage {
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.images = new Map();
     this.hall = null;
-    this.podium = this._image('assets/art/podium.webp');
     this.reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.onResize = () => { this.resizeDirty = true; };
     window.addEventListener('resize', this.onResize);
@@ -105,6 +104,9 @@ export class PlayStage {
       this.backdrop = null;
       this.feverBackdrop = null;
     }
+    this.podium = this._image(podiumURL(engine.podiumId));
+    const back = backURL(engine.backId);
+    this.back = back && this._image(back);
     this.performerImg = this._image((INSTRUMENTS[engine.instrumentId] || INSTRUMENTS.flute).sprite);
     this._resize(engine.theme);
     this.draw(engine);
@@ -170,7 +172,7 @@ export class PlayStage {
     this.judge = e._judgeTime();
     this.beat = (this.judge - e.firstTime) / e.secPerBeat;
     this.pulse = Math.pow(1 - (this.beat - Math.floor(this.beat)), 3);
-    this.approach = APPROACH / e.settings.scrollSpeed;
+    this.approach = e.approach;
     this.bars = audio.getSpectrumBars(16);
     while (this.hits.length && this.time - this.hits[0].time > 1.3) this.hits.shift();
     this.latest = this.hits.at(-1);
@@ -305,9 +307,13 @@ export class PlayStage {
     const jump = age < 0.31 ? Math.sin(age / 0.31 * Math.PI) : 0;
     const shift = jump * ((this.latest?.lane ?? 1.5) - 1.5);
     const hold = e.activeHolds.some(Boolean);
-    const planted = ['piano', 'snare-drum', 'drum-kit', 'cello'].includes(e.instrumentId);
+    const planted = ['piano', 'snare-drum', 'drum-kit', 'cello', 'guzheng', 'marimba'].includes(e.instrumentId);
     const col = e.aura.color;
     const strength = this.fever || hold ? 0.7 : 0.32 + beat * 0.22;
+    glow(ctx, halos[0], x, y + 23, 161, 45, 0.48);
+    if (this.podium.naturalWidth) {
+      ctx.drawImage(this.podium, x - 120, y - 32, 240, 240 * this.podium.naturalHeight / this.podium.naturalWidth);
+    }
     glow(ctx, halos[0], x, y - h * 0.57, 175, 198, 0.52);
     glow(ctx, halos[2], x, y - h * 0.53, 132, 154, strength);
     ctx.save();
@@ -346,13 +352,18 @@ export class PlayStage {
       }
     }
     ctx.restore();
-    glow(ctx, halos[0], x, y + 23, 161, 45, 0.48);
-    if (this.podium.naturalWidth) {
-      ctx.drawImage(this.podium, x - 120, y - 32, 240, 240 * this.podium.naturalHeight / this.podium.naturalWidth);
-    }
     glow(ctx, halos[2], x, y - 1, 133, 17, strength * 0.6);
     glow(ctx, this.textures.shadow, x, y - 2, planted ? 105 : 79, 14, 0.88 - jump * 0.21);
     const lift = planted ? 0 : (isMiss ? -4 : 7) * jump + (hold ? 2 : 0) + beat * 1.8;
+    if (this.back?.naturalWidth) {
+      ctx.save();
+      ctx.translate(x, y - h / 2);
+      if (moving && e.backId === 'back_astrolabe') ctx.rotate(this.time * 0.16);
+      const w = 300 + 4 * beat;
+      const height = w * this.back.naturalHeight / this.back.naturalWidth;
+      ctx.drawImage(this.back, -w / 2, -height / 2, w, height);
+      ctx.restore();
+    }
     const img = this.performerImg;
     if (img?.naturalWidth) {
       const asp = img.naturalWidth / img.naturalHeight;
@@ -379,7 +390,7 @@ export class PlayStage {
   }
 
   _feverMeter(ctx, e) {
-    const progress = Math.min(FEVER_COMBO, e.combo);
+    const progress = Math.min(FEVER_COMBO, e.run.feverProgress);
     if (!this.meter || progress !== this.meterValue) {
       this.meterValue = progress;
       this.meter = surface(280, 280, this.dpi, c => {
@@ -412,7 +423,7 @@ export class PlayStage {
     for (let i = 0; i < FEVER_COMBO; i++) {
       const a = (i / FEVER_COMBO - 0.25) * TAU;
       const b = a + TAU / FEVER_COMBO;
-      const on = i < e.combo;
+      const on = i < e.run.feverProgress;
       arc(ctx, 0, 0, 78.5, a + 0.037, b - 0.037, on ? c : '#42446b', 10);
       if (on) {
         arc(ctx, 0, 0, 81, a + 0.053, b - 0.053, WHITE, 2);
@@ -424,7 +435,7 @@ export class PlayStage {
     if (charged) {
       type(ctx, '×1.5', 0, 19, 44, GOLD_INK, 'center', DRAW_FONT, 3);
     } else {
-      type(ctx, String(e.combo), 0, 20, 40, WHITE, 'right');
+      type(ctx, String(e.run.feverProgress), 0, 20, 40, WHITE, 'right');
       type(ctx, '/ 12', 6, 21, 24, '#cbc7e7', 'left');
     }
     polygon(ctx, [-20,46, 20,46], null, '#ffdb91', 1);
@@ -504,7 +515,7 @@ export class PlayStage {
       } else if (since < 0.47 && event.points) {
         ctx.save();
         ctx.globalAlpha = clamp((0.47 - since) * 6);
-        type(ctx, '+' + event.points, x, LINE_Y + 41, 25, event.combo >= FEVER_COMBO ? GOLD_INK : WHITE,
+        type(ctx, '+' + event.points, x, LINE_Y + 41, 25, event.fever ? GOLD_INK : WHITE,
           'center', DRAW_FONT, 4);
         ctx.restore();
       }
@@ -527,7 +538,7 @@ export class PlayStage {
       const x1 = center(to.lane);
       const y = LINE_Y + 5;
       const power = clamp(1 - age / 0.68);
-      const c = to.combo >= FEVER_COMBO ? GOLD : '#a5eaff';
+      const c = to.fever ? GOLD : '#a5eaff';
       const t = clamp(age / 0.12);
       const mid = (x0 + x1) / 2;
       const peak = 24 + Math.abs(x1 - x0) * 0.027;
@@ -573,6 +584,22 @@ export class PlayStage {
       this._ribbon(ctx, n, y, held, joined);
       ctx.restore();
     }
+    for (const [a, b] of e.chordBridges) {
+      if (a.state !== 'pending' && a.state !== 'holding') continue;
+      if (b.state !== 'pending' && b.state !== 'holding') continue;
+      const remaining = a.state === 'holding' || b.state === 'holding' ? 0 : a.hitTime - this.judge;
+      if (remaining > this.approach) continue;
+      const y = projectY(remaining, this.approach);
+      const scale = widthAt(y) / widthAt(LINE_Y);
+      const line = [rail(a.lane + 0.5, y), y, rail(b.lane + 0.5, y), y];
+      ctx.save();
+      ctx.globalAlpha = this._noteAlpha(remaining);
+      ctx.shadowColor = ICE_INK;
+      ctx.shadowBlur = 14 * scale;
+      polygon(ctx, line, null, '#5cdcffac', 10 * scale);
+      polygon(ctx, line, null, WHITE, 3 * scale);
+      ctx.restore();
+    }
     for (let i = e.notes.length - 1; i >= 0; i--) {
       const n = e.notes[i];
       const held = n.state === 'holding';
@@ -606,7 +633,8 @@ export class PlayStage {
         glow(ctx, halos[n.isHold ? 2 : s], x, y, 104 * sc, 34 * sc, bloom * 0.45);
       }
       ctx.drawImage(img, x - 124 * sc, y - 160 * sc, w, h);
-      if (held) glint(ctx, x, y, 22 * sc, WHITE, 1.15);
+      if (n.accent) accentCrown(ctx, x, y, sc, this.reduced ? 0 : Math.sin(this.time * 11));
+      else if (held) glint(ctx, x, y, 22 * sc, WHITE, 1.15);
       ctx.globalAlpha = 1;
     }
   }
@@ -692,10 +720,14 @@ export class PlayStage {
       const x = center(hit.lane);
       const k = elapsed / duration;
       const power = (1 - k) ** 1.5;
-      const index = hit.hold || hit.combo >= FEVER_COMBO ? 2 : pair(hit.lane);
+      const index = hit.hold || hit.accent || hit.fever ? 2 : pair(hit.lane);
       const col = tints[index];
       ctx.save();
       ctx.translate(x, LINE_Y);
+      if (hit.accent) {
+        glow(ctx, halos[2], 0, -25, 145, 125, power);
+        glint(ctx, 0, -26, 58 * power, GOLD, 1.45);
+      }
       if (miss) {
         ctx.globalAlpha = power;
         glow(ctx, halos[3], 0, 0, 95, 43, 0.58);
@@ -863,10 +895,21 @@ export class PlayStage {
     type(ctx, name, x1, 82, 21, GOLD_INK, 'left', ZH_FONT, 3);
     const split = x1 + ctx.measureText(name).width + 16;
     diamond(ctx, split, 82, 3.5, 4.5, GOLD);
-    type(ctx, e.piece.bpm + ' BPM', split + 13, 83, 21, '#d4ddff', 'left', DRAW_FONT, 3);
+    type(ctx, Math.round(60 / e.secPerBeat) + ' BPM', split + 13, 83, 21, '#d4ddff', 'left', DRAW_FONT, 3);
     if (e.demo) {
       polygon(ctx, [x1,108, x1+13,116, x1,124], ICE_INK, '#f6ffff', 1);
       type(ctx, '演奏示范', x1+22, 116, 21, ICE_INK, 'left', ZH_FONT, 3);
+    }
+
+    if (e.playMode !== 'normal') {
+      const practice = e.playMode === 'practice';
+      const y = e.demo ? 149 : 116;
+      const ink = practice ? ICE_INK : GOLD_INK;
+      ctx.fillStyle = DARK;
+      ctx.fillRect(x1, y - 15, practice ? 130 : 190, 31);
+      ctx.fillStyle = ink;
+      ctx.fillRect(x1, y - 15, 3, 31);
+      type(ctx, practice ? '排练 0.75×' : '大师挑战 MASTER', x1 + 10, y, 20, ink, 'left', ZH_FONT);
     }
 
     // Keep six aligned digits. Awarded points roll into the score in 160 ms.
@@ -909,18 +952,23 @@ export class PlayStage {
       [0, '#fff'], [0.51, WHITE], [1, active ? '#ffb33b' : '#bee9ff'],
     ]);
     type(ctx, e.combo, CX, 93, 82 + 9 * bounce, comboInk, 'center', DRAW_FONT, 6);
-    if (this.latest && this.age < 0.51) this._verdict(ctx, this.latest);
+    if (this.latest && this.age < 0.51) {
+      // Preserve the star verdict even if the ordinary chord partner lands last.
+      const previous = this.hits.at(-2);
+      const chord = this.latest.chordBeat != null && previous?.chordBeat === this.latest.chordBeat;
+      this._verdict(ctx, chord && previous.accent && this.latest.combo ? previous : this.latest);
+    }
   }
 
   _verdict(ctx, event) {
     const kind = event.rating;
     const perfect = kind === 'perfect';
     const miss = kind === 'miss' || kind === 'break';
-    const text = {
+    const text = event.accent ? (perfect ? 'PERFECT ★' : 'BRILLIANT') : {
       perfect: 'PERFECT', good: 'GOOD', off: 'OFF', miss: 'MISS',
       break: '提前松手', auto: '长按完成',
     }[kind];
-    const color = perfect ? GOLD : miss ? '#ff7384' : kind === 'off' ? '#ffad69' : ICE_INK;
+    const color = perfect || event.accent ? GOLD : miss ? '#ff7384' : kind === 'off' ? '#ffad69' : ICE_INK;
     const y = (miss ? 164 : 151) - (this.reduced ? 0 : this.age * 9);
     const amp = this.reduced ? 1 : 1 + clamp(1 - this.age / 0.145) * 0.13;
     const a = clamp((0.51 - this.age) / 0.14);
@@ -942,11 +990,19 @@ export class PlayStage {
     ctx.save();
     ctx.scale(amp, amp);
     if (!chinese) ctx.transform(1, 0, -0.14, 1, 0, 0);
-    const size = chinese ? 30 : perfect ? 52 : miss ? 37 : 43;
+    const size = event.accent ? 39 : chinese ? 30 : perfect ? 52 : miss ? 37 : 43;
     type(ctx, text, 0, 3, size, '#5a321c', 'center', chinese ? ZH_FONT : DRAW_FONT, 6);
     type(ctx, text, 0, 0, size, fill, 'center', chinese ? ZH_FONT : DRAW_FONT);
     ctx.restore();
-    if (!event.tail && (kind === 'good' || kind === 'off')) {
+    if (this.engine.playMode === 'practice' && !miss) {
+      const timings = event.chordBeat == null ? [event] : this.lastHit
+        .filter(hit => hit?.chordBeat === event.chordBeat && hit.rating !== 'miss');
+      timings.forEach((hit, i) => {
+        const ms = Math.round(Math.abs(hit.delta) * 1000);
+        const x = timings.length === 1 ? 0 : (i ? 80 : -80);
+        type(ctx, (hit.delta < 0 ? 'EARLY ' : 'LATE ') + ms + ' ms', x, 36, 22, ICE_INK, 'center', DRAW_FONT, 4);
+      });
+    } else if (!event.tail && (kind === 'good' || kind === 'off')) {
       const ms = Math.round(Math.abs(event.delta) * 1000);
       type(ctx, (event.delta < 0 ? '偏早 ' : '偏晚 ') + ms + ' ms', 0, 34, 19, color, 'center', ZH_FONT, 4);
     } else if (event.tail && !miss) {

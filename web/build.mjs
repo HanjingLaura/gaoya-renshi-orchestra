@@ -34,7 +34,7 @@ function collect(dir) {
   }
 }
 
-for (const folder of ['penguins3d', 'soundfonts']) collect('assets/' + folder);
+for (const folder of ['penguins3d', 'soundfonts', 'skins', 'back']) collect('assets/' + folder);
 for (const file of readdirSync(join(root, 'assets/art'))) {
   // The remaining images are static HTML and CSS references only.
   if (!['lobby.webp', 'title.webp', 'play.webp'].includes(file) && file.endsWith('.webp')) {

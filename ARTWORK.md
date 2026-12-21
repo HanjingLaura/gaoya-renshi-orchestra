@@ -1,16 +1,28 @@
 # 高雅人士乐团美术素材
 
-大厅、曲目封面、剧场、定制图标、台座、奖章与 10 位整绘「高雅人士企鹅」乐手立绘由内置图像生成工具绘制，并经脚本执行纯白泛洪抠图去边与尺寸校准。
+大厅、曲目封面、剧场、定制图标、台座、背饰、奖章与全部 16 位整绘「高雅人士企鹅」乐手、6 套整绘指挥家造型均由内置图像生成工具按参考形象统一绘制，并经自动化纯白背景泛洪抠图 + 封闭镂空去白处理（`int32` 亮度计算 + 连通域筛选，保护墨镜高光与象牙白礼帽/袖口）及尺寸校准。
 
-- **10 位整绘「高雅人士企鹅」乐手立绘**：双端使用完全一致的整图立绘（位于 [网页版](web/assets/penguins3d) 和 [Godot 版](godot/assets/penguins)），彻底取消易穿帮的分层衣物换装叠加：
-  - `flute`、`clarinet`、`trombone`、`french_horn` / `french-horn`、`drum_kit` / `drum-kit`、`oboe`、`violin`、`cello`、`piano`、`snare_drum` / `snare-drum`。
+## v2.0 形象统一与零穿帮重构
+
+- **参考形象对齐**：统一光滑 3D 搪胶梨形身材、哑光黑礼帽、方框厚墨镜配明亮白色反光、自信橙色扁喙、光洁纯白肚皮配单条极简黑领带（取消多余衬衣领口与绒毛纹理）。
+- **6 套整绘指挥家造型**（[网页版](web/assets/skins) / [Godot 版](godot/assets/skins)，透明立绘高 `566px`）：`skin_classic`（经典黑领带）、`skin_maestro_cape`（星空指挥披风）、`skin_vienna_tux`（维也纳燕尾服）、`skin_guofeng`（青瓷鎏金长衫）、`skin_royal_gold`（皇家鎏金礼装）、`skin_midnight_jazz`（午夜星爵西装）。
+- **16 位整绘「高雅人士企鹅」乐手立绘**（[网页版](web/assets/penguins3d) / [Godot 版](godot/assets/penguins)，高 `566px`，严格保持乐器支架与叉腰三角镂空透明）：
+  - 原有 10 位重绘：`flute`、`clarinet`、`trombone`、`french_horn` / `french-horn`、`drum_kit` / `drum-kit`、`oboe`、`violin`、`cello`、`piano`、`snare_drum` / `snare-drum`。
+  - 新增 6 位：`guzheng`（古筝）、`erhu`（二胡）、`pipa`（琵琶）、`saxophone`（萨克斯）、`trumpet`（小号）、`marimba`（马林巴）。
+- **4 款严格后置荣耀背饰**（[网页版](web/assets/back) / [Godot 版](godot/assets/back)，`640×512` 透明 PNG，渲染层级严格位于角色身后 `z < body`）：`back_crest`（金桂乐章纹章）、`back_wings`（星辉交响羽翼）、`back_ink_fan`（水墨丹青扇轮）、`back_astrolabe`（巴洛克星盘）。
+- **4 款专属舞台台座**（`600×200` 透明 WebP，仅对边缘连通背景泛洪去底，保留深色台面不透明，渲染层级严格位于脚底之下 `z < feet`）：`podium.webp`（星空鎏金台）、`podium_vienna.webp`（维也纳大理石台）、`podium_celadon.webp`（青瓷莲纹玉台）、`podium_prism.webp`（星轨棱镜台）。
+- **新增 5 张曲目封面与视觉刷新**：
+  - `track-12.webp` ~ `track-16.webp`（`512×512` WebP）：依次对应《彩云追月》《蓝色多瑙河》《卡门序曲》《十面埋伏》《野蜂飞舞》。
+  - `lobby.webp`（`1600×900` WebP）：按参考形象重新绘制指挥家与 7 位乐手群像，右侧保留干净深蓝星空菜单区。
+  - `godot/assets/ui/app_icon.png`（`256×256` RGBA PNG）：同步更新为参考形象高雅企鹅指挥图标。
 - **舞台定制零穿帮素材**：
   - `costumes.webp`（`512×512` 透明 WebP）：金白指挥棒斜穿蓝宝石与香槟金切面星芒菱镜，匹配大厅底部其余 3D 图标的暖金左上 / 冰蓝右上打光。
-  - 4 套程序化打击特效（`fx_prism` 星辉棱镜、`fx_gold_notes` 金色乐章、`fx_petal` 绯红花雨、`fx_celestial` 银河星爆）与 4 款舞台光环（新增 `aura_baroque` 殿堂金芒，网页版含 `web/assets/art/aura-baroque.svg`）。
-- **保留资产**：`lobby.webp` 与 `friends.webp` 保留经典的「高雅人士企鹅」形象；其余大厅/剧场/封面/奖章/台座素材均为 WebP，两端同名。
+  - 4 套程序化打击特效（`fx_prism` 星辉棱镜、`fx_gold_notes` 金色乐章、`fx_petal` 绯红花雨、`fx_celestial` 银河星爆）与 4 款舞台光环（含 `aura_baroque` 殿堂金芒，网页版含 `web/assets/art/aura-baroque.svg`）。
 - 旧版纸娃娃换装资源 `paperdoll/` 与早期废弃目录均已彻底移除。
 - 画面以 1280 × 720 为基准，剧场采用同一消失点和地平线。月光天鹅、绯红歌剧和青瓷茉莉以 `concert.webp` 为参考图。
 - 按钮文字、分数、评级和音轨由程序绘制，保留动态内容。
+
+## 历史基础提示词存档（v1.0）
 
 ## lobby.webp
 

@@ -81,6 +81,8 @@ func _grade(accuracy: int, all_perfect: bool) -> String:
 	return "C" if accuracy >= 60 else "D"
 
 func _summary() -> String:
+	if _res.get("play_mode") == "practice":
+		return "排练完成，获得 10 金币。正式演奏可解锁声部"
 	var unlocks := PackedStringArray()
 	var new_part := str(_res.get("newly_unlocked_part", ""))
 	var new_piece := str(_res.get("newly_unlocked_level", ""))
@@ -134,15 +136,17 @@ func _leave(action: Signal) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode not in [KEY_ESCAPE, KEY_R, KEY_ENTER, KEY_KP_ENTER]:
+			return
+		var vp := get_viewport()
+		if vp:
+			vp.set_input_as_handled()
 		if event.keycode == KEY_ESCAPE:
 			_leave(back_requested)
 		elif event.keycode == KEY_R:
 			_leave(retry_requested)
 		elif event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
 			_leave(next_requested if _passed and not _next_label.is_empty() else retry_requested)
-		else:
-			return
-		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	if _qa_frozen or _leaving:
@@ -249,6 +253,11 @@ func _draw_title(c: CanvasItem) -> void:
 	c.draw_string(bold, Vector2(686, 84), str(_piece.name), HORIZONTAL_ALIGNMENT_LEFT, 298, 35, PAPER)
 	var line := "%s   ·   %s   ·   %d BPM" % [_res.get("instrument_name", ""), _piece.difficulty_label, int(_piece.bpm)]
 	c.draw_string(bold, Vector2(688, 117), line, HORIZONTAL_ALIGNMENT_LEFT, 300, 17, BLUE)
+	var mode := str(_res.get("play_mode", "normal"))
+	if mode != "normal":
+		ConcertUI.draw_centered(c, Vector2(HERO_X, 32), "MASTER" if mode == "master" else "排练 0.75×", bold, 18, GOLD if mode == "master" else BLUE)
+	if int(_res.get("accent_total", 0)) > 0:
+		ConcertUI.draw_centered(c, Vector2(HERO_X, 688), "重音 ★ %d / %d" % [_res.accent_hits, _res.accent_total], bold, 16, GOLD)
 	ConcertUI.draw_coin_pill(c, Rect2(1055, 21, 138, 40), int(GameData.get_profile().get("coins", 0)))
 	var progress := 1.0 - pow(1.0 - clampf(_t / 0.86, 0.0, 1.0), 3.0)
 	var display := roundi(float(_res.get("score", 0)) * progress)

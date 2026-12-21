@@ -15,6 +15,9 @@ var _scroll: ScrollContainer
 var _deck: VBoxContainer
 var _cards: Array[Button] = []
 var _filters: Array[Button] = []
+const MODES := ["normal", "practice", "master"]
+const MODE_HINTS := ["按原速演奏，通关可解锁新声部", "0.75× 慢速练习 · +10 金币 · 不解锁声部", "1.15× 流速 · 严格判定 · 1.5× 金币"]
+var _modes: Array[Button] = []
 var _part_row: HBoxContainer
 var _play: Button
 var _stage: Button
@@ -193,11 +196,17 @@ func _build_actions() -> void:
 	)
 	_preview = ConcertUI.action(self, Rect2(1078, 102, 150, 46), "试听", _toggle_preview, "secondary", 17)
 	_part_row = HBoxContainer.new()
-	_part_row.position = Vector2(568.0, 530.0)
+	_part_row.position = Vector2(568.0, 482.0)
 	_part_row.size = Vector2(666.0, 48.0)
 	_part_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_part_row.add_theme_constant_override("separation", 10)
 	add_child(_part_row)
+	for i in MODES.size():
+		var label: String = ["标准演奏", "排练 0.75×", "大师挑战"][i]
+		var btn := ConcertUI.action(self, Rect2(578 + 219 * i, 540, 211, 41), label, _choose_mode.bind(i), "ghost", 17)
+		btn.tooltip_text = MODE_HINTS[i]
+		_modes.append(btn)
+	_choose_mode(maxi(0, MODES.find(GameData.selected_play_mode)))
 	_stage = ConcertUI.action(self, Rect2(578, 624, 235, 60), "合奏舞台", _open_stage, "secondary", 21)
 	_play = ConcertUI.action(self, Rect2(829, 624, 398, 60), "开始演奏", _play_selected, "primary", 24)
 	_toast = Label.new()
@@ -209,6 +218,12 @@ func _build_actions() -> void:
 	_toast.add_theme_font_size_override("font_size", 17)
 	_toast.add_theme_color_override("font_color", ConcertUI.GOLD)
 	add_child(_toast)
+
+func _choose_mode(index: int) -> void:
+	GameData.selected_play_mode = MODES[index]
+	for i in _modes.size():
+		ConcertUI.style_glass_button(_modes[i], 17, "primary" if index == i else "ghost")
+	_focus.queue_redraw()
 
 func _open_stage() -> void:
 	if _stage.disabled:
@@ -278,9 +293,9 @@ func _update_selection(preview: bool) -> void:
 			btn.text += " ★%d" % stars
 		if not can_play:
 			btn.text = "    " + btn.text
-			btn.draw.connect(_draw_lock.bind(btn, Vector2(24, 23)))
+			btn.draw.connect(_draw_lock.bind(btn, Vector2(16, 23)))
 		var variant := ("primary" if can_play else "secondary") if _selected_inst == inst else "ghost"
-		ConcertUI.style_glass_button(btn, 18, variant)
+		ConcertUI.style_glass_button(btn, 16 if level.instruments.size() == 5 else 18, variant)
 		btn.pressed.connect(_choose_inst.bind(inst))
 		_part_row.add_child(btn)
 	if preview:
@@ -300,6 +315,11 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if event.keycode not in [KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_V]:
+		return
+	var vp := get_viewport()
+	if vp:
+		vp.set_input_as_handled()
 	match event.keycode:
 		KEY_ESCAPE:
 			_leave()
@@ -319,11 +339,6 @@ func _input(event: InputEvent) -> void:
 			_demo_selected()
 		KEY_ENTER, KEY_KP_ENTER:
 			_play_selected()
-		_:
-			return
-	var vp := get_viewport()
-	if vp:
-		vp.set_input_as_handled()
 
 func _draw_stage() -> void:
 	var c := _focus
@@ -342,7 +357,7 @@ func _draw_stage() -> void:
 	c.draw_string(ConcertUI.font_regular(), Vector2(1055, 180), "最高分", HORIZONTAL_ALIGNMENT_RIGHT, 77, 16, ConcertUI.DETAIL)
 	c.draw_string(ConcertUI.font_score(), Vector2(1138, 183), "%06d" % best, HORIZONTAL_ALIGNMENT_RIGHT, 89, 24, ConcertUI.GOLD)
 	var lift := pow(1.0 - _arrival, 3.0) * 18.0
-	ConcertUI.draw_soloist(c, _selected_inst, prof["equipped_aura"], Vector2(908, 470 + lift), 272, 167, tint, pulse, _t)
+	ConcertUI.draw_soloist(c, _selected_inst, prof["equipped_aura"], Vector2(908, 414 + lift), 206, 133, tint, pulse, _t)
 	if AudioSynth.is_ensemble_playing():
 		for i in 9:
 			var h := (10.0 + 7.0 * sin(_t * 8.0 + i * 3.0) + pulse * 15.0) * (1.0 + cos(i * 0.35) * 0.60)
@@ -350,5 +365,9 @@ func _draw_stage() -> void:
 				var x := 908 + int(sign_x) * (187 + i * 9)
 				c.draw_line(Vector2(x, 343 - h * 0.5), Vector2(x, 347 + h * 0.5), Color(tint, 0.8 - 0.06 * i), 3.0, true)
 	if _toast.text.is_empty():
-		var total := GameData.get_score(level["id"], _selected_inst).size()
-		ConcertUI.draw_centered(c, Vector2(902, 598), "%d 个音符    /    已通过 %d 个声部" % [total, GameData.get_cleared_parts(level["id"]).size()], ConcertUI.font_regular(), 16, ConcertUI.DETAIL)
+		var mode := MODES.find(GameData.selected_play_mode)
+		var hint: String = MODE_HINTS[mode]
+		if mode == 0:
+			var total := GameData.get_score(level["id"], _selected_inst).size()
+			hint = "%d 个音符    /    已通过 %d 个声部" % [total, GameData.get_cleared_parts(level["id"]).size()]
+		ConcertUI.draw_centered(c, Vector2(902, 598), hint, ConcertUI.font_regular(), 16, ConcertUI.GOLD if mode == 2 else ConcertUI.ICE)

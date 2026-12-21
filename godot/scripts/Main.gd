@@ -128,7 +128,7 @@ func show_levels(index: int = -1, inst: String = "", difficulty: int = 0) -> voi
 
 func _show_demo(index: int, inst: String, difficulty: int) -> void:
 	# A preview can include a locked part. Never promote it to the player's selection.
-	var s := _mount("res://scripts/PlayScreen.gd", [index, inst, true])
+	var s := _mount("res://scripts/PlayScreen.gd", [index, inst, true, "normal"])
 	s.back_requested.connect(show_levels.bind(index, inst, difficulty))
 
 func show_stage() -> void:
@@ -144,7 +144,7 @@ func show_play() -> void:
 	if not GameData.is_level_unlocked(GameData.selected_level_index) or GameData.selected_instrument not in lvl["instruments"] or not GameData.is_part_unlocked(lvl["id"], GameData.selected_instrument):
 		show_levels()
 		return
-	var s := _mount("res://scripts/PlayScreen.gd", [GameData.selected_level_index, GameData.selected_instrument])
+	var s := _mount("res://scripts/PlayScreen.gd", [GameData.selected_level_index, GameData.selected_instrument, false, ""])
 	s.finish_requested.connect(show_result)
 	s.back_requested.connect(show_stage)
 
@@ -192,6 +192,8 @@ func _export_listening_samples() -> void:
 		["fur_elise", ["piano"], base + "/fur_elise_piano_solo.wav"],
 		["fur_elise", ["piano", "flute", "violin"], base + "/fur_elise_full_ensemble.wav"],
 	]
+	for id in ["clouds", "carmen", "ambush"]:
+		jobs.append([id, GameData.get_level_by_id(id).instruments, base + "/%s_full_ensemble.wav" % id])
 	for job in jobs:
 		var ok := AudioSynth.render_piece_to_wav(str(job[0]), job[1], str(job[2]))
 		print("SAMPLE_EXPORT:", job[2], " ok=", ok)
@@ -199,11 +201,14 @@ func _export_listening_samples() -> void:
 # ---- Automated Systems & Persistence Verification (--self-test) ----
 func _run_self_test() -> void:
 	print("=== SELF-TEST START ===")
-	# 1. Verify all 11 pieces exist with non-empty aligned scores & distinct durations
-	assert(GameData.LEVELS.size() == 11, "Expected 11 pieces!")
+	assert(GameData.LEVELS.size() == 16)
+	assert(GameData.AVATAR_CHOICES.size() == 16)
+	var parts := 0
 	for lvl in GameData.LEVELS:
 		var lid: String = str(lvl["id"])
 		var insts: Array = lvl["instruments"]
+		parts += insts.size()
+		assert(ResourceLoader.exists("res://assets/art/track-%d.webp" % lvl.index))
 		var end_beats: Array[float] = []
 		for inst in insts:
 			var sc: Array = GameData.get_score(lid, str(inst))
@@ -216,6 +221,9 @@ func _run_self_test() -> void:
 		for eb in end_beats:
 			assert(absf(eb - ref_end) < 0.01, "Misaligned part end beat in %s: %s" % [lid, str(end_beats)])
 		print("  OK Piece %d %s (%s) end_beat=%.1f" % [int(lvl["index"]), lvl["name"], ",".join(insts), ref_end])
+
+	assert(parts == 59)
+	print("  OK 16 pieces / 59 aligned parts")
 
 	# 2. Isolate self-test onto temporary save path so user's real SAVE_PATH is never touched!
 	var test_save_path := "user://penguin_orchestra_selftest.json"
@@ -280,6 +288,34 @@ func _run_self_test() -> void:
 	assert(GameData.get_profile()["equipped_hit_fx"] == "fx_gold_notes", "Hit FX did not persist across reload!")
 	assert(GameData.get_profile()["equipped_aura"] == "aura_staff", "Aura did not persist across reload!")
 	assert(GameData.is_part_unlocked("twinkle", "clarinet"), "Unlock did not persist!")
+
+	var prof := GameData.get_profile()
+	prof.coins = 500
+	assert(GameData.buy_or_equip_skin("skin_guofeng").ok)
+	assert(GameData.buy_or_equip_back("back_wings").ok)
+	assert(GameData.buy_or_equip_podium("podium_celadon").ok)
+	assert(prof.coins == 205)
+	GameData.load_save()
+	assert(GameData.login_account("测试乐手甲", "1234").ok)
+	assert(GameData.get_equipped_skin().id == "skin_guofeng")
+	assert(GameData.get_equipped_back().id == "back_wings")
+	assert(GameData.get_equipped_podium().id == "podium_celadon")
+	GameData.accounts["旧档"] = {"coins": 41, "owned_costumes": ["hat"], "equipped_costumes": ["hat"]}
+	GameData.current_user = "旧档"
+	GameData.save_data()
+	GameData.load_save()
+	assert(GameData.resume_or_create_guest())
+	prof = GameData.get_profile()
+	assert(prof.coins == 41 and not prof.has("owned_costumes") and not prof.has("equipped_costumes"))
+	assert(prof.equipped_skin == "skin_classic" and prof.equipped_back == "back_none" and prof.equipped_podium == "podium_star")
+	var practice := GameData.record_play_result(0, "flute", 8400, 100, 20, {}, "practice")
+	assert(practice.coins_earned == 10 and prof.coins == 51 and not GameData.is_level_unlocked(1))
+	assert(GameData.get_part_stars("twinkle", "flute") == 0 and not GameData.is_part_unlocked("twinkle", "clarinet"))
+	var master := GameData.record_play_result(0, "flute", 8400, 100, 20, {}, "master")
+	assert(master.coins_earned == 125 and prof.coins == 176 and prof.part_master_cleared["twinkle:flute"])
+	assert(GameData.is_level_unlocked(1) and GameData.is_part_unlocked("twinkle", "clarinet"))
+	assert(GameData.record_play_result(0, "flute", 8400, 100, 20, {}, "master").coins_earned == 105)
+	print("  OK workshop, migration, practice and master rewards")
 
 	# Clean up temporary self-test file and restore user's real save!
 	if FileAccess.file_exists(test_save_path):
@@ -354,6 +390,27 @@ func _run_next_qa_screen() -> void:
 			GameData.selected_level_index = 0
 			GameData.selected_instrument = "flute"
 			show_levels()
+		"levels_guofeng", "play_chord_accent":
+			_prepare_fresh_qa_account()
+			GameData.selected_level_index = 11
+			GameData.selected_instrument = "guzheng"
+			if _qa_current_name == "levels_guofeng":
+				show_levels()
+			else:
+				show_play()
+				_current_screen._qa_seek(0, -0.23, false)
+		"stage_mixer":
+			_prepare_fresh_qa_account()
+			var lvl := GameData.get_level(15)
+			var prof := GameData.get_profile()
+			prof.unlocked_parts[lvl.id] = lvl.instruments.duplicate()
+			for inst in lvl.instruments:
+				prof.part_stars["%s:%s" % [lvl.id, inst]] = 3
+			prof.equipped_skin = "skin_royal_gold"
+			GameData.selected_level_index = 15
+			GameData.selected_instrument = "marimba"
+			show_stage()
+			_current_screen._mix("flute", false)
 		"levels-five", "stage-five":
 			_prepare_fresh_qa_account()
 			var prof := GameData.get_profile()
@@ -417,44 +474,51 @@ func _run_next_qa_screen() -> void:
 				_current_screen.setup_qa_miss_frame()
 		"result":
 			_prepare_fresh_qa_account()
-			GameData.accounts["新晋乐手"]["unlocked_parts"]["twinkle"] = ["flute", "clarinet"]
+			var prof := GameData.get_profile()
+			GameData.selected_level_index = 11
+			GameData.selected_instrument = "guzheng"
+			prof.unlocked_parts.clouds = ["guzheng", "flute"]
+			prof.equipped_podium = "podium_celadon"
+			prof.equipped_back = "back_ink_fan"
+			prof.equipped_aura = "aura_staff"
+			prof.coins += 125
 			GameData.last_result = {
-				"level_idx": 0,
-				"level_id": "twinkle",
-				"level_name": "小星星",
-				"instrument": "flute",
-				"instrument_name": "长笛",
-				"score": 8640,
-				"accuracy": 94.0,
-				"max_combo": 22,
-				"stars": 3,
-				"passed": true,
-				"coins_earned": 70,
-				"counts": {"perfect": 24, "good": 4, "offset": 1, "miss": 0},
-				"newly_unlocked_part": "clarinet",
-				"newly_unlocked_level": "欢乐颂",
-				"piece_just_completed": false,
-				"piece_completed": true,
+				"level_idx": 11, "level_id": "clouds", "level_name": "彩云追月",
+				"instrument": "guzheng", "instrument_name": "古筝",
+				"play_mode": "master", "accent_hits": 6, "accent_total": 6,
+				"score": 32640, "accuracy": 94.0, "max_combo": 32, "stars": 3,
+				"passed": true, "coins_earned": 125,
+				"counts": {"perfect": 43, "good": 5, "offset": 0, "miss": 2},
+				"newly_unlocked_part": "flute", "newly_unlocked_level": "蓝色多瑙河",
 			}
 			show_result()
 			if _current_screen.has_method("setup_qa_result_frame"):
 				_current_screen.setup_qa_result_frame()
+		"costumes_skins", "costumes_back", "costumes_back_guzheng", "costumes_podium":
+			_prepare_ephemeral_qa_state()
+			show_costumes()
+			var tab := 0 if _qa_current_name == "costumes_skins" else (2 if _qa_current_name == "costumes_podium" else 1)
+			_current_screen._switch_tab(tab)
+			_current_screen._choose(_current_screen._visible_options()[3 if tab == 0 else 2])
+			if _qa_current_name == "costumes_back_guzheng":
+				_current_screen._inst_index = GameData.AVATAR_CHOICES.find("guzheng")
+				_current_screen._set_showcase(false)
 		"costumes", "studio-fx":
 			_ensure_qa_state()
 			GameData.accounts["乐手小雪"]["equipped_hit_fx"] = "fx_gold_notes"
 			show_costumes()
-			_current_screen._switch_tab(0)
+			_current_screen._switch_tab(3)
 			_current_screen._choose(GameData.get_hit_fx_by_id("fx_gold_notes"))
 		"themes", "auras":
 			_ensure_qa_state()
 			show_costumes()
-			_current_screen._switch_tab(1 if _qa_current_name == "themes" else 2)
+			_current_screen._switch_tab(4 if _qa_current_name == "themes" else 5)
 			if _qa_current_name == "auras":
 				_current_screen._choose(GameData.get_aura_by_id("aura_baroque"))
 		"theme-swan", "theme-crimson", "theme-jade":
 			_prepare_fresh_qa_account()
 			show_costumes()
-			_current_screen._switch_tab(1)
+			_current_screen._switch_tab(4)
 			_current_screen._choose(GameData.get_theme_by_id(_qa_current_name.replace("-", "_")))
 		"levels-locked":
 			_prepare_fresh_qa_account()
@@ -471,6 +535,9 @@ func _run_next_qa_screen() -> void:
 			for i in 8:
 				var nick := "乐手 %02d" % (i + 1)
 				var profile := GameData._make_default_profile(nick, "", GameData.AVATAR_CHOICES[i])
+				profile.equipped_skin = GameData.CONDUCTOR_SKINS[i % 6].id
+				profile.equipped_back = GameData.BACK_ORNAMENTS[i % 5].id
+				profile.equipped_podium = GameData.STAGE_PODIUMS[i % 4].id
 				profile["equipped_aura"] = aura_cycle[i % aura_cycle.size()]
 				GameData.accounts[nick] = profile
 				if i < 7:

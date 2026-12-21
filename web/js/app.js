@@ -4,6 +4,12 @@
 
 import {
   AVATAR_OPTIONS,
+  BACK_ORNAMENTS,
+  CONDUCTOR_SKINS,
+  STAGE_PODIUMS,
+  getSkinById,
+  getBackById,
+  getPodiumById,
   DEFAULT_SETTINGS,
   HIT_EFFECTS,
   INSTRUMENTS,
@@ -22,10 +28,10 @@ import {
   isPieceUnlocked,
 } from './data.js';
 import { audio } from './audio.js';
-import { assetURL } from './assets.js';
+import { assetURL, backURL, podiumURL } from './assets.js';
 import { storage } from './storage.js';
 import { PlayEngine, getVenueImage } from './play-engine.js';
-import { WINDOWS } from './play-score.js';
+import { MODE_WINDOWS } from './play-score.js';
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -43,12 +49,11 @@ const state = {
   difficulty: 0,
   demo: false,
   lastResult: null,
-  shopTab: 'hitfx', // 'hitfx' | 'themes' | 'auras'
-  selectedHitFxId: 'fx_prism',
-  selectedThemeId: 'theme_classic',
-  selectedAuraId: 'aura_none',
+  playMode: 'normal',
+  shopTab: 'skins',
+  shopPreview: null,
+  costumeView: 'conductor',
   costumePreviewInst: null,
-  previewUnowned: false,
   openFolioFriendUsername: null,
   playLoadToken: 0,
 };
@@ -74,35 +79,49 @@ function updateStageScale() {
 }
 
 // ============================================================================
-// Canonical Whole-Drawn Penguin Renderer (zero layering, zero clipping)
+// Shared stage layers. The performer is always one complete illustration.
 // ============================================================================
-function renderPenguin(container, instrumentId, options = {}) {
-  if (!container) return;
-  const inst = INSTRUMENTS[instrumentId] || INSTRUMENTS.flute;
-  container.innerHTML = '';
+function outfit(user) {
+  return {
+    skinId: user.equippedSkin, backId: user.equippedBack,
+    podiumId: user.equippedPodium, auraId: user.equippedAura, showPodium: true,
+  };
+}
 
+function skinURL(id) {
+  return assetURL(`assets/skins/${id}.png`);
+}
+
+function renderPenguin(container, instOrSkinId, opts = {}) {
+  if (!container) return;
+  const { isConductor = false, skinId = null, backId = 'back_none',
+    podiumId = null, auraId = 'aura_none', showPodium = false } = opts;
+  const skin = isConductor || instOrSkinId?.startsWith('skin_') ? getSkinById(skinId || instOrSkinId) : null;
+  const inst = INSTRUMENTS[instOrSkinId] || INSTRUMENTS.flute;
   const wrap = document.createElement('div');
   wrap.className = 'dressed-penguin';
-  wrap.dataset.instrument = inst.id;
-
-  if (options.auraId && options.auraId !== 'aura_none') {
-    const auraRing = document.createElement('div');
-    auraRing.className = `penguin-inline-aura ${options.auraId}`;
-    wrap.appendChild(auraRing);
+  wrap.dataset.instrument = skin?.id || inst.id;
+  function layer(className, src = null) {
+    const el = document.createElement(src ? 'img' : 'div');
+    el.className = className;
+    if (src) {
+      el.src = src;
+      el.alt = '';
+    }
+    wrap.appendChild(el);
+    return el;
   }
-
-  const spriteBox = document.createElement('div');
-  spriteBox.className = 'penguin-sprite-box';
-  spriteBox.style.aspectRatio = String(inst.aspect || 0.76);
-
+  if (showPodium) layer('penguin-podium', podiumURL(podiumId));
+  if (auraId && auraId !== 'aura_none') layer(`penguin-inline-aura ${auraId}`);
+  const back = backURL(backId);
+  if (back) layer(`penguin-back ${backId}`, back);
+  const spriteBox = layer('penguin-sprite-box');
   const img = document.createElement('img');
   img.className = 'penguin-base-img';
-  img.src = assetURL(inst.sprite);
-  img.alt = inst.name;
+  img.src = skin ? skinURL(skin.id) : assetURL(inst.sprite);
+  img.alt = skin?.name || inst.name;
   spriteBox.appendChild(img);
-
-  wrap.appendChild(spriteBox);
-  container.appendChild(wrap);
+  container.replaceChildren(wrap);
 }
 
 function stopFxPreviewLoop() {
@@ -367,6 +386,7 @@ function stopResultAnimations() {
 // ============================================================================
 function showScreen(name) {
   audio.stopEnsemble();
+  if (state.screen === 'stage') audio.clearEnsembleMuteState();
   stopEqLoop();
   stopResultAnimations();
   stopFxPreviewLoop();
@@ -414,11 +434,10 @@ function showScreen(name) {
   else if (name === 'levels') renderLevelsScreen();
   else if (name === 'stage') renderStageScreen();
   else if (name === 'costumes') {
-    state.previewUnowned = false;
-    state.costumePreviewInst = state.user?.avatar || 'flute';
-    state.selectedHitFxId = state.user.equippedHitFx || 'fx_prism';
-    state.selectedThemeId = state.user.equippedTheme || 'theme_classic';
-    state.selectedAuraId = state.user.equippedAura || 'aura_none';
+    state.shopTab = 'skins';
+    state.shopPreview = null;
+    state.costumeView = 'conductor';
+    state.costumePreviewInst = state.user.avatar || 'flute';
     renderCostumesScreen();
   } else if (name === 'tasks') renderTasksScreen();
   else if (name === 'friends') renderFriendsScreen();
@@ -554,12 +573,7 @@ function renderStartScreen() {
   if (!state.user) return;
   document.getElementById('start-nickname').textContent = state.user.nickname;
 
-  const avatarId = state.user.avatar || 'flute';
-  const avatarBox = document.getElementById('start-avatar-box');
-  renderPenguin(avatarBox, avatarId);
-
-  const inner = avatarBox.querySelector('.dressed-penguin');
-  if (inner) inner.style.transform = 'translate(0%, 16%) scale(1.28)';
+  renderPenguin(document.getElementById('start-avatar-box'), state.user.equippedSkin);
 
   const unlockedCount = countUnlockedParts(state.user);
   const { earned } = getUserTotalStars(state.user);
@@ -619,8 +633,7 @@ function initStartScreen() {
     state.currentPieceId = PIECES[0].id;
     state.levelsSelectedInstId = PIECES[0].instruments[0];
     state.user = null;
-    state.selectedHitFxId = 'fx_prism';
-    state.previewUnowned = false;
+    state.playMode = 'normal';
     document.getElementById('login-form').reset();
     showScreen('login');
   });
@@ -634,7 +647,7 @@ function accentPerformer(instrumentId) {
   if (reducedMotion.matches) return;
   const figure = document.querySelector(`.screen.active .dressed-penguin[data-instrument="${instrumentId}"]`);
   if (!figure?.animate) return;
-  if (['piano', 'snare-drum', 'drum-kit', 'cello'].includes(instrumentId)) {
+  if (['piano', 'snare-drum', 'drum-kit', 'cello', 'guzheng', 'marimba'].includes(instrumentId)) {
     figure.animate([{ filter: 'brightness(1.25)' }, { filter: 'brightness(1)' }], { duration: 310 });
     return;
   }
@@ -775,7 +788,16 @@ function renderLevelsShowcase(piece) {
   }
 }
 
+function syncPlayMode() {
+  for (const btn of document.querySelectorAll('.play-modes button')) {
+    const selected = btn.dataset.mode === state.playMode;
+    btn.classList.toggle('active', selected);
+    btn.setAttribute('aria-pressed', selected);
+  }
+}
+
 function renderLevelsScreen() {
+  syncPlayMode();
   const list = document.getElementById('levels-song-list');
   list.innerHTML = '';
 
@@ -882,7 +904,7 @@ function handleMenuKey(event) {
   }
   if (code === 'ArrowLeft' || code === 'ArrowRight') {
     const selector = state.screen === 'levels' ? '#levels-stage-penguins' :
-      state.screen === 'costumes' ? '#costume-inst-switcher' : null;
+      state.screen === 'costumes' && state.costumeView === 'musician' ? '#costume-inst-switcher' : null;
     if (selector) {
       const buttons = [...document.querySelectorAll(selector + ' button')];
       const current = buttons.findIndex(b => b.classList.contains('active'));
@@ -896,6 +918,13 @@ function handleMenuKey(event) {
 }
 
 function initLevelsScreen() {
+  for (const btn of document.querySelectorAll('.play-modes button')) {
+    btn.onclick = () => {
+      state.playMode = btn.dataset.mode;
+      syncPlayMode();
+      audio.playUI('tap');
+    };
+  }
   document.getElementById('difficulty-filter').addEventListener('click', e => {
     const btn = e.target.closest('[data-difficulty]');
     if (!btn) return;
@@ -935,7 +964,49 @@ function initLevelsScreen() {
 // ============================================================================
 // 4. Piece Stage Screen
 // ============================================================================
+function syncMixer() {
+  const slots = [...document.querySelectorAll('.stage-musician-slot.unlocked')];
+  const audible = slots.filter(slot => !audio.isEnsemblePartMuted(slot.dataset.instrument));
+  document.getElementById('stage-conductor').classList.toggle('playing', audio.ensemblePlaying);
+  for (const slot of slots) {
+    const muted = audio.isEnsemblePartMuted(slot.dataset.instrument);
+    const solo = !muted && audible.length === 1 && slots.length > 1;
+    slot.classList.toggle('muted', muted);
+    slot.classList.toggle('solo', solo);
+    slot.classList.toggle('playing', !muted && audio.ensemblePlaying);
+    if (muted) slot.querySelector('.dressed-penguin').getAnimations().forEach(a => a.cancel());
+    const mute = slot.querySelector('.part-mute');
+    mute.textContent = muted ? '🔇' : '🔊';
+    mute.setAttribute('aria-pressed', muted);
+    slot.querySelector('.part-solo').setAttribute('aria-pressed', solo);
+  }
+}
+
+function mixerBar(inst, parts) {
+  const bar = document.createElement('div');
+  bar.className = 'part-mixer';
+  bar.innerHTML = `<button type="button" class="part-mute" aria-label="${inst.name}静音"></button>
+    <button type="button" class="part-solo" aria-label="${inst.name}独奏">SOLO</button>`;
+  bar.onclick = event => {
+    event.stopPropagation();
+    if (event.target.matches('.part-mute')) {
+      audio.setEnsemblePartMuted(inst.id, !audio.isEnsemblePartMuted(inst.id));
+    } else if (event.target.matches('.part-solo')) {
+      if (audio.ensemblePlaying) {
+        audio.setEnsembleSolo(inst.id);
+      } else {
+        // Before playback the audio scheduler has no current roster.
+        const all = bar.querySelector('.part-solo').getAttribute('aria-pressed') === 'true';
+        for (const id of parts) audio.setEnsemblePartMuted(id, !all && id !== inst.id);
+      }
+    }
+    syncMixer();
+  };
+  return bar;
+}
+
 function renderStageScreen() {
+  renderPenguin(document.getElementById('stage-conductor'), state.user.equippedSkin);
   const piece = PIECES.find((p) => p.id === state.currentPieceId) || PIECES[0];
   const partsProgress = (state.user.progress[piece.id] && state.user.progress[piece.id].parts) || {};
   audio.preloadPiece(piece);
@@ -959,8 +1030,11 @@ function renderStageScreen() {
     const pData = partsProgress[instId] || { unlocked: false, stars: 0 };
     const playable = isPartPlayable(state.user, piece, instId);
 
-    const slot = document.createElement('button');
-    slot.type = 'button';
+    const slot = document.createElement('div');
+    const launch = document.createElement('button');
+    launch.type = 'button';
+    launch.className = 'part-launch';
+    slot.appendChild(launch);
     const stateCls = pData.unlocked ? 'unlocked' : playable ? 'playable' : 'locked';
     slot.className = `stage-musician-slot ${stateCls}`;
     slot.dataset.instrument = instId;
@@ -973,7 +1047,7 @@ function renderStageScreen() {
         ? '♪ 点击登台演奏'
         : `先奏${INSTRUMENTS[piece.instruments[idx - 1]]?.name || '前部'}`;
 
-    slot.innerHTML = `
+    launch.innerHTML = `
       <div class="musician-spotlight"></div>
       <div class="musician-figure"></div>
       <div class="stage-floor-plaque">
@@ -983,9 +1057,10 @@ function renderStageScreen() {
       </div>
     `;
 
-    renderPenguin(slot.querySelector('.musician-figure'), instId, { auraId: state.user.equippedAura });
+    renderPenguin(slot.querySelector('.musician-figure'), instId, outfit(state.user));
+    if (pData.unlocked) slot.appendChild(mixerBar(inst, unlockedInsts));
 
-    slot.addEventListener('click', () => {
+    launch.addEventListener('click', () => {
       if (!playable) {
         audio.playUI('miss');
         const prevInst = INSTRUMENTS[piece.instruments[idx - 1]];
@@ -1000,6 +1075,7 @@ function renderStageScreen() {
     floor.appendChild(slot);
   });
 
+  syncMixer();
   const btnEns = document.getElementById('btn-ensemble-play');
   const kicker = document.getElementById('ensemble-kicker');
   const lbl = document.getElementById('ensemble-label');
@@ -1040,22 +1116,13 @@ function initStageScreen() {
       return;
     }
 
+    // The audio layer resets mutes on a piece change. Restore preselected parts.
+    const muted = unlockedInsts.filter(id => audio.isEnsemblePartMuted(id));
+    if (!audio.playEnsemble(piece, unlockedInsts, accentPerformer, null, { loop: true })) return;
+    for (const id of muted) audio.setEnsemblePartMuted(id, true);
+    syncMixer();
     btnEns.classList.add('is-playing');
     document.getElementById('ensemble-label').textContent = '停止试听';
-    for (const inst of unlockedInsts) {
-      document.querySelector(`.stage-musician-slot[data-instrument="${inst}"]`)?.classList.add('playing');
-    }
-
-    audio.playEnsemble(
-      piece,
-      unlockedInsts,
-      accentPerformer,
-      () => {
-        stopEqLoop();
-        document.querySelectorAll('.stage-musician-slot').forEach((s) => s.classList.remove('playing'));
-        renderStageScreen();
-      }
-    );
     startEqLoop('stage-eq-bars');
   });
 }
@@ -1148,19 +1215,19 @@ async function startPlayPart(pieceId, instrumentId, demo = false) {
           showScreen('levels');
           return;
         }
-        const hadPrevStar = getPieceTotalStars(state.user, result.piece.id) >= 1;
+        const nextPiece = PIECES.find(p => p.number === result.piece.number + 1);
+        const previouslyLocked = nextPiece && !isPieceUnlocked(state.user, nextPiece);
         const { newlyUnlocked, isNewBest, coinsEarned } = storage.recordPerformance(
           state.user,
           result.piece.id,
           result.instrumentId,
-          result
+          result,
+          result.playMode
         );
         result.coinsEarned = coinsEarned;
-        const nowHasStar = getPieceTotalStars(state.user, result.piece.id) >= 1;
-        const nextPiece = PIECES.find((p) => p.number === result.piece.number + 1);
         result.newlyUnlocked = newlyUnlocked;
         result.isNewBest = isNewBest;
-        result.openedNextPiece = !hadPrevStar && nowHasStar && nextPiece ? nextPiece : null;
+        result.openedNextPiece = previouslyLocked && isPieceUnlocked(state.user, nextPiece) ? nextPiece : null;
         state.lastResult = result;
         if (result.passed) audio.playUI(result.allPerfect ? 'perfect' : 'fanfare');
         else audio.playUI('miss');
@@ -1173,6 +1240,10 @@ async function startPlayPart(pieceId, instrumentId, demo = false) {
     demo,
     piece,
     instrumentId: inst.id,
+    playMode: state.playMode,
+    skinId: state.user.equippedSkin,
+    backId: state.user.equippedBack,
+    podiumId: state.user.equippedPodium,
     theme: getThemeById(state.user.equippedTheme),
     aura: getAuraById(state.user.equippedAura),
     hitFx: getHitFxById(state.user.equippedHitFx),
@@ -1240,11 +1311,12 @@ function renderResultScreen() {
   const nextInst = piece.instruments[idx + 1];
   const canPlayNext = Boolean(nextInst && isPartPlayable(state.user, piece, nextInst));
   const pieceDone = isPieceComplete(state.user, piece.id);
-  renderPenguin(
-    document.getElementById('result-penguin-left'),
-    inst.id,
-    { auraId: state.user.equippedAura }
-  );
+  renderPenguin(document.getElementById('result-penguin-left'), state.user.equippedSkin, outfit(state.user));
+  const mode = document.getElementById('res-mode');
+  mode.dataset.mode = res.playMode;
+  mode.textContent = res.playMode === 'practice' ? '排练 0.75×' : res.playMode === 'master' ? 'MASTER' : '';
+  document.getElementById('res-accents').textContent = res.accentTotal
+    ? `★ 重音 ${res.accentHits} / ${res.accentTotal}` : '';
 
   const rank = res.allPerfect ? 'SSS' : res.accuracy >= 95 ? 'SS' : res.accuracy >= 90 ? 'S'
     : res.accuracy >= 80 ? 'A' : res.accuracy >= 75 ? 'B' : res.passed ? 'C' : 'D';
@@ -1261,7 +1333,7 @@ function renderResultScreen() {
   for (const { rating, deltaMs } of res.timing.events) {
     const point = document.createElement('i');
     point.className = rating;
-    point.style.setProperty('--timing', 50 + (deltaMs || 0) * 45 / (WINDOWS.off * 1000) + '%');
+    point.style.setProperty('--timing', 50 + (deltaMs || 0) * 45 / (MODE_WINDOWS[res.playMode].off * 1000) + '%');
     point.title = rating === 'miss' ? '漏击' : rating.toUpperCase() + '  ' + deltaMs + ' ms';
     plot.appendChild(point);
   }
@@ -1300,7 +1372,10 @@ function renderResultScreen() {
   document.getElementById('res-coins').textContent = `+${res.coinsEarned || 0}`;
 
   const unlockBanner = document.getElementById('result-unlock-banner');
-  if (res.newlyUnlocked && pieceDone) {
+  if (res.playMode === 'practice') {
+    unlockBanner.classList.remove('hidden');
+    unlockBanner.textContent = '排练不计通关进度，切换到标准演奏或大师挑战可解锁声部';
+  } else if (res.newlyUnlocked && pieceDone) {
     unlockBanner.classList.remove('hidden');
     unlockBanner.textContent = `《${piece.title}》全部声部已通关，可以试听合奏了`;
   } else if (res.newlyUnlocked && res.openedNextPiece) {
@@ -1368,241 +1443,135 @@ function initResultScreen() {
 }
 
 // ============================================================================
-// 7. Stage Customization Workshop (Hit FX / Concert Themes / Stage Auras)
+// 7. Dress-up and stage customization
 // ============================================================================
-function renderCostumesScreen() {
-  const user = state.user;
-  if (!user) return;
-  const previewInst = state.costumePreviewInst || user.avatar || 'flute';
+const shopCategories = {
+  skins: { items: CONDUCTOR_SKINS, key: 'Skin', image: skinURL },
+  backs: { items: BACK_ORNAMENTS, key: 'Back', image: backURL },
+  podiums: { items: STAGE_PODIUMS, key: 'Podium', image: podiumURL },
+  hitfx: { items: HIT_EFFECTS, key: 'HitFx' },
+  themes: { items: PERFORMANCE_THEMES, key: 'Theme', image: getVenueImage },
+  auras: { items: STAGE_AURAS, key: 'Aura' },
+};
 
-  // Instrument switcher pills
-  const swEl = document.getElementById('costume-inst-switcher');
-  swEl.innerHTML = '';
-  for (const opt of AVATAR_OPTIONS) {
-    const pill = document.createElement('button');
-    pill.type = 'button';
-    pill.className = 'inst-switch-pill' + (opt.id === previewInst ? ' active' : '');
-    pill.textContent = INSTRUMENTS[opt.id]?.name || opt.label;
-    pill.addEventListener('click', () => {
-      audio.playUI('tap');
-      state.costumePreviewInst = opt.id;
-      renderCostumesScreen();
-    });
-    swEl.appendChild(pill);
+function shopThumbnail(item, image) {
+  if (image) {
+    const src = image(item.id);
+    if (!src) return '<span class="shop-card-thumb">无背饰</span>';
+    if (state.shopTab === 'themes') return `<img class="shop-card-swatch" alt="" src="${src}">`;
+    return `<span class="shop-card-thumb"><img alt="" src="${src}"></span>`;
   }
-
-  let previewThemeId = user.equippedTheme || 'theme_classic';
-  let previewAuraId = user.equippedAura || 'aura_none';
-  let previewHitFxId = user.equippedHitFx || 'fx_prism';
-
   if (state.shopTab === 'hitfx') {
-    previewHitFxId = state.selectedHitFxId || previewHitFxId;
-  } else if (state.shopTab === 'themes') {
-    previewThemeId = state.selectedThemeId || previewThemeId;
-  } else if (state.shopTab === 'auras') {
-    previewAuraId = state.selectedAuraId || previewAuraId;
+    return `<span class="shop-card-fx-badge ${item.id}" style="--fx-col:${item.color};--fx-sec:${item.secondary}"><i></i></span>`;
   }
+  return `<span class="shop-card-aura-icon"><span class="penguin-inline-aura ${item.id}"></span></span>`;
+}
 
-  const themeObj = getThemeById(previewThemeId);
+function renderCostumesScreen() {
+  const { user, shopTab, costumeView, costumePreviewInst } = state;
+  const { items, key, image } = shopCategories[shopTab];
+  const equipped = user['equipped' + key];
+  const owned = user[key === 'HitFx' ? 'ownedHitFx' : 'owned' + key + 's'];
+  const selected = items.find(item => item.id === (state.shopPreview || equipped)) || items[0];
+  // Only the current category can override the saved outfit in the preview.
+  const preview = { ...user, ['equipped' + key]: selected.id };
+  const theme = getThemeById(preview.equippedTheme);
   document.getElementById('screen-costumes').style.setProperty('--venue',
-    'url("' + new URL(getVenueImage(themeObj.id), document.baseURI).href + '")');
-  const panelEl = document.getElementById('costume-showcase-panel');
-  if (panelEl) panelEl.style.setProperty('--showcase-accent', themeObj.accent);
-
-  renderPenguin(
-    document.getElementById('costume-penguin-preview'),
-    previewInst,
-    { auraId: previewAuraId }
-  );
-
-  if (state.shopTab === 'hitfx') startFxPreviewLoop(previewHitFxId);
+    'url("' + new URL(getVenueImage(theme.id), document.baseURI).href + '")');
+  document.getElementById('costume-showcase-panel').style.setProperty('--showcase-accent', theme.accent);
+  const conductor = costumeView === 'conductor';
+  renderPenguin(document.getElementById('costume-penguin-preview'), costumePreviewInst,
+    { ...outfit(preview), isConductor: conductor });
+  if (shopTab === 'hitfx') startFxPreviewLoop(preview.equippedHitFx);
   else stopFxPreviewLoop();
 
-  // Sync tab button active state
-  document.querySelectorAll('#shop-tabs .seg-tab').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.shopTab === state.shopTab);
-  });
-
-  // Render active tab 2x2 grid
-  const grid = document.getElementById('shop-items-grid');
-  grid.dataset.tab = state.shopTab;
-  grid.innerHTML = '';
-
-  const actionBtn = document.getElementById('btn-costume-action');
-  const titleEl = document.getElementById('costume-selected-name');
-  const descEl = document.getElementById('costume-selected-desc');
-
-  if (state.shopTab === 'hitfx') {
-    const ownedFx = user.ownedHitFx || ['fx_prism'];
-    for (const fx of HIT_EFFECTS) {
-      const owned = ownedFx.includes(fx.id);
-      const eq = user.equippedHitFx === fx.id;
-      const sel = state.selectedHitFxId === fx.id;
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'shop-card' + (sel ? ' active' : '') + (eq ? ' equipped' : '');
-      card.innerHTML = `
-        <span class="shop-card-fx-badge ${fx.id}" style="--fx-col:${fx.color};--fx-sec:${fx.secondary}"><i></i></span>
-        <span class="shop-card-name">${fx.name}</span>
-        <span class="shop-card-tag">${eq ? '使用中' : owned ? '已拥有' : `♪ ${fx.price}`}</span>
-      `;
-      card.addEventListener('click', () => {
-        audio.playUI('tap');
-        state.selectedHitFxId = fx.id;
-        state.previewUnowned = !eq;
-        renderCostumesScreen();
-      });
-      grid.appendChild(card);
-    }
-
-    const sel = getHitFxById(state.selectedHitFxId);
-    const owned = ownedFx.includes(sel.id);
-    const eq = user.equippedHitFx === sel.id;
-    titleEl.textContent = sel.name;
-    descEl.textContent = sel.desc;
-    actionBtn.disabled = eq;
-    actionBtn.textContent = !owned
-      ? `购买并启用 · ${sel.price} 币`
-      : eq
-        ? '使用中'
-        : '启用打击特效';
-    actionBtn.onclick = () => {
-      if (!owned) {
-        const res = storage.buyHitFx(user, sel);
-        if (!res.ok) {
-          audio.playUI('miss');
-          showBannerToast('costume-toast', res.error);
-          return;
-        }
-        audio.playUI('claim');
-        updateCoinsUI();
-        state.previewUnowned = false;
-        showBannerToast('costume-toast', `已解锁并启用「${sel.name}」打击特效！`);
-      } else {
-        storage.equipHitFx(user, sel.id);
-        audio.playUI('tap');
-        showBannerToast('costume-toast', `已切换为「${sel.name}」打击特效`);
-      }
-      renderCostumesScreen();
-    };
-  } else if (state.shopTab === 'themes') {
-    const ownedThemes = user.ownedThemes || ['theme_classic'];
-    for (const th of PERFORMANCE_THEMES) {
-      const owned = ownedThemes.includes(th.id);
-      const eq = user.equippedTheme === th.id;
-      const sel = state.selectedThemeId === th.id;
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'shop-card' + (sel ? ' active' : '') + (eq ? ' equipped' : '');
-      card.innerHTML = `
-        <img class="shop-card-swatch" alt="" src="${getVenueImage(th.id)}" />
-        <span class="shop-card-name">${th.name}</span>
-        <span class="shop-card-tag">${eq ? '使用中' : owned ? '已拥有' : `♪ ${th.price}`}</span>
-      `;
-      card.addEventListener('click', () => {
-        audio.playUI('tap');
-        state.selectedThemeId = th.id;
-        state.previewUnowned = !owned;
-        renderCostumesScreen();
-      });
-      grid.appendChild(card);
-    }
-
-    const sel = getThemeById(state.selectedThemeId);
-    const owned = ownedThemes.includes(sel.id);
-    const eq = user.equippedTheme === sel.id;
-    titleEl.textContent = sel.name;
-    descEl.textContent = sel.desc;
-    actionBtn.disabled = eq;
-    actionBtn.textContent = !owned
-      ? `解锁皮肤 · ${sel.price} 币`
-      : eq
-        ? '使用中'
-        : '应用演出皮肤';
-    actionBtn.onclick = () => {
-      if (!owned) {
-        const res = storage.buyTheme(user, sel);
-        if (!res.ok) {
-          audio.playUI('miss');
-          showBannerToast('costume-toast', res.error);
-          return;
-        }
-        audio.playUI('claim');
-        updateCoinsUI();
-        state.previewUnowned = false;
-        showBannerToast('costume-toast', `已解锁并切换至「${sel.name}」皮肤！`);
-      } else {
-        storage.equipTheme(user, sel.id);
-        audio.playUI('tap');
-        showBannerToast('costume-toast', `已切换为「${sel.name}」演出皮肤`);
-      }
-      renderCostumesScreen();
-    };
-  } else {
-    const ownedAuras = user.ownedAuras || ['aura_none'];
-    for (const au of STAGE_AURAS) {
-      const owned = ownedAuras.includes(au.id);
-      const eq = user.equippedAura === au.id;
-      const sel = state.selectedAuraId === au.id;
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'shop-card' + (sel ? ' active' : '') + (eq ? ' equipped' : '');
-      card.innerHTML = `
-        <span class="shop-card-aura-icon"><span class="penguin-inline-aura ${au.id}"></span></span>
-        <span class="shop-card-name">${au.name}</span>
-        <span class="shop-card-tag">${eq ? '使用中' : owned ? '已拥有' : `♪ ${au.price}`}</span>
-      `;
-      card.addEventListener('click', () => {
-        audio.playUI('tap');
-        state.selectedAuraId = au.id;
-        state.previewUnowned = !owned;
-        renderCostumesScreen();
-      });
-      grid.appendChild(card);
-    }
-
-    const sel = getAuraById(state.selectedAuraId);
-    const owned = ownedAuras.includes(sel.id);
-    const eq = user.equippedAura === sel.id;
-    titleEl.textContent = sel.name;
-    descEl.textContent = sel.desc;
-    actionBtn.disabled = eq;
-    actionBtn.textContent = !owned
-      ? `购买光环 · ${sel.price} 币`
-      : eq
-        ? '使用中'
-        : '装备舞台光环';
-    actionBtn.onclick = () => {
-      if (!owned) {
-        const res = storage.buyAura(user, sel);
-        if (!res.ok) {
-          audio.playUI('miss');
-          showBannerToast('costume-toast', res.error);
-          return;
-        }
-        audio.playUI('claim');
-        updateCoinsUI();
-        state.previewUnowned = false;
-        showBannerToast('costume-toast', `已装备「${sel.name}」舞台光环！`);
-      } else {
-        storage.equipAura(user, sel.id);
-        audio.playUI('tap');
-        showBannerToast('costume-toast', `已切换舞台光环「${sel.name}」`);
-      }
-      renderCostumesScreen();
-    };
+  for (const btn of document.querySelectorAll('#shop-tabs button, #costume-view button')) {
+    const active = btn.dataset.shopTab === shopTab || btn.dataset.view === costumeView;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active);
   }
+  const strip = document.getElementById('costume-inst-switcher');
+  strip.classList.toggle('hidden', conductor);
+  for (const btn of strip.children) {
+    btn.classList.toggle('active', btn.dataset.instrument === costumePreviewInst);
+  }
+
+  const grid = document.getElementById('shop-items-grid');
+  grid.dataset.tab = shopTab;
+  grid.replaceChildren();
+  for (const item of items) {
+    const card = document.createElement('button');
+    const inUse = equipped === item.id;
+    card.type = 'button';
+    card.className = 'shop-card' + (selected === item ? ' active' : '') + (inUse ? ' equipped' : '');
+    card.setAttribute('aria-pressed', selected === item);
+    card.innerHTML = `${shopThumbnail(item, image)}
+      <span class="shop-card-name">${item.name}</span>
+      <span class="shop-card-tag">${inUse ? '使用中' : owned.includes(item.id) ? '已拥有' : '♪ ' + item.price}</span>`;
+    card.onclick = () => {
+      audio.playUI('tap');
+      state.shopPreview = item.id;
+      if (shopTab === 'skins') state.costumeView = 'conductor';
+      renderCostumesScreen();
+    };
+    grid.appendChild(card);
+  }
+
+  document.getElementById('costume-selected-name').textContent = selected.name;
+  document.getElementById('costume-selected-desc').textContent = selected.desc;
+  const action = document.getElementById('btn-costume-action');
+  const purchased = owned.includes(selected.id);
+  action.disabled = selected.id === equipped;
+  action.textContent = action.disabled ? '使用中' : purchased ? '启用' : `购买并启用 · ${selected.price} 币`;
+  action.onclick = () => {
+    if (purchased) {
+      storage['equip' + key](user, selected.id);
+    } else {
+      const res = storage['buy' + key](user, selected);
+      if (!res.ok) {
+        audio.playUI('miss');
+        showBannerToast('costume-toast', res.error);
+        return;
+      }
+      updateCoinsUI();
+    }
+    audio.playUI(purchased ? 'tap' : 'claim');
+    showBannerToast('costume-toast', `已启用「${selected.name}」`);
+    state.shopPreview = null;
+    renderCostumesScreen();
+  };
 }
 
 function initCostumesScreen() {
-  document.querySelectorAll('#shop-tabs .seg-tab').forEach((btn) => {
-    btn.addEventListener('click', () => {
+  for (const btn of document.querySelectorAll('#shop-tabs button')) {
+    btn.onclick = () => {
       audio.playUI('tap');
-      state.shopTab = btn.dataset.shopTab || 'hitfx';
-      state.previewUnowned = false;
+      state.shopTab = btn.dataset.shopTab;
+      state.shopPreview = null;
+      if (state.shopTab === 'skins') state.costumeView = 'conductor';
       renderCostumesScreen();
-    });
-  });
+    };
+  }
+  for (const btn of document.querySelectorAll('#costume-view button')) {
+    btn.onclick = () => {
+      state.costumeView = btn.dataset.view;
+      renderCostumesScreen();
+    };
+  }
+  const strip = document.getElementById('costume-inst-switcher');
+  for (const inst of Object.values(INSTRUMENTS)) {
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'inst-switch-pill';
+    pill.textContent = inst.name;
+    pill.dataset.instrument = inst.id;
+    pill.onclick = () => {
+      state.costumePreviewInst = inst.id;
+      renderCostumesScreen();
+      pill.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
+    strip.appendChild(pill);
+  }
 }
 
 // ============================================================================
@@ -1712,9 +1681,7 @@ function renderFriendsScreen() {
 
     const well = document.createElement('div');
     well.className = 'friend-portrait-well';
-    renderPenguin(well, friend.avatar || 'flute', {
-      auraId: friend.equippedAura || 'aura_none',
-    });
+    renderPenguin(well, friend.equippedSkin, outfit(friend));
 
     const nickEl = document.createElement('div');
     nickEl.className = 'friend-nick';
@@ -1730,6 +1697,11 @@ function renderFriendsScreen() {
     card.appendChild(well);
     card.appendChild(nickEl);
     card.appendChild(metaEl);
+    const look = document.createElement('small');
+    look.className = 'friend-look';
+    look.textContent = [getSkinById(friend.equippedSkin), getBackById(friend.equippedBack),
+      getPodiumById(friend.equippedPodium)].map(item => item.name).join(' · ');
+    card.appendChild(look);
     card.addEventListener('click', () => {
       audio.playUI('tap');
       openFriendFolio(friend);
@@ -1740,11 +1712,7 @@ function renderFriendsScreen() {
 
 function openFriendFolio(friend) {
   state.openFolioFriendUsername = friend.username;
-  renderPenguin(
-    document.getElementById('folio-portrait'),
-    friend.avatar || 'flute',
-    { auraId: friend.equippedAura || 'aura_none' }
-  );
+  renderPenguin(document.getElementById('folio-portrait'), friend.equippedSkin, outfit(friend));
   document.getElementById('folio-nickname').textContent = friend.nickname;
   document.getElementById('folio-motto').textContent =
     `已解锁 ${friend.unlockedParts || 0} 个声部 · 累计 ${friend.stars || 0} 颗星`;
@@ -1772,6 +1740,9 @@ function openFriendFolio(friend) {
   const costumesEl = document.getElementById('folio-costumes');
   costumesEl.innerHTML = '';
   const tags = [
+    getSkinById(friend.equippedSkin).name,
+    getBackById(friend.equippedBack).name,
+    getPodiumById(friend.equippedPodium).name,
     `打击特效：${getHitFxById(friend.equippedHitFx).name}`,
     `演出皮肤：${getThemeById(friend.equippedTheme).name}`,
     `舞台光环：${getAuraById(friend.equippedAura).name}`,

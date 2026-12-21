@@ -123,8 +123,7 @@ func _turn(delta: int) -> void:
 
 func _draw_card(c: Control, friend: Dictionary) -> void:
 	ConcertUI.draw_glass_panel(c, Rect2(Vector2.ZERO, c.size), 8, false, ConcertUI.DETAIL, 0.89)
-	var avatar: String = friend["avatar"]
-	ConcertUI.draw_soloist(c, avatar, friend["aura"], Vector2(126, 141), 126, 67, ConcertUI.ICE, 0.18, 0.0)
+	ConcertUI.draw_conductor(c, friend.skin, friend.aura, friend.back, friend.podium, Vector2(126, 141), 112, 67, ConcertUI.ICE, 0.18, 0.0)
 	var nick: String = friend["nickname"]
 	if nick.length() > 10:
 		nick = nick.left(9) + "…"

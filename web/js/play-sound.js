@@ -10,10 +10,10 @@ export class PlaySound {
     this.cursor = 0;
   }
 
-  prepare(piece, solo, firstTime, leadIn, demo) {
+  prepare(piece, solo, firstTime, leadIn, demo, tempoScale = 1) {
     this.solo = solo;
     this.support = null;
-    const beat = 60 / piece.bpm;
+    const beat = 60 / piece.bpm / tempoScale;
     const score = (instrument, level) => (piece.tracks[instrument] || []).map(note => ({
       instrument, level, time: leadIn + note.beat * beat, duration: note.dur * beat, note,
     }));

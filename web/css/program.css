@@ -190,7 +190,7 @@
   transition: translate .16s;
 }
 .showcase-penguin-card:hover { translate: 0 -5px; }
-.showcase-penguin-fig { width: 100%; height: min(218px, calc(666px / var(--parts))); position: relative; }
+.showcase-penguin-fig { width: 100%; height: min(196px, calc(650px / var(--parts))); position: relative; }
 .showcase-penguin-fig::before {
   content: ""; position: absolute; height: 64px; width: 100%; left: 0; bottom: -39px;
   background: center / 100% 100% no-repeat url('../assets/art/podium.webp'); filter: saturate(.45);
@@ -201,7 +201,10 @@
 .showcase-penguin-card.locked:not(.active) .dressed-penguin { filter: grayscale(.82) brightness(.62); }
 .showcase-penguin-card.active .showcase-inst-name { color: #ffdf8d; }
 .showcase-penguin-card.locked .showcase-inst-status { color: #c7d8f8; }
-.showcase-footer { border-top: 1px solid #bbcaed66; padding: 16px 0 0; display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.play-modes { align-self: flex-end; }
+.play-modes .seg-tab { min-height: 36px; padding: 4px 18px; }
+.play-modes [data-mode=practice].active { color: #99f8ff; background: #183c64; }
+.showcase-footer { padding: 10px 0 0; display: flex; align-items: center; gap: 12px; justify-content: space-between; }
 .part-record { color: #d3e2fe; font-size: 17px; }
 .showcase-cta-row { display: flex; gap: 12px; }
 .showcase-cta-row .game-btn { padding: 15px 20px; white-space: nowrap; }

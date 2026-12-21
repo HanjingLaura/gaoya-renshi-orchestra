@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, getAuraById, getHitFxById, getThemeById } from './data.js';
-import { clamp, hitLane } from './play-geometry.js';
-import { FEVER_COMBO, RunScore, TAIL_LATE, WINDOWS, rateHead } from './play-score.js';
+import { APPROACH, clamp, hitLane } from './play-geometry.js';
+import { MODE_WINDOWS, RunScore, TAIL_LATE, rateHead } from './play-score.js';
 import { PlaySound } from './play-sound.js';
 import { PlayStage } from './play-stage.js';
 export { getVenueImage } from './play-stage.js';
@@ -21,6 +21,7 @@ export class PlayEngine {
     this.running = false;
     this.paused = false;
     this.settings = { ...DEFAULT_SETTINGS };
+    this.windows = MODE_WINDOWS.normal;
     this.stage = new PlayStage(canvas);
     this.sound = new PlaySound();
     this.run = new RunScore();
@@ -29,6 +30,10 @@ export class PlayEngine {
     this.lanePressed = Array(4).fill(false);
     this.pointers = new Map();
     this._bindEvents();
+  }
+
+  get approach() {
+    return APPROACH / (this.settings.scrollSpeed * (this.playMode === 'master' ? 1.15 : 1));
   }
 
   get score() { return this.run.score; }
@@ -131,7 +136,8 @@ export class PlayEngine {
     return time - this.settings.audioOffsetMs / 1000;
   }
 
-  start({ piece, instrumentId, theme, aura, hitFx, settings, demo = false }) {
+  start({ piece, instrumentId, theme, aura, hitFx, skinId, backId, podiumId,
+    playMode = 'normal', settings, demo = false }) {
     this.stop();
     this.piece = piece;
     this.instrumentId = instrumentId;
@@ -139,7 +145,13 @@ export class PlayEngine {
     this.aura = getAuraById(aura?.id || aura);
     this.hitFx = getHitFxById(hitFx?.id || hitFx);
     this.setSettings(settings);
-    this.secPerBeat = 60 / piece.bpm;
+    this.skinId = skinId;
+    this.backId = backId;
+    this.podiumId = podiumId;
+    this.playMode = playMode;
+    this.windows = MODE_WINDOWS[playMode];
+    const tempoScale = playMode === 'practice' ? 0.75 : 1;
+    this.secPerBeat = 60 / piece.bpm / tempoScale;
     this.notes = (piece.tracks[instrumentId] || []).map(note => ({
       ...note,
       hitTime: LEAD_IN_SEC + note.beat * this.secPerBeat,
@@ -148,6 +160,17 @@ export class PlayEngine {
       state: 'pending',
       voiceHandle: null,
     }));
+    this.chordBridges = [];
+    // Tracks are in beat order. Keep pair references on the run copies only.
+    for (let i = 1; i < this.notes.length; i++) {
+      const a = this.notes[i - 1];
+      const b = this.notes[i];
+      if (a.lane !== b.lane && Math.abs(a.hitTime - b.hitTime) < 0.001) {
+        a.chordPair = b;
+        b.chordPair = a;
+        this.chordBridges.push([a, b]);
+      }
+    }
     this.firstTime = this.notes[0]?.hitTime ?? LEAD_IN_SEC + 2 * this.secPerBeat;
     const last = this.notes.reduce((a, n) => Math.max(a, n.endTime), 0);
     this.songDuration = last + 1.4;
@@ -165,7 +188,7 @@ export class PlayEngine {
     ]).sort((a, b) => a.time - b.time || Number(a.down) - Number(b.down));
     this.resumeLeft = 0;
     this.stage.start(this);
-    this.sound.prepare(piece, instrumentId, this.firstTime, LEAD_IN_SEC, this.demo);
+    this.sound.prepare(piece, instrumentId, this.firstTime, LEAD_IN_SEC, this.demo, tempoScale);
     this._notifyHUD();
     this.startPerfMs = performance.now();
     this._requestFrame();
@@ -266,7 +289,7 @@ export class PlayEngine {
     for (const n of this.notes) {
       if (n.lane !== lane || n.state !== 'pending') continue;
       const abs = Math.abs(n.hitTime - judgeTime);
-      if (abs < distance && rateHead(abs)) {
+      if (abs < distance && rateHead(abs, this.windows)) {
         best = n;
         distance = abs;
       }
@@ -276,7 +299,7 @@ export class PlayEngine {
       return;
     }
     const delta = judgeTime - best.hitTime;
-    this._head(best, rateHead(delta), time);
+    this._head(best, rateHead(delta, this.windows), time);
   }
 
   releaseLane(lane, inputId = 'default', time = this.songTime) {
@@ -302,7 +325,7 @@ export class PlayEngine {
       if (held && judgeTime - held.endTime > TAIL_LATE + 1e-7) this._tail(held, time);
     }
     for (const note of this.notes) {
-      if (note.state === 'pending' && judgeTime - note.hitTime > WINDOWS.off + 1e-7) {
+      if (note.state === 'pending' && judgeTime - note.hitTime > this.windows.off + 1e-7) {
         this._head(note, 'miss', time);
       }
     }
@@ -310,8 +333,9 @@ export class PlayEngine {
 
   _head(note, rating, time) {
     const delta = this._judgeTime(time) - note.hitTime;
-    const points = this.run.head(rating, delta, note.id);
-    const ignite = this.combo === FEVER_COMBO;
+    const charged = this.run.fever;
+    const points = this.run.head(rating, delta, note.id, note.accent);
+    const ignite = !charged && this.run.fever;
     if (rating === 'miss') {
       note.state = 'missed';
     } else {
@@ -339,7 +363,11 @@ export class PlayEngine {
       this.sound.strike(note, event.rating, event.ignite, event.tail);
       this._notifyHUD();
     }
-    this.stage.hit({ ...event, lane: note.lane, hold: note.isHold, combo: this.combo });
+    const accent = note.accent && !event.tail && (event.rating === 'perfect' || event.rating === 'good');
+    this.stage.hit({
+      ...event, accent, fever: this.run.fever, lane: note.lane, hold: note.isHold, combo: this.combo,
+      chordBeat: !event.tail && note.chordPair ? note.hitTime : null,
+    });
   }
 
   _notifyHUD() {
@@ -357,6 +385,7 @@ export class PlayEngine {
       piece: this.piece,
       instrumentId: this.instrumentId,
       demo: this.demo,
+      playMode: this.playMode,
       ...this.run.result(this.notes),
     });
   }

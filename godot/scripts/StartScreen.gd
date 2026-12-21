@@ -55,7 +55,7 @@ func _ready() -> void:
 	_current_song.tooltip_text = "更换曲目"
 	_current_song.draw.connect(_draw_current_song)
 	var links := [
-		["levels", "曲库", open_levels], ["costumes", "定制", open_costumes],
+		["levels", "曲库", open_levels], ["costumes", "装扮", open_costumes],
 		["tasks", "任务", open_tasks], ["friends", "乐友", open_friends],
 	]
 	for i in links.size():
@@ -142,8 +142,7 @@ func _draw_player(button: Button) -> void:
 	button.draw_style_box(box, Rect2(0, 0, 228, 64))
 	var ctr := Vector2(32, 32)
 	button.draw_circle(ctr, 25.0, Color("#28477f"), true, -1, true)
-	var inst: String = prof.get("avatar", "flute")
-	var av_tex := ConcertUI.penguin_tex(inst)
+	var av_tex := ConcertUI.skin_tex(prof["equipped_skin"])
 	if av_tex != null:
 		var asp := av_tex.get_size().aspect()
 		var max_side := 44.0

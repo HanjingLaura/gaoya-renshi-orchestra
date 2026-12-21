@@ -24,6 +24,8 @@ FILES = (
     "assets/audio/samples/manifest.json",
     "assets/fonts/*.ttf",
     "assets/penguins/*.png",
+    "assets/skins/*.png",
+    "assets/back/*.png",
     "assets/ui/app_icon.png",
 )
 PRESET = """[preset.0]
