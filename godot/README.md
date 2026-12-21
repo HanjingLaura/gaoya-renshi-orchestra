@@ -59,3 +59,13 @@ python godot/tools/package_windows.py --editor "C:\Godot\Godot_v4.3-stable_win64
 ```
 
 脚本在临时目录中导入运行所需资源并导出内嵌资源的正式版，再用独立用户目录检查首次启动。通过后复制程序和第三方许可到 `output/windows/`，并生成可分享的 `output/windows-x64.zip`。开发截图、测试场景和旧版素材不会打包。
+
+## 生成 macOS 通用版（Apple Silicon + Intel）
+
+使用 Godot 4.3 编辑器与官方导出模板中的 `templates/macos.zip`，在 Windows 上也可交叉导出保留 POSIX 可执行权限与 ad-hoc 自签名的 `output/macos-universal.zip`（含 `penguin orchestra.app`、离线网页版、`licenses/` 与 `Mac启动说明.txt`）：
+
+```powershell
+python godot/tools/package_macos.py --editor "C:\Godot\Godot_v4.3-stable_win64_console.exe" --template "C:\Godot\templates\macos.zip"
+```
+
+由于使用开源自签名（`codesign/codesign=1`）而非苹果付费开发者公证，macOS 首次打开时可能出现 Gatekeeper 提示，可在终端执行 `xattr -cr <app路径>` 或右键 →「打开」放行一次，也可直接用浏览器打开包内 `高雅人士乐团.html`。

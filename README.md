@@ -5,6 +5,7 @@
 ## 开始演奏
 
 - **一键可分享包** 解压 `output/高雅人士乐团-可分享试玩包.zip`，内含 Windows 免安装版、离线网页版、`licenses/` 许可目录与 `试玩说明.txt`。
+- **macOS 通用版（Apple Silicon + Intel）** 解压 `output/macos-universal.zip`，内含原生 `penguin orchestra.app`（`arm64` + `x86_64`，内置 ad-hoc 自签名）、离线网页版 `高雅人士乐团.html`、`licenses/` 与 `Mac启动说明.txt`。首次启动如触发 Gatekeeper 提示，可用终端执行 `xattr -cr <app路径>` 后打开（详见包内说明）。
 - **Windows 免安装版** 运行 `output/windows/高雅人士乐团.exe`（或完整解压 `output/windows-x64.zip`），请保留程序旁边的 `licenses` 目录。
 - **离线网页版** 用 Chrome 或 Edge 直接打开 `output/高雅人士乐团.html`。所有图片、字体、企鹅立绘和乐器采样均已内嵌。
 - **源码** 参见 [Godot 版](godot/README.md) 和 [网页版](web/README.md)。`output` 是本机构建目录，不随源码提交。
