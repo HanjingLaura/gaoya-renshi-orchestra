@@ -45,6 +45,12 @@ const SAMPLED_INSTRUMENTS = new Set([
   'oboe',
   'violin',
   'cello',
+  'guzheng',
+  'erhu',
+  'pipa',
+  'saxophone',
+  'trumpet',
+  'marimba',
   'piano',
 ]);
 
@@ -52,6 +58,12 @@ const WAV_BANKS = new Set(['drum-kit', 'snare-drum', 'ui_fx']);
 
 const INSTRUMENT_PAN = {
   violin: -0.34,
+  guzheng: -0.26,
+  erhu: -0.08,
+  pipa: 0.16,
+  saxophone: -0.12,
+  trumpet: 0.22,
+  marimba: -0.14,
   piano: -0.22,
   flute: -0.18,
   clarinet: -0.06,
@@ -64,14 +76,20 @@ const INSTRUMENT_PAN = {
 };
 
 const INSTRUMENT_MIX = {
-  flute:         { gain: 1.92, reverb: 0.16, attack: 0.008, release: 0.15, sustainHold: false },
-  clarinet:      { gain: 1.80, reverb: 0.15, attack: 0.008, release: 0.15, sustainHold: false },
-  oboe:          { gain: 1.62, reverb: 0.15, attack: 0.009, release: 0.15, sustainHold: false },
-  violin:        { gain: 1.75, reverb: 0.20, attack: 0.012, release: 0.20, sustainHold: false },
-  cello:         { gain: 1.98, reverb: 0.19, attack: 0.014, release: 0.20, sustainHold: false },
-  piano:         { gain: 2.05, reverb: 0.14, attack: 0.004, release: 0.42, sustainHold: true },
+  marimba:       { gain: 0.96, reverb: 0.16, attack: 0.003, release: 0.48, sustainHold: true },
+  trumpet:       { gain: 0.86, reverb: 0.17, attack: 0.012, release: 0.18, sustainHold: false },
+  saxophone:     { gain: 0.90, reverb: 0.16, attack: 0.012, release: 0.18, sustainHold: false },
+  pipa:          { gain: 0.92, reverb: 0.14, attack: 0.003, release: 0.28, sustainHold: true },
+  erhu:          { gain: 0.94, reverb: 0.19, attack: 0.020, release: 0.24, sustainHold: false },
+  guzheng:       { gain: 0.96, reverb: 0.18, attack: 0.004, release: 0.72, sustainHold: true },
+  flute:         { gain: 1.92, reverb: 0.16, attack: 0.012, release: 0.18, sustainHold: false },
+  clarinet:      { gain: 1.80, reverb: 0.15, attack: 0.012, release: 0.18, sustainHold: false },
+  oboe:          { gain: 1.62, reverb: 0.15, attack: 0.012, release: 0.18, sustainHold: false },
+  violin:        { gain: 1.75, reverb: 0.20, attack: 0.020, release: 0.24, sustainHold: false },
+  cello:         { gain: 1.98, reverb: 0.19, attack: 0.020, release: 0.24, sustainHold: false },
+  piano:         { gain: 2.05, reverb: 0.14, attack: 0.005, release: 0.58, sustainHold: true },
   'french-horn': { gain: 1.64, reverb: 0.22, attack: 0.012, release: 0.18, sustainHold: false },
-  trombone:      { gain: 1.70, reverb: 0.20, attack: 0.010, release: 0.18, sustainHold: false },
+  trombone:      { gain: 1.70, reverb: 0.20, attack: 0.012, release: 0.18, sustainHold: false },
 };
 
 const NOOP_HANDLE = { stop() {} };
@@ -89,7 +107,10 @@ class OrchestraAudio {
 
     this.ensembleSchedulerId = null;
     this.ensembleTimers = new Set();
-    this.ensembleNodes = new Set();
+    this.ensembleVoices = new Set();
+    this.ensembleMutedParts = new Set();
+    this.ensembleParts = [];
+    this.ensemblePieceId = null;
     this.ensemblePlaying = false;
     this.ensembleToken = 0;
     this.noiseBuffer = null;
@@ -116,9 +137,9 @@ class OrchestraAudio {
 
       // Intimate wooden chamber room reverb (subtle natural space, not cavern hall!)
       const convolver = this.ctx.createConvolver();
-      convolver.buffer = this._createHallImpulse(this.ctx, 0.52, 3.8);
+      convolver.buffer = this._createHallImpulse(this.ctx, 0.68, 3.4);
       const wetGain = this.ctx.createGain();
-      wetGain.gain.value = 0.09;
+      wetGain.gain.value = 0.12;
       const wetFilter = this.ctx.createBiquadFilter();
       wetFilter.type = 'lowpass';
       wetFilter.frequency.value = 2500;
@@ -131,10 +152,16 @@ class OrchestraAudio {
       wetFilter.connect(wetGain);
       wetGain.connect(this.master);
 
+      const warmth = this.ctx.createBiquadFilter();
+      warmth.type = 'peaking';
+      warmth.frequency.value = 280;
+      warmth.Q.value = 0.9;
+      warmth.gain.value = 1.5;
+
       const toneShelf = this.ctx.createBiquadFilter();
       toneShelf.type = 'highshelf';
       toneShelf.frequency.value = 5200;
-      toneShelf.gain.value = -3.0;
+      toneShelf.gain.value = -2.6;
 
       const comp = this.ctx.createDynamicsCompressor();
       comp.threshold.value = -10;
@@ -148,7 +175,8 @@ class OrchestraAudio {
       this.analyser.smoothingTimeConstant = 0.76;
       this._fftData = new Uint8Array(this.analyser.frequencyBinCount);
 
-      this.master.connect(toneShelf);
+      this.master.connect(warmth);
+      warmth.connect(toneShelf);
       toneShelf.connect(comp);
       comp.connect(this.analyser);
       this.analyser.connect(this.ctx.destination);
@@ -339,9 +367,13 @@ class OrchestraAudio {
         for (const { src, env } of pairs) {
           try {
             if (env && env.gain) {
-              const cur = Math.max(0.0001, env.gain.value || 0.0001);
-              env.gain.cancelScheduledValues(now);
-              env.gain.setValueAtTime(cur, now);
+              if (env.gain.cancelAndHoldAtTime) {
+                env.gain.cancelAndHoldAtTime(now);
+              } else {
+                const cur = Math.max(0.0001, env.gain.value || 0.0001);
+                env.gain.cancelScheduledValues(now);
+                env.gain.setValueAtTime(cur, now);
+              }
               env.gain.exponentialRampToValueAtTime(0.0001, now + fade);
             }
             if (src) src.stop(now + fade + 0.02);
@@ -432,7 +464,7 @@ class OrchestraAudio {
           return this._playSampleBuffer(buf, now, durationSec, volume, mix, 1.0, trackSet, pan);
         }
         // Kick off exact sample decode in background and try nearest loaded pitch-shift immediately
-        this._loadSingleSample(instrument, gn);
+        if (!this.manifest || this.manifest[instrument]?.includes(gn)) this._loadSingleSample(instrument, gn);
         const nearest = this._findNearestBufferedSample(instrument, gn);
         if (nearest) {
           return this._playSampleBuffer(nearest.buffer, now, durationSec, volume, mix, nearest.playbackRate, trackSet, pan);
@@ -773,6 +805,47 @@ class OrchestraAudio {
     }
   }
 
+  isEnsemblePartMuted(inst) {
+    return this.ensembleMutedParts.has(inst);
+  }
+
+  setEnsemblePartMuted(inst, muted) {
+    if (muted === this.isEnsemblePartMuted(inst)) return;
+    if (muted) this.ensembleMutedParts.add(inst);
+    else this.ensembleMutedParts.delete(inst);
+    // The scheduler may already have queued the next beat. Reconcile those
+    // voices too, keeping their original AudioContext start times.
+    for (const voice of this.ensembleVoices) {
+      if (voice.inst !== inst) continue;
+      if (muted) this._releaseEnsembleVoice(voice);
+      else if (voice.startAt > this.ctx.currentTime) voice.start();
+    }
+  }
+
+  _releaseEnsembleVoice(voice) {
+    if (voice.startAt > this.ctx.currentTime) {
+      for (const node of voice.nodes) node.stop();
+    } else {
+      voice.handle?.stop(0.06);
+    }
+    voice.nodes.clear();
+    voice.handle = null;
+  }
+
+  clearEnsembleMuteState() {
+    for (const inst of this.ensembleMutedParts) this.setEnsemblePartMuted(inst, false);
+  }
+
+  setEnsembleSolo(inst) {
+    const active = this.ensembleParts.filter(part => !this.isEnsemblePartMuted(part));
+    if (!inst || (active.length === 1 && active[0] === inst)) {
+      this.clearEnsembleMuteState();
+      return;
+    }
+    if (!this.ensembleParts.includes(inst)) return;
+    for (const part of this.ensembleParts) this.setEnsemblePartMuted(part, part !== inst);
+  }
+
   // Lookahead scheduler (0.25s window) aligned ensemble player with optional seamless looping
   playEnsemble(piece, unlockedInstruments, onNoteCallback, onEndCallback, options = {}) {
     this.stopEnsemble();
@@ -780,6 +853,9 @@ class OrchestraAudio {
     const ctx = this.ensureContext();
     if (!ctx) return false;
 
+    if (this.ensemblePieceId !== piece.id) this.clearEnsembleMuteState();
+    this.ensemblePieceId = piece.id;
+    this.ensembleParts = [...unlockedInstruments];
     const loop = Boolean(options && options.loop);
     this.ensemblePlaying = true;
     const myToken = ++this.ensembleToken;
@@ -819,6 +895,9 @@ class OrchestraAudio {
         if (!this.ensemblePlaying || myToken !== this.ensembleToken) return;
         const now = ctx.currentTime;
         const horizon = now + LOOKAHEAD_SEC;
+        for (const voice of this.ensembleVoices) {
+          if (voice.startAt <= now && !voice.nodes.size) this.ensembleVoices.delete(voice);
+        }
 
         while (cursor < events.length) {
           const ev = events[cursor];
@@ -826,13 +905,18 @@ class OrchestraAudio {
           if (evTime > horizon) break;
 
           const startAt = Math.max(now + 0.005, evTime);
-          this.playNote(ev.inst, ev.note, ev.durSec, voiceVol, startAt, this.ensembleNodes);
+          const voice = { inst: ev.inst, startAt, nodes: new Set(), handle: null };
+          voice.start = () => {
+            voice.handle = this.playNote(ev.inst, ev.note, ev.durSec, voiceVol, startAt, voice.nodes);
+          };
+          this.ensembleVoices.add(voice);
+          if (!this.isEnsemblePartMuted(ev.inst)) voice.start();
 
           if (onNoteCallback) {
             const delayMs = Math.max(0, Math.round((startAt - now) * 1000));
             const t = setTimeout(() => {
               this.ensembleTimers.delete(t);
-              if (this.ensemblePlaying && myToken === this.ensembleToken) {
+              if (this.ensemblePlaying && myToken === this.ensembleToken && voice.handle && !this.isEnsemblePartMuted(ev.inst)) {
                 onNoteCallback(ev.inst, ev.note);
               }
             }, delayMs);
@@ -868,14 +952,8 @@ class OrchestraAudio {
     }
     for (const t of this.ensembleTimers) clearTimeout(t);
     this.ensembleTimers.clear();
-    for (const node of this.ensembleNodes) {
-      try {
-        node.stop();
-      } catch {
-        // already stopped
-      }
-    }
-    this.ensembleNodes.clear();
+    for (const voice of this.ensembleVoices) this._releaseEnsembleVoice(voice);
+    this.ensembleVoices.clear();
   }
 }
 

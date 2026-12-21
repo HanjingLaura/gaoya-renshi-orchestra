@@ -8,6 +8,9 @@ import {
   PERFORMANCE_THEMES,
   PIECES,
   STAGE_AURAS,
+  CONDUCTOR_SKINS,
+  BACK_ORNAMENTS,
+  STAGE_PODIUMS,
   DEFAULT_SETTINGS,
   getHitFxById,
   getThemeById,
@@ -69,9 +72,16 @@ function createFreshProfile(username, password, nickname, avatar = 'flute') {
     equippedTheme: 'theme_classic',
     ownedAuras: ['aura_none'],
     equippedAura: 'aura_none',
+    ownedSkins: ['skin_classic'],
+    equippedSkin: 'skin_classic',
+    ownedBacks: ['back_none'],
+    equippedBack: 'back_none',
+    ownedPodiums: ['podium_star'],
+    equippedPodium: 'podium_star',
     hasCustomizedStage: false,
     playsPassed: 0,
     bestCombo: 0,
+    partMasterCleared: {},
     claimedTasks: {},
     settings: { ...DEFAULT_SETTINGS },
     progress: ensureProgressSchema({}),
@@ -130,6 +140,37 @@ function saveAccounts(accounts) {
   }
 }
 
+function normalizeItem(user, key, catalog) {
+  const owned = 'owned' + key + 's';
+  const equipped = 'equipped' + key;
+  const ids = Array.isArray(user[owned]) ? user[owned] : [];
+  user[owned] = catalog.filter((item, i) => i === 0 || ids.includes(item.id)).map(item => item.id);
+  if (!user[owned].includes(user[equipped])) user[equipped] = catalog[0].id;
+}
+
+function equipItem(user, key, id) {
+  if (!user?.['owned' + key + 's']?.includes(id)) return false;
+  user['equipped' + key] = id;
+  user.hasCustomizedStage = true;
+  storage.saveUser(user);
+  return true;
+}
+
+function buyItem(user, key, catalog, selection) {
+  const item = catalog.find(entry => entry.id === (selection?.id ?? selection));
+  if (!user || !item) return { ok: false, error: '无效物品' };
+  normalizeItem(user, key, catalog);
+  const owned = user['owned' + key + 's'];
+  const alreadyOwned = owned.includes(item.id);
+  if (!alreadyOwned) {
+    if ((user.coins || 0) < item.price) return { ok: false, error: '游戏币不足' };
+    user.coins -= item.price;
+    owned.push(item.id);
+  }
+  equipItem(user, key, item.id);
+  return { ok: true, alreadyOwned };
+}
+
 function normalizeUser(user, accounts) {
   if (!user || typeof user !== 'object') return null;
   user.progress = ensureProgressSchema(user.progress);
@@ -140,6 +181,12 @@ function normalizeUser(user, accounts) {
   delete user.equipped;
   delete user.hasEquippedCostume;
   user.hasCustomizedStage = Boolean(user.hasCustomizedStage);
+  if (!user.partMasterCleared || typeof user.partMasterCleared !== 'object' || Array.isArray(user.partMasterCleared)) {
+    user.partMasterCleared = {};
+  }
+  normalizeItem(user, 'Skin', CONDUCTOR_SKINS);
+  normalizeItem(user, 'Back', BACK_ORNAMENTS);
+  normalizeItem(user, 'Podium', STAGE_PODIUMS);
   const validFx = new Set(HIT_EFFECTS.map((f) => f.id));
   user.ownedHitFx = ['fx_prism', ...(Array.isArray(user.ownedHitFx) ? user.ownedHitFx : []).filter((id) => validFx.has(id))];
   user.ownedHitFx = [...new Set(user.ownedHitFx)];
@@ -291,15 +338,24 @@ export const storage = {
     }
   },
 
-  recordPerformance(user, pieceId, instrumentId, result) {
+  recordPerformance(user, pieceId, instrumentId, result, playMode = 'normal') {
     if (!user || !result || result.demo) return { newlyUnlocked: false, isNewBest: false };
     user.progress = ensureProgressSchema(user.progress);
     const part = user.progress[pieceId]?.parts?.[instrumentId];
     if (!part) return { newlyUnlocked: false, isNewBest: false };
 
+    if (playMode === 'practice') {
+      user.coins = (user.coins || 0) + 10;
+      this.saveUser(user);
+      return { playMode, passed: result.accuracy >= 60, newlyUnlocked: false, isNewBest: false, coinsEarned: 10 };
+    }
     let newlyUnlocked = false;
     let isNewBest = false;
     if (result.passed) {
+      if (playMode === 'master') {
+        user.partMasterCleared ??= {};
+        user.partMasterCleared[pieceId + ':' + instrumentId] = true;
+      }
       user.playsPassed = (user.playsPassed || 0) + 1;
       if (!part.unlocked) {
         part.unlocked = true;
@@ -315,10 +371,35 @@ export const storage = {
     if (result.maxCombo > (user.bestCombo || 0)) {
       user.bestCombo = result.maxCombo;
     }
-    const coinsEarned = (result.coinsEarned || 0) + (newlyUnlocked ? 20 : 0);
+    const base = result.coinsEarned || 0;
+    const coinsEarned = (playMode === 'master' ? Math.round(base * 1.5) : base) + (newlyUnlocked ? 20 : 0);
     user.coins = (user.coins || 0) + coinsEarned;
     this.saveUser(user);
-    return { newlyUnlocked, isNewBest, coinsEarned };
+    return { playMode, passed: result.passed, newlyUnlocked, isNewBest, coinsEarned };
+  },
+
+  buySkin(user, item) {
+    return buyItem(user, 'Skin', CONDUCTOR_SKINS, item);
+  },
+
+  equipSkin(user, id) {
+    return equipItem(user, 'Skin', id);
+  },
+
+  buyBack(user, item) {
+    return buyItem(user, 'Back', BACK_ORNAMENTS, item);
+  },
+
+  equipBack(user, id) {
+    return equipItem(user, 'Back', id);
+  },
+
+  buyPodium(user, item) {
+    return buyItem(user, 'Podium', STAGE_PODIUMS, item);
+  },
+
+  equipPodium(user, id) {
+    return equipItem(user, 'Podium', id);
   },
 
   buyHitFx(user, fx) {
@@ -454,6 +535,9 @@ export const storage = {
         equippedTheme: acc.equippedTheme || 'theme_classic',
         equippedHitFx: acc.equippedHitFx || 'fx_prism',
         equippedAura: acc.equippedAura || 'aura_none',
+        equippedSkin: acc.equippedSkin || 'skin_classic',
+        equippedBack: acc.equippedBack || 'back_none',
+        equippedPodium: acc.equippedPodium || 'podium_star',
         finishedPieces,
         unlockedParts,
         stars: totalStars,

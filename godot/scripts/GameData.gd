@@ -1,6 +1,6 @@
 extends Node
 
-# Persistent game state, 11-piece concert repertoire, synchronized multi-instrument scores,
+# Persistent game state, 16-piece concert repertoire, synchronized multi-instrument scores,
 # real local accounts, costumes, tasks, and live local-account friends (NO mocks!).
 
 const SAVE_PATH := "user://penguin_orchestra_save.json"
@@ -148,6 +148,66 @@ const LEVELS := [
 		"theme_bg": Color(0.043, 0.118, 0.102),
 		"instruments": ["flute", "oboe", "violin", "cello"],
 	},
+	{
+		"id": "clouds",
+		"index": 12,
+		"name": "彩云追月",
+		"composer": "任光",
+		"bpm": 96.0,
+		"difficulty": 1,
+		"difficulty_label": "入门",
+		"theme_primary": Color("#9ce5ca"),
+		"theme_bg": Color("#10293a"),
+		"instruments": ["guzheng", "flute", "erhu"],
+	},
+	{
+		"id": "danube",
+		"index": 13,
+		"name": "蓝色多瑙河",
+		"composer": "小约翰·施特劳斯",
+		"bpm": 114.0,
+		"difficulty": 2,
+		"difficulty_label": "进阶",
+		"theme_primary": Color("#ffda87"),
+		"theme_bg": Color("#112e62"),
+		"instruments": ["violin", "flute", "trumpet", "marimba"],
+	},
+	{
+		"id": "carmen",
+		"index": 14,
+		"name": "卡门序曲",
+		"composer": "比才",
+		"bpm": 124.0,
+		"difficulty": 2,
+		"difficulty_label": "进阶",
+		"theme_primary": Color("#ffcb67"),
+		"theme_bg": Color("#501525"),
+		"instruments": ["trumpet", "violin", "saxophone", "drum_kit"],
+	},
+	{
+		"id": "ambush",
+		"index": 15,
+		"name": "十面埋伏",
+		"composer": "古曲 · 琵琶名篇",
+		"bpm": 128.0,
+		"difficulty": 3,
+		"difficulty_label": "大师",
+		"theme_primary": Color("#f4af50"),
+		"theme_bg": Color("#351918"),
+		"instruments": ["pipa", "guzheng", "erhu", "snare_drum"],
+	},
+	{
+		"id": "bumblebee",
+		"index": 16,
+		"name": "野蜂飞舞",
+		"composer": "里姆斯基-科萨科夫",
+		"bpm": 136.0,
+		"difficulty": 3,
+		"difficulty_label": "大师",
+		"theme_primary": Color("#ffce48"),
+		"theme_bg": Color("#38240b"),
+		"instruments": ["violin", "flute", "saxophone", "marimba", "piano"],
+	},
 ]
 
 const INSTRUMENT_NAMES := {
@@ -161,14 +221,45 @@ const INSTRUMENT_NAMES := {
 	"cello": "大提琴",
 	"piano": "钢琴",
 	"snare_drum": "小军鼓",
+	"guzheng": "古筝",
+	"erhu": "二胡",
+	"pipa": "琵琶",
+	"saxophone": "萨克斯",
+	"trumpet": "小号",
+	"marimba": "马林巴",
 }
 
 const AVATAR_CHOICES := [
 	"flute", "clarinet", "trombone", "french_horn", "drum_kit",
 	"oboe", "violin", "cello", "piano", "snare_drum",
+	"guzheng", "erhu", "pipa", "saxophone", "trumpet", "marimba",
 ]
 
 # Stage customization: 4 zero-clipping procedural Hit FX styles, 4 concert themes, and 4 stage auras.
+const CONDUCTOR_SKINS := [
+	{"id": "skin_classic", "name": "经典黑领带", "price": 0, "desc": "原味高雅人士企鹅：黑礼帽、方墨镜、纤细黑领带"},
+	{"id": "skin_maestro_cape", "name": "星空指挥披风", "price": 60, "desc": "深蓝鎏金指挥披风与酒红衬里，挥棒统领全团"},
+	{"id": "skin_vienna_tux", "name": "维也纳燕尾服", "price": 85, "desc": "经典黑金燕尾礼服配绯红领结与胸花"},
+	{"id": "skin_guofeng", "name": "青瓷鎏金长衫", "price": 110, "desc": "江南青瓷云纹对襟长衫配玉佩，演绎国风雅韵"},
+	{"id": "skin_royal_gold", "name": "皇家鎏金礼装", "price": 140, "desc": "象牙白金线礼服配金色肩章绶带，殿堂荣耀"},
+	{"id": "skin_midnight_jazz", "name": "午夜星爵西装", "price": 170, "desc": "午夜紫星辉亮片西装配冰蓝领带，霓虹焦点"},
+]
+
+const BACK_ORNAMENTS := [
+	{"id": "back_none", "name": "素净无饰", "price": 0, "desc": "保留纯粹经典的剪影轮廓"},
+	{"id": "back_crest", "name": "金桂乐章纹章", "price": 50, "desc": "金桂花环与五线徽记在身后绽放，零遮挡"},
+	{"id": "back_wings", "name": "星辉交响羽翼", "price": 90, "desc": "对称展翼的星辉光羽，随演奏节拍律动"},
+	{"id": "back_ink_fan", "name": "水墨丹青扇轮", "price": 110, "desc": "东方折叠金扇与淡青水墨晕染"},
+	{"id": "back_astrolabe", "name": "巴洛克星盘", "price": 140, "desc": "精密旋转的鎏金黄道星盘光轮"},
+]
+
+const STAGE_PODIUMS := [
+	{"id": "podium_star", "name": "星空鎏金台", "price": 0, "desc": "经典午夜蓝金边交响独奏台座"},
+	{"id": "podium_vienna", "name": "维也纳大理石台", "price": 65, "desc": "象牙大理石纹与绯红丝绒地毯台座"},
+	{"id": "podium_celadon", "name": "青瓷莲纹玉台", "price": 95, "desc": "温润青瓷玉盘与鎏金莲瓣底座"},
+	{"id": "podium_prism", "name": "星轨棱镜台", "price": 125, "desc": "赛博极光霓虹声浪环绕台座"},
+]
+
 const HIT_FX := [
 	{"id": "fx_prism", "name": "星辉棱镜", "price": 0, "color": Color(0.38, 0.87, 1.0), "secondary": Color(1.0, 0.44, 0.75), "desc": "冰蓝与玫粉水晶光柱、双层星芒与棱镜碎片爆闪"},
 	{"id": "fx_gold_notes", "name": "金色乐章", "price": 50, "color": Color(1.0, 0.84, 0.44), "secondary": Color(1.0, 0.96, 0.82), "desc": "击打迸发鎏金音符粒子、暖金五线波纹与香槟光柱"},
@@ -275,6 +366,7 @@ var accounts: Dictionary = {}
 var current_user: String = ""
 
 # Runtime navigation context
+var selected_play_mode: String = "normal"
 var selected_level_index: int = 0
 var selected_instrument: String = "flute"
 var last_result: Dictionary = {}
@@ -307,12 +399,19 @@ func _make_default_profile(nickname: String, password: String, avatar: String) -
 		"equipped_theme": "theme_classic",
 		"owned_auras": ["aura_none"],
 		"equipped_aura": "aura_none",
+		"owned_skins": ["skin_classic"],
+		"equipped_skin": "skin_classic",
+		"owned_backs": ["back_none"],
+		"equipped_back": "back_none",
+		"owned_podiums": ["podium_star"],
+		"equipped_podium": "podium_star",
 		"settings": DEFAULT_SETTINGS.duplicate(),
 		"unlocked_parts": {
 			"twinkle": ["flute"],
 		},
 		"part_stars": {}, # "level_id:instrument" -> int (1..3)
 		"part_best_score": {},
+		"part_master_cleared": {},
 		"claimed_tasks": [],
 		"stats": {
 			"plays_passed": 0,
@@ -353,6 +452,9 @@ func load_save() -> void:
 		# Cleanly drop obsolete character dress-up keys while keeping progress, coins, themes, auras & friends.
 		prof.erase("owned_costumes")
 		prof.erase("equipped_costumes")
+		_normalize_item(prof, "skin", CONDUCTOR_SKINS)
+		_normalize_item(prof, "back", BACK_ORNAMENTS)
+		_normalize_item(prof, "podium", STAGE_PODIUMS)
 		var valid_fx := {}
 		for fx in HIT_FX:
 			valid_fx[str(fx["id"])] = true
@@ -513,7 +615,7 @@ func get_level_by_id(level_id: String) -> Dictionary:
 	return LEVELS[0]
 
 func is_level_unlocked(idx: int) -> bool:
-	if idx == 0:
+	if idx == 0 or idx == 11:
 		return true
 	var prev_lvl: Dictionary = LEVELS[idx - 1]
 	var prof := get_profile()
@@ -591,6 +693,60 @@ func get_equipped_theme() -> Dictionary:
 func get_equipped_aura() -> Dictionary:
 	var prof := get_profile()
 	return get_aura_by_id(str(prof.get("equipped_aura", "aura_none")))
+
+func _catalog_item(catalog: Array, id: String) -> Dictionary:
+	for item in catalog:
+		if item["id"] == id:
+			return item
+	return catalog[0]
+
+func _normalize_item(prof: Dictionary, key: String, catalog: Array) -> void:
+	var owned_key := "owned_" + key + "s"
+	var equipped_key := "equipped_" + key
+	var owned := [catalog[0]["id"]]
+	for item in catalog:
+		if item["id"] in prof[owned_key] and not item["id"] in owned:
+			owned.append(item["id"])
+	prof[owned_key] = owned
+	if not prof[equipped_key] in owned:
+		prof[equipped_key] = owned[0]
+
+func _buy_or_equip_item(key: String, catalog: Array, id: String) -> Dictionary:
+	var item := _catalog_item(catalog, id)
+	if item["id"] != id or not is_logged_in():
+		return {"ok": false, "msg": "无法装备该物品"}
+	var prof := get_profile()
+	var owned: Array = prof["owned_" + key + "s"]
+	if not id in owned:
+		var price := int(item["price"])
+		var coins := int(prof["coins"])
+		if coins < price:
+			return {"ok": false, "msg": "游戏币不足，还差 %d 枚" % (price - coins)}
+		prof["coins"] = coins - price
+		owned.append(id)
+	prof["equipped_" + key] = id
+	var stats: Dictionary = prof["stats"]
+	stats["customizations_equipped_count"] = int(stats.get("customizations_equipped_count", 0)) + 1
+	save_data()
+	return {"ok": true, "msg": "已装备「%s」" % item["name"]}
+
+func get_equipped_skin() -> Dictionary:
+	return _catalog_item(CONDUCTOR_SKINS, get_profile()["equipped_skin"])
+
+func buy_or_equip_skin(skin_id: String) -> Dictionary:
+	return _buy_or_equip_item("skin", CONDUCTOR_SKINS, skin_id)
+
+func get_equipped_back() -> Dictionary:
+	return _catalog_item(BACK_ORNAMENTS, get_profile()["equipped_back"])
+
+func buy_or_equip_back(back_id: String) -> Dictionary:
+	return _buy_or_equip_item("back", BACK_ORNAMENTS, back_id)
+
+func get_equipped_podium() -> Dictionary:
+	return _catalog_item(STAGE_PODIUMS, get_profile()["equipped_podium"])
+
+func buy_or_equip_podium(podium_id: String) -> Dictionary:
+	return _buy_or_equip_item("podium", STAGE_PODIUMS, podium_id)
 
 func get_settings() -> Dictionary:
 	var prof := get_profile()
@@ -700,7 +856,7 @@ func _is_piece_completed_for_profile(prof: Dictionary, level_id: String) -> bool
 			return true
 	return false
 
-func record_play_result(level_idx: int, inst: String, score: int, accuracy: float, max_combo: int, counts: Dictionary) -> Dictionary:
+func record_play_result(level_idx: int, inst: String, score: int, accuracy: float, max_combo: int, counts: Dictionary, play_mode := "normal") -> Dictionary:
 	var lvl := get_level(level_idx)
 	var lid: String = lvl["id"]
 	var stars := 0
@@ -723,6 +879,14 @@ func record_play_result(level_idx: int, inst: String, score: int, accuracy: floa
 		coins_earned = 5
 
 	var prof := get_profile()
+	if play_mode == "practice":
+		coins_earned = 10
+	elif play_mode == "master":
+		coins_earned = roundi(coins_earned * 1.5)
+		if passed:
+			if get_part_stars(lid, inst) == 0:
+				coins_earned += 20
+			prof["part_master_cleared"]["%s:%s" % [lid, inst]] = true
 	var was_completed := is_piece_completed(lid)
 	var newly_unlocked_part := ""
 	var newly_unlocked_level := ""
@@ -733,7 +897,7 @@ func record_play_result(level_idx: int, inst: String, score: int, accuracy: floa
 	prof["last_instrument"] = inst
 	var stats: Dictionary = prof.get("stats", {})
 
-	if passed:
+	if passed and play_mode != "practice":
 		stats["plays_passed"] = int(stats.get("plays_passed", 0)) + 1
 		if stars == 3:
 			stats["three_star_clears"] = int(stats.get("three_star_clears", 0)) + 1
@@ -760,7 +924,7 @@ func record_play_result(level_idx: int, inst: String, score: int, accuracy: floa
 		up[lid] = arr
 
 		# Unlock next piece's first instrument once this piece has at least 1 star
-		if level_idx + 1 < LEVELS.size():
+		if level_idx != 10 and level_idx + 1 < LEVELS.size():
 			var next_lvl: Dictionary = LEVELS[level_idx + 1]
 			var next_lid: String = next_lvl["id"]
 			if not up.has(next_lid) or (up[next_lid] as Array).is_empty():
@@ -775,6 +939,7 @@ func record_play_result(level_idx: int, inst: String, score: int, accuracy: floa
 		save_data()
 
 	last_result = {
+		"play_mode": play_mode,
 		"level_idx": level_idx,
 		"level_id": lid,
 		"level_name": lvl["name"],
@@ -871,6 +1036,9 @@ func _build_account_card(acc: Dictionary) -> Dictionary:
 		"theme": str(acc.get("equipped_theme", "theme_classic")),
 		"hit_fx": str(acc.get("equipped_hit_fx", "fx_prism")),
 		"aura": str(acc.get("equipped_aura", "aura_none")),
+		"skin": str(acc.get("equipped_skin", "skin_classic")),
+		"back": str(acc.get("equipped_back", "back_none")),
+		"podium": str(acc.get("equipped_podium", "podium_star")),
 		"finished": fin,
 		"stars": total_stars,
 		"cleared_parts": cleared_parts,
@@ -934,6 +1102,16 @@ func _build_piece_scores() -> void:
 	piece_scores["turkish_march"] = _build_turkish_march()
 	piece_scores["swan_lake"] = _build_swan_lake()
 	piece_scores["jasmine_flower"] = _build_jasmine_flower()
+	piece_scores["clouds"] = _build_clouds()
+	piece_scores["danube"] = _build_danube()
+	piece_scores["carmen"] = _build_carmen()
+	piece_scores["ambush"] = _build_ambush()
+	piece_scores["bumblebee"] = _build_bumblebee()
+
+func _na(beat: float, midi: int, dur: float, lane: int) -> Dictionary:
+	var note := _n(beat, midi, dur, lane)
+	note["accent"] = true
+	return note
 
 func _n(beat: float, midi: int, dur: float, lane: int) -> Dictionary:
 	return {"beat": beat, "midi": midi, "dur": dur, "lane": clampi(lane, 0, 3)}
@@ -1390,6 +1568,340 @@ func _build_jasmine_flower() -> Dictionary:
 		_n(34.0, 48, 2.0, 1),
 	]
 	return {"flute": flute, "oboe": oboe, "violin": violin, "cello": cello}
+
+# 12. 彩云追月
+func _build_clouds() -> Dictionary:
+	return {
+		"guzheng": [
+			_na(2, 55, 1.5, 3), _n(2, 67, 1.5, 1), _n(3.5, 57, 0.5, 0), _n(4, 60, 0.5, 2),
+			_n(4.5, 62, 0.5, 3), _n(5, 64, 0.5, 0), _n(5.5, 67, 0.5, 1),
+			_n(6, 69, 4, 2),
+			_na(10, 69, 0.5, 2), _n(10.5, 72, 0.5, 0), _n(11, 69, 1, 2), _n(12, 67, 1, 1),
+			_n(13, 64, 0.5, 0), _n(13.5, 67, 0.5, 1),
+			_n(14, 69, 0.5, 2), _n(14.5, 72, 0.5, 0), _n(15, 69, 1, 2), _n(16, 67, 1, 1),
+			_n(17, 64, 0.5, 0), _n(17.5, 67, 0.5, 1),
+			_na(18, 69, 0.5, 2), _n(18.5, 72, 0.5, 0), _n(19, 69, 1, 2), _n(20, 67, 0.5, 1),
+			_n(20.5, 64, 0.5, 0), _n(21, 67, 0.5, 1), _n(21.5, 69, 0.5, 2),
+			_n(22, 64, 4, 0), _n(22, 76, 4, 2),
+			_na(26, 64, 0.5, 0), _n(26.5, 67, 0.5, 1), _n(27, 64, 1, 0), _n(28, 62, 1, 3),
+			_n(29, 60, 0.5, 2), _n(29.5, 62, 0.5, 3),
+			_n(30, 64, 0.5, 0), _n(30.5, 67, 0.5, 1), _n(31, 64, 1, 0), _n(32, 62, 1, 3),
+			_n(33, 60, 0.5, 2), _n(33.5, 62, 0.5, 3),
+			_na(34, 64, 0.5, 0), _n(34.5, 67, 0.5, 1), _n(35, 64, 1, 0), _n(36, 62, 0.5, 3),
+			_n(36.5, 59, 0.5, 1), _n(37, 55, 0.5, 3), _n(37.5, 57, 0.5, 0),
+			_na(38, 60, 4, 2), _n(38, 72, 4, 0),
+		],
+		"flute": [
+			_na(2, 67, 2, 1), _n(2, 79, 2, 3), _n(4, 72, 1, 0), _n(5, 76, 1, 2),
+			_n(6, 81, 2, 0), _n(8, 79, 1, 3), _n(9, 76, 1, 2),
+			_na(10, 76, 2, 2), _n(12, 79, 2, 3),
+			_n(14, 81, 1, 0), _n(15, 84, 1, 2), _n(16, 81, 2, 0),
+			_na(18, 76, 1, 2), _n(19, 79, 1, 3), _n(20, 76, 1, 2), _n(21, 74, 1, 1),
+			_n(22, 72, 2, 0), _n(22, 79, 2, 2), _n(24, 74, 1, 1), _n(25, 76, 1, 2),
+			_na(26, 79, 2, 3), _n(28, 76, 1, 2), _n(29, 74, 1, 1),
+			_n(30, 76, 1, 2), _n(31, 79, 1, 3), _n(32, 76, 1, 2), _n(33, 74, 1, 1),
+			_na(34, 72, 1, 0), _n(35, 71, 1, 3), _n(36, 67, 1, 1), _n(37, 69, 1, 2),
+			_na(38, 72, 4, 0), _n(38, 79, 4, 2),
+		],
+		"erhu": [
+			_na(2, 60, 2, 2), _n(2, 72, 2, 0), _n(4, 64, 2, 0),
+			_n(6, 64, 2, 0), _n(8, 60, 2, 2),
+			_na(10, 57, 2, 0), _n(12, 60, 2, 2),
+			_n(14, 64, 2, 0), _n(16, 60, 2, 2),
+			_na(18, 57, 2, 0), _n(20, 62, 2, 3),
+			_n(22, 60, 2, 2), _n(22, 72, 2, 0), _n(24, 55, 2, 3),
+			_na(26, 60, 2, 2), _n(28, 55, 2, 3),
+			_n(30, 57, 2, 0), _n(32, 62, 2, 3),
+			_na(34, 55, 2, 3), _n(36, 59, 2, 1),
+			_na(38, 60, 4, 2), _n(38, 72, 4, 0),
+		],
+	}
+
+# 13. 蓝色多瑙河
+func _build_danube() -> Dictionary:
+	return {
+		"violin": [
+			_na(2, 74, 1, 1), _n(2, 81, 1, 3), _n(3, 78, 1, 3), _n(4, 81, 1, 0),
+			_n(5, 81, 2, 0), _n(7, 81, 1, 0),
+			_na(8, 81, 2, 0), _n(10, 78, 1, 3),
+			_n(11, 78, 2, 3), _n(13, 74, 1, 1),
+			_na(14, 74, 1, 1), _n(15, 78, 1, 3), _n(16, 81, 1, 0),
+			_n(17, 83, 2, 1), _n(19, 83, 1, 1),
+			_na(20, 83, 2, 1), _n(20, 71, 2, 3), _n(22, 79, 1, 3),
+			_n(23, 79, 2, 3), _n(25, 76, 1, 2),
+			_na(26, 73, 1, 0), _n(27, 76, 1, 2), _n(28, 81, 1, 0),
+			_n(29, 79, 1, 3), _n(30, 76, 1, 2), _n(31, 73, 1, 0),
+			_na(32, 74, 1, 1), _n(33, 78, 1, 3), _n(34, 81, 1, 0),
+			_na(35, 74, 3, 1), _n(35, 81, 3, 3),
+		],
+		"flute": [
+			_na(2, 69, 3, 2), _n(2, 81, 3, 0),
+			_n(5, 78, 1, 3), _n(6, 81, 1, 0), _n(7, 78, 1, 3),
+			_na(8, 76, 1, 2), _n(9, 78, 1, 3), _n(10, 76, 1, 2),
+			_n(11, 74, 3, 1),
+			_na(14, 69, 3, 2),
+			_n(17, 79, 1, 3), _n(18, 83, 1, 1), _n(19, 79, 1, 3),
+			_na(20, 76, 1, 2), _n(20, 83, 1, 0), _n(21, 79, 1, 3), _n(22, 76, 1, 2),
+			_n(23, 73, 3, 0),
+			_na(26, 69, 1, 2), _n(27, 73, 1, 0), _n(28, 76, 1, 2),
+			_n(29, 76, 1, 2), _n(30, 73, 1, 0), _n(31, 69, 1, 2),
+			_na(32, 69, 1, 2), _n(33, 74, 1, 1), _n(34, 78, 1, 3),
+			_na(35, 78, 3, 3), _n(35, 66, 3, 1),
+		],
+		"trumpet": [
+			_na(2, 62, 3, 3), _n(2, 74, 3, 1),
+			_n(5, 66, 2, 1), _n(7, 69, 1, 2),
+			_na(8, 69, 2, 2), _n(10, 66, 1, 1),
+			_n(11, 62, 3, 3),
+			_na(14, 66, 2, 1), _n(16, 69, 1, 2),
+			_n(17, 67, 3, 1),
+			_na(20, 64, 2, 0), _n(20, 76, 2, 2), _n(22, 67, 1, 1),
+			_n(23, 64, 3, 0),
+			_na(26, 61, 2, 2), _n(28, 64, 1, 0),
+			_n(29, 67, 2, 1), _n(31, 64, 1, 0),
+			_na(32, 66, 1, 1), _n(33, 64, 1, 0), _n(34, 62, 1, 3),
+			_na(35, 62, 3, 3), _n(35, 74, 3, 1),
+		],
+		"marimba": [
+			_na(2, 50, 1, 1), _n(2, 62, 1, 3), _n(3, 57, 1, 0), _n(4, 66, 1, 1),
+			_n(5, 50, 1, 1), _n(6, 57, 1, 0), _n(7, 66, 1, 1),
+			_na(8, 50, 1, 1), _n(9, 57, 1, 0), _n(10, 66, 1, 1),
+			_n(11, 50, 1, 1), _n(12, 57, 1, 0), _n(13, 66, 1, 1),
+			_na(14, 50, 1, 1), _n(15, 57, 1, 0), _n(16, 66, 1, 1),
+			_n(17, 50, 1, 1), _n(18, 59, 1, 1), _n(19, 67, 1, 1),
+			_na(20, 52, 1, 2), _n(20, 64, 1, 0), _n(21, 57, 1, 0), _n(22, 64, 1, 0),
+			_n(23, 52, 1, 2), _n(24, 57, 1, 0), _n(25, 64, 1, 0),
+			_na(26, 52, 1, 2), _n(27, 57, 1, 0), _n(28, 67, 1, 1),
+			_n(29, 52, 1, 2), _n(30, 57, 1, 0), _n(31, 67, 1, 1),
+			_na(32, 50, 1, 1), _n(33, 57, 1, 0), _n(34, 66, 1, 1),
+			_na(35, 50, 1, 1), _n(35, 62, 1, 3), _n(36, 57, 1, 0), _n(37, 66, 1, 1),
+		],
+	}
+
+# 14. 卡门序曲
+func _build_carmen() -> Dictionary:
+	return {
+		"trumpet": [
+			_na(2, 72, 1.5, 0), _n(2, 60, 1.5, 2), _n(3.5, 74, 0.5, 1), _n(4, 72, 1, 0),
+			_n(5, 69, 1, 2),
+			_n(6, 69, 1, 2), _n(7, 67, 1, 1), _n(8, 65, 2, 0),
+			_na(10, 67, 1.5, 1), _n(11.5, 69, 0.5, 2), _n(12, 67, 1, 1), _n(13, 64, 1, 0),
+			_n(14, 64, 1, 0), _n(15, 62, 1, 3), _n(16, 60, 2, 2),
+			_na(18, 60, 1, 2), _n(18, 72, 1, 0), _n(19, 65, 1, 0), _n(20, 65, 1, 0),
+			_n(21, 67, 0.5, 1), _n(21.5, 69, 0.5, 2),
+			_n(22, 70, 1, 3), _n(23, 69, 1, 2), _n(24, 67, 1, 1), _n(25, 72, 1, 0),
+			_na(26, 69, 1, 2), _n(27, 67, 1, 1), _n(28, 65, 1, 0), _n(29, 64, 1, 0),
+			_na(30, 65, 4, 0), _n(30, 77, 4, 2),
+		],
+		"violin": [
+			_na(2, 81, 0.5, 0), _n(2, 69, 0.5, 2), _n(2.5, 84, 0.5, 2), _n(3, 81, 0.5, 0),
+			_n(3.5, 84, 0.5, 2), _n(4, 81, 1, 0), _n(5, 77, 1, 2),
+			_n(6, 77, 1, 2), _n(7, 76, 1, 2), _n(8, 72, 0.5, 0), _n(8.5, 77, 0.5, 2),
+			_n(9, 81, 1, 0),
+			_na(10, 76, 0.5, 2), _n(10.5, 79, 0.5, 3), _n(11, 76, 0.5, 2), _n(11.5, 79, 0.5, 3),
+			_n(12, 76, 1, 2), _n(13, 72, 1, 0),
+			_n(14, 72, 1, 0), _n(15, 71, 1, 3), _n(16, 72, 0.5, 0), _n(16.5, 76, 0.5, 2),
+			_n(17, 79, 1, 3),
+			_na(18, 72, 1, 0), _n(18, 79, 1, 2), _n(19, 77, 1, 2), _n(20, 81, 1, 0),
+			_n(21, 79, 0.5, 3), _n(21.5, 81, 0.5, 0),
+			_n(22, 82, 1, 1), _n(23, 81, 1, 0), _n(24, 79, 1, 3), _n(25, 76, 1, 2),
+			_na(26, 77, 1, 2), _n(27, 76, 1, 2), _n(28, 72, 1, 0), _n(29, 70, 1, 3),
+			_na(30, 69, 1, 2), _n(30, 81, 1, 0), _n(31, 72, 1, 0), _n(32, 77, 2, 2),
+		],
+		"saxophone": [
+			_na(2, 53, 1.5, 2), _n(2, 65, 1.5, 0), _n(3.5, 60, 0.5, 2), _n(4, 65, 1, 0),
+			_n(5, 60, 1, 2),
+			_n(6, 53, 1.5, 2), _n(7.5, 60, 0.5, 2), _n(8, 69, 1, 2), _n(9, 60, 1, 2),
+			_na(10, 48, 1.5, 0), _n(11.5, 55, 0.5, 3), _n(12, 64, 1, 0), _n(13, 55, 1, 3),
+			_n(14, 48, 1.5, 0), _n(15.5, 55, 0.5, 3), _n(16, 64, 1, 0), _n(17, 55, 1, 3),
+			_na(18, 48, 1.5, 0), _n(18, 60, 1.5, 2), _n(19.5, 55, 0.5, 3), _n(20, 64, 1, 0),
+			_n(21, 55, 1, 3),
+			_n(22, 48, 1.5, 0), _n(23.5, 55, 0.5, 3), _n(24, 64, 1, 0), _n(25, 55, 1, 3),
+			_na(26, 53, 1.5, 2), _n(27.5, 60, 0.5, 2), _n(28, 69, 1, 2), _n(29, 60, 1, 2),
+			_na(30, 53, 1.5, 2), _n(30, 65, 1.5, 0), _n(31.5, 60, 0.5, 2), _n(32, 65, 1, 0),
+			_n(33, 60, 1, 2),
+		],
+		"drum_kit": [
+			_na(2, 36, 1, 0), _n(3, 42, 0.5, 2), _n(3.5, 42, 0.5, 2), _n(4, 38, 1, 1),
+			_n(5, 42, 1, 2),
+			_n(6, 36, 1, 0), _n(7, 42, 1, 2), _n(8, 38, 1, 1), _n(9, 49, 1, 3),
+			_na(10, 36, 1, 0), _n(11, 42, 0.5, 2), _n(11.5, 42, 0.5, 2), _n(12, 38, 1, 1),
+			_n(13, 42, 1, 2),
+			_n(14, 36, 1, 0), _n(15, 42, 1, 2), _n(16, 38, 0.5, 1), _n(16.5, 38, 0.5, 1),
+			_n(17, 49, 1, 3),
+			_na(18, 36, 1, 0), _n(19, 38, 1, 1), _n(20, 36, 1, 0), _n(21, 38, 1, 1),
+			_n(22, 36, 1, 0), _n(23, 42, 0.5, 2), _n(23.5, 42, 0.5, 2), _n(24, 38, 1, 1),
+			_n(25, 42, 1, 2),
+			_na(26, 36, 1, 0), _n(27, 38, 1, 1), _n(28, 36, 1, 0), _n(29, 38, 0.5, 1),
+			_n(29.5, 38, 0.5, 1),
+			_na(30, 49, 1, 3), _n(31, 38, 1, 1), _n(32, 36, 2, 0),
+		],
+	}
+
+# 15. 十面埋伏
+func _build_ambush() -> Dictionary:
+	return {
+		"pipa": [
+			_na(2, 64, 0.5, 0), _n(2, 76, 0.5, 2), _n(2.5, 64, 0.5, 1), _n(3, 64, 0.5, 2),
+			_n(3.5, 64, 0.5, 3), _n(4, 64, 0.25, 0), _n(4.25, 64, 0.25, 1), _n(4.5, 64, 0.25, 2),
+			_n(4.75, 64, 0.25, 3), _n(5, 64, 1, 0),
+			_n(6, 66, 1.5, 1), _n(7.5, 62, 1.5, 2), _n(9, 64, 1, 3),
+			_na(10, 61, 2, 2), _n(12, 57, 0.5, 3), _n(12.5, 56, 0.25, 0), _n(12.75, 57, 0.25, 1),
+			_n(13, 61, 1, 2),
+			_n(14, 57, 0.5, 3), _n(14.5, 56, 0.25, 0), _n(14.75, 57, 0.25, 1), _n(15, 61, 1, 2),
+			_n(16, 64, 0.5, 3), _n(16.5, 62, 0.5, 0), _n(17, 61, 1, 1),
+			_na(18, 62, 0.5, 0), _n(18, 74, 0.5, 2), _n(18.5, 64, 0.5, 1), _n(19, 66, 1, 2),
+			_n(20, 59, 0.5, 3), _n(20.5, 62, 0.5, 0), _n(21, 57, 0.5, 1), _n(21.5, 59, 0.5, 2),
+			_n(22, 62, 1, 1), _n(23, 59, 0.5, 2), _n(23.5, 57, 0.25, 3), _n(23.75, 59, 0.25, 0),
+			_n(24, 67, 1, 1), _n(25, 69, 0.5, 2), _n(25.5, 71, 0.5, 3),
+			_na(26, 67, 1, 2), _n(27, 67, 0.5, 3), _n(27.5, 69, 0.25, 0), _n(27.75, 71, 0.25, 1),
+			_n(28, 69, 1, 2), _n(29, 69, 0.5, 3), _n(29.5, 71, 0.5, 0),
+			_na(30, 74, 0.75, 3), _n(30, 62, 0.75, 1), _n(30.75, 78, 0.25, 0), _n(31, 76, 0.75, 1),
+			_n(31.75, 78, 0.25, 2), _n(32, 74, 2, 3),
+		],
+		"guzheng": [
+			_na(2, 52, 1, 2), _n(2, 64, 1, 0), _n(3, 59, 0.5, 1), _n(3.5, 64, 0.5, 0),
+			_n(4, 59, 0.5, 1), _n(4.5, 64, 0.5, 0), _n(5, 52, 1, 2),
+			_n(6, 50, 1, 1), _n(7, 57, 0.5, 0), _n(7.5, 66, 0.5, 1), _n(8, 57, 0.5, 0),
+			_n(8.5, 66, 0.5, 1), _n(9, 50, 1, 1),
+			_na(10, 49, 1, 0), _n(11, 56, 0.5, 0), _n(11.5, 61, 0.5, 2), _n(12, 56, 0.5, 0),
+			_n(12.5, 61, 0.5, 2), _n(13, 49, 1, 0),
+			_n(14, 49, 1, 0), _n(15, 56, 0.5, 0), _n(15.5, 61, 0.5, 2), _n(16, 56, 0.5, 0),
+			_n(16.5, 61, 0.5, 2), _n(17, 49, 1, 0),
+			_na(18, 50, 1, 1), _n(18, 62, 1, 3), _n(19, 57, 0.5, 0), _n(19.5, 62, 0.5, 3),
+			_n(20, 57, 0.5, 0), _n(20.5, 62, 0.5, 3), _n(21, 50, 1, 1),
+			_n(22, 55, 1, 3), _n(23, 62, 0.5, 3), _n(23.5, 67, 0.5, 1), _n(24, 62, 0.5, 3),
+			_n(24.5, 67, 0.5, 1), _n(25, 55, 1, 3),
+			_na(26, 57, 1, 0), _n(27, 64, 0.5, 0), _n(27.5, 69, 0.5, 2), _n(28, 64, 0.5, 0),
+			_n(28.5, 69, 0.5, 2), _n(29, 57, 1, 0),
+			_na(30, 50, 1, 1), _n(30, 62, 1, 3), _n(31, 57, 0.5, 0), _n(31.5, 62, 0.5, 3),
+			_n(32, 57, 0.5, 0), _n(32.5, 62, 0.5, 3), _n(33, 50, 1, 1),
+		],
+		"erhu": [
+			_na(2, 64, 2, 0), _n(2, 76, 2, 2), _n(4, 71, 2, 3),
+			_n(6, 69, 1, 2), _n(7, 66, 1, 1), _n(8, 62, 1, 3), _n(9, 64, 1, 0),
+			_na(10, 68, 2, 2), _n(12, 61, 2, 2),
+			_n(14, 68, 1, 2), _n(15, 61, 1, 2), _n(16, 64, 1, 0), _n(17, 61, 1, 2),
+			_na(18, 66, 1, 1), _n(18, 78, 1, 3), _n(19, 69, 1, 2), _n(20, 62, 2, 3),
+			_n(22, 67, 2, 1), _n(24, 71, 1, 3), _n(25, 69, 1, 2),
+			_na(26, 69, 1, 2), _n(27, 71, 1, 3), _n(28, 73, 2, 0),
+			_na(30, 69, 1, 2), _n(30, 81, 1, 0), _n(31, 66, 1, 1), _n(32, 62, 2, 3),
+		],
+		"snare_drum": [
+			_na(2, 38, 0.5, 0), _n(2.5, 38, 0.5, 1), _n(3, 38, 0.5, 2), _n(3.5, 38, 0.5, 3),
+			_n(4, 41, 2, 0),
+			_n(6, 40, 1, 1), _n(7, 39, 0.5, 2), _n(7.5, 38, 0.5, 3), _n(8, 40, 1, 0),
+			_n(9, 38, 1, 1),
+			_na(10, 41, 2, 2), _n(12, 39, 0.5, 3), _n(12.5, 38, 0.5, 0), _n(13, 40, 1, 1),
+			_n(14, 38, 1, 3), _n(15, 40, 1, 0), _n(16, 39, 0.5, 1), _n(16.5, 38, 0.5, 2),
+			_n(17, 40, 1, 3),
+			_na(18, 38, 0.5, 0), _n(18.5, 39, 0.5, 1), _n(19, 38, 1, 2), _n(20, 41, 2, 3),
+			_n(22, 40, 1, 1), _n(23, 38, 0.5, 2), _n(23.5, 38, 0.5, 3), _n(24, 40, 1, 0),
+			_n(25, 39, 1, 1),
+			_na(26, 41, 2, 2), _n(28, 38, 0.5, 3), _n(28.5, 38, 0.5, 0), _n(29, 40, 1, 1),
+			_na(30, 40, 1, 3), _n(31, 39, 1, 0), _n(32, 41, 2, 1),
+		],
+	}
+
+# 16. 野蜂飞舞
+func _build_bumblebee() -> Dictionary:
+	return {
+		"violin": [
+			_na(2, 76, 0.25, 3), _n(2.25, 75, 0.25, 2), _n(2.5, 74, 0.25, 1), _n(2.75, 73, 0.25, 0),
+			_n(3, 72, 0.25, 3), _n(3.25, 77, 0.25, 2), _n(3.5, 76, 0.25, 1), _n(3.75, 75, 0.25, 0),
+			_n(4, 76, 0.25, 3), _n(4.25, 75, 0.25, 2), _n(4.5, 74, 0.25, 1), _n(4.75, 73, 0.25, 0),
+			_n(5, 72, 0.25, 3), _n(5.25, 73, 0.25, 2), _n(5.5, 74, 0.25, 1), _n(5.75, 75, 0.25, 0),
+			_n(6, 76, 0.25, 3), _n(6.25, 75, 0.25, 2), _n(6.5, 74, 0.25, 1), _n(6.75, 73, 0.25, 0),
+			_n(7, 72, 0.25, 3), _n(7.25, 77, 0.25, 2), _n(7.5, 76, 0.25, 1), _n(7.75, 75, 0.25, 0),
+			_n(8, 76, 0.25, 3), _n(8.25, 75, 0.25, 2), _n(8.5, 74, 0.25, 1), _n(8.75, 73, 0.25, 0),
+			_n(9, 72, 0.25, 3), _n(9.25, 73, 0.25, 2), _n(9.5, 74, 0.25, 1), _n(9.75, 75, 0.25, 0),
+			_na(10, 81, 0.25, 3), _n(10.25, 80, 0.25, 2), _n(10.5, 79, 0.25, 1), _n(10.75, 78, 0.25, 0),
+			_n(11, 77, 0.25, 3), _n(11.25, 82, 0.25, 2), _n(11.5, 81, 0.25, 1), _n(11.75, 80, 0.25, 0),
+			_n(12, 81, 0.25, 3), _n(12.25, 80, 0.25, 2), _n(12.5, 79, 0.25, 1), _n(12.75, 78, 0.25, 0),
+			_n(13, 77, 0.25, 3), _n(13.25, 78, 0.25, 2), _n(13.5, 79, 0.25, 1), _n(13.75, 80, 0.25, 0),
+			_n(14, 81, 0.25, 3), _n(14.25, 80, 0.25, 2), _n(14.5, 79, 0.25, 1), _n(14.75, 78, 0.25, 0),
+			_n(15, 77, 0.25, 3), _n(15.25, 82, 0.25, 2), _n(15.5, 81, 0.25, 1), _n(15.75, 80, 0.25, 0),
+			_n(16, 81, 0.25, 3), _n(16.25, 80, 0.25, 2), _n(16.5, 79, 0.25, 1), _n(16.75, 78, 0.25, 0),
+			_n(17, 77, 0.25, 3), _n(17.25, 78, 0.25, 2), _n(17.5, 79, 0.25, 1), _n(17.75, 80, 0.25, 0),
+			_na(18, 78, 0.25, 3), _n(18.25, 77, 0.25, 2), _n(18.5, 76, 0.25, 1), _n(18.75, 75, 0.25, 0),
+			_n(19, 74, 0.25, 3), _n(19.25, 79, 0.25, 2), _n(19.5, 78, 0.25, 1), _n(19.75, 77, 0.25, 0),
+			_n(20, 78, 0.25, 3), _n(20.25, 77, 0.25, 2), _n(20.5, 76, 0.25, 1), _n(20.75, 75, 0.25, 0),
+			_n(21, 74, 0.25, 3), _n(21.25, 75, 0.25, 2), _n(21.5, 76, 0.25, 1), _n(21.75, 77, 0.25, 0),
+			_n(22, 83, 0.25, 3), _n(22.25, 82, 0.25, 2), _n(22.5, 81, 0.25, 1), _n(22.75, 80, 0.25, 0),
+			_n(23, 79, 0.25, 3), _n(23.25, 84, 0.25, 2), _n(23.5, 83, 0.25, 1), _n(23.75, 82, 0.25, 0),
+			_n(24, 83, 0.25, 3), _n(24.25, 82, 0.25, 2), _n(24.5, 81, 0.25, 1), _n(24.75, 80, 0.25, 0),
+			_n(25, 79, 0.25, 3), _n(25.25, 80, 0.25, 2), _n(25.5, 81, 0.25, 1), _n(25.75, 82, 0.25, 0),
+			_na(26, 76, 0.25, 3), _n(26.25, 75, 0.25, 2), _n(26.5, 74, 0.25, 1), _n(26.75, 73, 0.25, 0),
+			_n(27, 72, 0.25, 3), _n(27.25, 77, 0.25, 2), _n(27.5, 76, 0.25, 1), _n(27.75, 75, 0.25, 0),
+			_n(28, 76, 0.25, 3), _n(28.25, 75, 0.25, 2), _n(28.5, 74, 0.25, 1), _n(28.75, 73, 0.25, 0),
+			_n(29, 72, 0.25, 3), _n(29.25, 73, 0.25, 2), _n(29.5, 74, 0.25, 1), _n(29.75, 75, 0.25, 0),
+			_na(30, 81, 0.5, 3), _n(30, 69, 0.5, 1), _n(30.5, 80, 0.5, 2), _n(31, 79, 0.5, 1),
+			_n(31.5, 78, 0.5, 0), _n(32, 77, 0.5, 3), _n(32.5, 76, 0.5, 2), _n(33, 81, 1, 1),
+		],
+		"flute": [
+			_na(2, 76, 1, 2), _n(2, 83, 1, 0), _n(3, 72, 1, 0), _n(4, 76, 1, 2),
+			_n(5, 72, 1, 0),
+			_n(6, 81, 0.5, 0), _n(6.5, 80, 0.5, 0), _n(7, 79, 0.5, 3), _n(7.5, 78, 0.5, 3),
+			_n(8, 77, 0.5, 2), _n(8.5, 78, 0.5, 3), _n(9, 79, 0.5, 3), _n(9.5, 80, 0.5, 0),
+			_na(10, 81, 1, 0), _n(11, 77, 1, 2), _n(12, 81, 1, 0), _n(13, 77, 1, 2),
+			_n(14, 74, 0.5, 1), _n(14.5, 73, 0.5, 0), _n(15, 72, 0.5, 0), _n(15.5, 71, 0.5, 3),
+			_n(16, 70, 0.5, 3), _n(16.5, 71, 0.5, 3), _n(17, 72, 0.5, 0), _n(17.5, 73, 0.5, 0),
+			_na(18, 78, 1, 3), _n(18, 66, 1, 1), _n(19, 74, 1, 1), _n(20, 78, 1, 3),
+			_n(21, 74, 1, 1),
+			_n(22, 76, 0.5, 2), _n(22.5, 75, 0.5, 1), _n(23, 74, 0.5, 1), _n(23.5, 73, 0.5, 0),
+			_n(24, 72, 0.5, 0), _n(24.5, 73, 0.5, 0), _n(25, 74, 0.5, 1), _n(25.5, 75, 0.5, 1),
+			_na(26, 76, 1, 2), _n(27, 72, 1, 0), _n(28, 76, 1, 2), _n(29, 72, 1, 0),
+			_na(30, 81, 1, 0), _n(30, 69, 1, 2), _n(31, 79, 1, 3), _n(32, 76, 1, 2),
+			_n(33, 81, 1, 0),
+		],
+		"saxophone": [
+			_na(2, 57, 1.5, 0), _n(2, 69, 1.5, 2), _n(3.5, 60, 0.5, 2), _n(4, 64, 1, 0),
+			_n(5, 60, 1, 2),
+			_n(6, 57, 1.5, 0), _n(7.5, 60, 0.5, 2), _n(8, 64, 1, 0), _n(9, 60, 1, 2),
+			_na(10, 62, 1.5, 3), _n(11.5, 65, 0.5, 0), _n(12, 69, 1, 2), _n(13, 65, 1, 0),
+			_n(14, 62, 1.5, 3), _n(15.5, 65, 0.5, 0), _n(16, 69, 1, 2), _n(17, 65, 1, 0),
+			_na(18, 59, 1.5, 1), _n(18, 71, 1.5, 3), _n(19.5, 62, 0.5, 3), _n(20, 66, 1, 1),
+			_n(21, 62, 1, 3),
+			_n(22, 52, 1.5, 2), _n(23.5, 68, 0.5, 2), _n(24, 59, 1, 1), _n(25, 68, 1, 2),
+			_na(26, 57, 1.5, 0), _n(27.5, 60, 0.5, 2), _n(28, 64, 1, 0), _n(29, 60, 1, 2),
+			_na(30, 57, 1.5, 0), _n(30, 69, 1.5, 2), _n(31.5, 60, 0.5, 2), _n(32, 64, 1, 0),
+			_n(33, 60, 1, 2),
+		],
+		"marimba": [
+			_na(2, 57, 0.5, 0), _n(2, 69, 0.5, 2), _n(2.5, 60, 0.5, 2), _n(3, 64, 0.5, 0),
+			_n(3.5, 60, 0.5, 2), _n(4, 57, 0.5, 0), _n(4.5, 60, 0.5, 2), _n(5, 64, 0.5, 0),
+			_n(5.5, 60, 0.5, 2),
+			_n(6, 57, 0.5, 0), _n(6.5, 60, 0.5, 2), _n(7, 64, 0.5, 0), _n(7.5, 60, 0.5, 2),
+			_n(8, 57, 0.5, 0), _n(8.5, 60, 0.5, 2), _n(9, 64, 0.5, 0), _n(9.5, 60, 0.5, 2),
+			_na(10, 62, 0.5, 3), _n(10.5, 65, 0.5, 0), _n(11, 69, 0.5, 2), _n(11.5, 65, 0.5, 0),
+			_n(12, 62, 0.5, 3), _n(12.5, 65, 0.5, 0), _n(13, 69, 0.5, 2), _n(13.5, 65, 0.5, 0),
+			_n(14, 62, 0.5, 3), _n(14.5, 65, 0.5, 0), _n(15, 69, 0.5, 2), _n(15.5, 65, 0.5, 0),
+			_n(16, 62, 0.5, 3), _n(16.5, 65, 0.5, 0), _n(17, 69, 0.5, 2), _n(17.5, 65, 0.5, 0),
+			_na(18, 59, 0.5, 1), _n(18, 71, 0.5, 3), _n(18.5, 62, 0.5, 3), _n(19, 66, 0.5, 1),
+			_n(19.5, 62, 0.5, 3), _n(20, 59, 0.5, 1), _n(20.5, 62, 0.5, 3), _n(21, 66, 0.5, 1),
+			_n(21.5, 62, 0.5, 3),
+			_n(22, 52, 0.5, 2), _n(22.5, 68, 0.5, 2), _n(23, 59, 0.5, 1), _n(23.5, 68, 0.5, 2),
+			_n(24, 52, 0.5, 2), _n(24.5, 68, 0.5, 2), _n(25, 59, 0.5, 1), _n(25.5, 68, 0.5, 2),
+			_na(26, 57, 0.5, 0), _n(26.5, 60, 0.5, 2), _n(27, 64, 0.5, 0), _n(27.5, 60, 0.5, 2),
+			_n(28, 57, 0.5, 0), _n(28.5, 60, 0.5, 2), _n(29, 64, 0.5, 0), _n(29.5, 60, 0.5, 2),
+			_na(30, 57, 0.5, 0), _n(30, 69, 0.5, 2), _n(30.5, 60, 0.5, 2), _n(31, 64, 0.5, 0),
+			_n(31.5, 60, 0.5, 2), _n(32, 57, 0.5, 0), _n(32.5, 60, 0.5, 2), _n(33, 64, 0.5, 0),
+			_n(33.5, 60, 0.5, 2),
+		],
+		"piano": [
+			_na(2, 57, 1, 0), _n(2, 69, 1, 2), _n(3, 64, 1, 0), _n(4, 57, 1, 0),
+			_n(5, 64, 1, 0),
+			_n(6, 57, 1, 0), _n(7, 64, 1, 0), _n(8, 57, 1, 0), _n(9, 64, 1, 0),
+			_na(10, 62, 1, 3), _n(11, 69, 1, 2), _n(12, 62, 1, 3), _n(13, 69, 1, 2),
+			_n(14, 62, 1, 3), _n(15, 69, 1, 2), _n(16, 62, 1, 3), _n(17, 69, 1, 2),
+			_na(18, 59, 1, 1), _n(18, 71, 1, 3), _n(19, 66, 1, 1), _n(20, 59, 1, 1),
+			_n(21, 66, 1, 1),
+			_n(22, 52, 1, 2), _n(23, 59, 1, 1), _n(24, 52, 1, 2), _n(25, 59, 1, 1),
+			_na(26, 57, 1, 0), _n(27, 64, 1, 0), _n(28, 57, 1, 0), _n(29, 64, 1, 0),
+			_na(30, 57, 1, 0), _n(30, 69, 1, 2), _n(31, 64, 1, 0), _n(32, 57, 1, 0),
+			_n(33, 64, 1, 0),
+		],
+	}
 
 func get_score(level_id: String, inst: String) -> Array:
 	var piece: Dictionary = piece_scores.get(level_id, {})

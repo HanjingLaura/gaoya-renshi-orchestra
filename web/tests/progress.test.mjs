@@ -1,7 +1,12 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { storage } from '../js/storage.js';
-import { HIT_EFFECTS, PERFORMANCE_THEMES, STAGE_AURAS, isPartPlayable, isPieceUnlocked, PIECES, TASKS } from '../js/data.js';
+import { audio } from '../js/audio.js';
+import {
+  AVATAR_OPTIONS, BACK_ORNAMENTS, CONDUCTOR_SKINS, INSTRUMENTS, STAGE_PODIUMS,
+  getBackById, getPodiumById, getSkinById, noteNotation,
+  HIT_EFFECTS, PERFORMANCE_THEMES, STAGE_AURAS, isPartPlayable, isPieceUnlocked, PIECES, TASKS,
+} from '../js/data.js';
 
 const key = 'penguin_orchestra_accounts_v2';
 let files;
@@ -138,4 +143,129 @@ test('stage customization buys hit FX, themes, and auras and migrates legacy cos
   assert.equal(loaded.equippedAura, 'aura_staff');
   assert.ok(loaded.ownedThemes.includes('theme_classic'));
   assert.ok(loaded.ownedAuras.includes('aura_none'));
+});
+
+test('both concert paths start independently, with 16 pieces and 59 aligned parts', () => {
+  const user = storage.enterGuest();
+  assert.equal(PIECES.length, 16);
+  assert.equal(PIECES.reduce((sum, p) => sum + p.instruments.length, 0), 59);
+  assert.deepEqual(PIECES.filter(p => isPieceUnlocked(user, p)).map(p => p.id), ['twinkle', 'clouds']);
+  assert.equal(Object.keys(INSTRUMENTS).length, 16);
+  assert.deepEqual(AVATAR_OPTIONS.map(a => a.id).sort(), Object.keys(INSTRUMENTS).sort());
+  for (const piece of PIECES) {
+    let chords = 0;
+    for (const inst of piece.instruments) {
+      assert.ok(INSTRUMENTS[inst]);
+      const notes = piece.tracks[inst];
+      assert.equal(notes[0].beat, 2);
+      assert.equal(Math.max(...notes.map(n => n.beat + n.dur)), piece.totalBeats);
+      if (piece.number < 12) continue;
+      assert.ok(notes.some(n => n.accent));
+      for (const [i, note] of notes.entries()) {
+        assert.equal(note.notation, noteNotation(note.dur));
+        assert.ok(note.freq > 0);
+        if (notes[i - 1]?.beat === note.beat) {
+          assert.notEqual(notes[i - 1].lane, note.lane);
+          assert.notEqual(notes[i - 2]?.beat, note.beat);
+          chords++;
+        }
+      }
+    }
+    if (piece.number >= 12) assert.ok(chords > 0);
+  }
+});
+
+test('legacy profiles keep purchases, reject unknown items and equip each catalog without double charging', () => {
+  files.set(key, JSON.stringify({ old: {
+    username: 'old', coins: 200, ownedSkins: ['bad', 'skin_guofeng', 'skin_guofeng'],
+    equippedSkin: 'skin_royal_gold', ownedBacks: null, partMasterCleared: [],
+  } }));
+  const { user } = storage.login({ username: 'old', password: '' });
+  assert.deepEqual(user.ownedSkins, ['skin_classic', 'skin_guofeng']);
+  assert.deepEqual(user.partMasterCleared, {});
+  for (const [name, catalog, lookup, prices] of [
+    ['Skin', CONDUCTOR_SKINS, getSkinById, [0, 60, 85, 110, 140, 170]],
+    ['Back', BACK_ORNAMENTS, getBackById, [0, 50, 90, 110, 140]],
+    ['Podium', STAGE_PODIUMS, getPodiumById, [0, 65, 95, 125]],
+  ]) {
+    assert.deepEqual(catalog.map(item => item.price), prices);
+    const [free, item] = catalog;
+    const field = 'equipped' + name;
+    const buy = storage['buy' + name];
+    const equip = storage['equip' + name];
+    assert.equal(user[field], free.id);
+    assert.equal(lookup(item.id), item);
+    assert.equal(lookup('bad'), free);
+    assert.equal(equip(user, item.id), false);
+    assert.equal(buy(user, 'bad').ok, false);
+    assert.equal(buy(user, { ...item, price: 0 }).ok, true);
+    assert.equal(user[field], item.id);
+    assert.equal(equip(user, free.id), true);
+    assert.equal(buy(user, item.id).alreadyOwned, true);
+    assert.equal(storage.getCurrentUser()[field], item.id);
+  }
+  assert.equal(user.coins, 25);
+  assert.equal(storage.buyPodium(user, STAGE_PODIUMS[3]).ok, false);
+  assert.equal(storage.getCurrentUser().hasCustomizedStage, true);
+});
+
+test('practice gives ten coins only, master multiplies base coins and grants the first clear once', () => {
+  const user = storage.enterGuest();
+  const result = { passed: true, stars: 2, accuracy: 80, score: 2000, maxCombo: 20, coinsEarned: 45 };
+  const play = (mode, overrides) => storage.recordPerformance(user, 'clouds', 'guzheng', { ...result, ...overrides }, mode);
+  const initial = structuredClone(user);
+  assert.equal(play('practice', { accuracy: 59 }).passed, false);
+  assert.equal(play('practice', { accuracy: 60 }).passed, true);
+  assert.deepEqual(storage.getCurrentUser(), { ...initial, coins: 100 });
+  assert.equal(isPieceUnlocked(user, PIECES[12]), false);
+  assert.equal(play('master', { passed: false, accuracy: 40, coinsEarned: 5 }).coinsEarned, 8);
+  assert.deepEqual(user.partMasterCleared, {});
+  assert.equal(play('master').coinsEarned, 88);
+  assert.equal(play('master').coinsEarned, 68);
+  assert.equal(isPartPlayable(user, PIECES[11], 'flute'), true);
+  assert.equal(isPieceUnlocked(user, PIECES[12]), true);
+  assert.equal(isPieceUnlocked(user, PIECES[1]), false);
+  assert.equal(isPieceUnlocked(user, PIECES[13]), false);
+  assert.equal(play('practice', { score: 9000, stars: 3 }).coinsEarned, 10);
+  const saved = storage.getCurrentUser();
+  assert.equal(saved.playsPassed, 2);
+  assert.deepEqual(saved.partMasterCleared, { 'clouds:guzheng': true });
+  assert.equal(saved.progress.clouds.parts.guzheng.bestScore, 2000);
+  assert.equal(saved.progress.clouds.parts.guzheng.stars, 2);
+  assert.equal(play().playMode, 'normal');
+});
+
+test('live solo cancels queued notes, releases sounding voices and preserves the loop clock', async () => {
+  const mixer = new audio.constructor();
+  mixer.ctx = { currentTime: 0 };
+  mixer.ensureContext = () => mixer.ctx;
+  mixer.preloadInstruments = async () => {};
+  const log = [];
+  mixer.playNote = (inst, note, dur, volume, at, nodes) => {
+    log.push([inst, at]);
+    nodes.add({ stop: () => log.push(['cancel', inst]) });
+    return { stop: fade => log.push(['fade', inst, fade]) };
+  };
+  const piece = { id: 'test', bpm: 120, totalBeats: 4, tracks: {
+    flute: [{ beat: 2, dur: 1 }], erhu: [{ beat: 2, dur: 1 }],
+  } };
+  try {
+    mixer.playEnsemble(piece, ['flute', 'erhu'], null, null, { loop: true });
+    await Promise.resolve();
+    const token = mixer.ensembleToken;
+    mixer.setEnsembleSolo('flute');
+    assert.deepEqual(log.at(-1), ['cancel', 'erhu']);
+    mixer.setEnsembleSolo('flute');
+    assert.deepEqual(log.at(-1), ['erhu', 0.08]);
+    mixer.ctx.currentTime = 0.1;
+    mixer.setEnsemblePartMuted('flute', true);
+    assert.deepEqual(log.at(-1), ['fade', 'flute', 0.06]);
+    assert.equal(mixer.ensembleToken, token);
+    mixer.playEnsemble(piece, ['flute', 'erhu']);
+    assert.equal(mixer.isEnsemblePartMuted('flute'), true);
+    mixer.playEnsemble({ ...piece, id: 'next' }, ['flute', 'erhu']);
+    assert.equal(mixer.isEnsemblePartMuted('flute'), false);
+  } finally {
+    mixer.stopEnsemble();
+  }
 });

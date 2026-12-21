@@ -1,16 +1,15 @@
 extends Node
 
 # Real multi-sampled orchestral audio engine for Godot 4 powered by FluidR3_GM SoundFont samples!
-# All 10 instruments (flute, clarinet, oboe, violin, cello, french_horn, trombone, piano,
-# drum_kit, snare_drum) use authentic acoustic instrument recordings from FluidR3_GM (CC BY 3.0).
-# - Real-time playback: 36-voice native AudioStreamPlayer pool with orchestral stereo seating,
+# 16 playable instruments, including koto, fiddle and shamisen as guofeng stand-ins.
+# - Real-time playback: 48-voice native AudioStreamPlayer pool with orchestral stereo seating,
 #   duration-accurate articulation envelopes, and warm wooden concert-hall Master reverb.
 # - Offline WAV renderer: mixes the EXACT same FluidR3_GM samples with stereo Schroeder hall reverb
 #   for listening samples (single-part solo & full aligned ensemble).
 
 const SAMPLE_ROOT := "res://assets/audio/samples"
 const EXPORT_RATE := 24000.0
-const VOICE_POOL_SIZE := 36
+const VOICE_POOL_SIZE := 48
 
 # Sample cache:
 # _streams[inst][midi] -> AudioStreamWAV
@@ -28,6 +27,9 @@ var _master_volume: float = 0.85
 var _next_voice_token: int = 1
 
 # Background aligned ensemble sequencer (Start screen, Stage screen, Completed Piece celebration)
+var _seq_muted_parts: Dictionary = {}
+var _seq_level_id := ""
+var _seq_parts: Array = []
 var _seq_active: bool = false
 var _seq_bpm: float = 104.0
 var _seq_time: float = 0.0
@@ -99,18 +101,19 @@ func _setup_audio_buses() -> void:
 				has_lim = true
 		if not has_eq:
 			var eq := AudioEffectEQ6.new()
-			eq.set_band_gain_db(2, 0.8)   # 320 Hz warm wooden body
-			eq.set_band_gain_db(4, -1.0)  # 3.2 kHz soften edge
-			eq.set_band_gain_db(5, -2.5)  # 10 kHz soften SoundFont glassiness
+			eq.set_band_gain_db(1, 0.6)
+			eq.set_band_gain_db(2, 1.4)   # 320 Hz warm wooden body
+			eq.set_band_gain_db(4, -1.2)  # 3.2 kHz soften edge
+			eq.set_band_gain_db(5, -2.6)  # 10 kHz soften SoundFont glassiness
 			AudioServer.add_bus_effect(master_idx, eq)
 		if not has_rev:
 			var rev := AudioEffectReverb.new()
-			rev.room_size = 0.20
-			rev.damping = 0.72
-			rev.spread = 0.48
-			rev.hipass = 0.16
-			rev.dry = 0.99
-			rev.wet = 0.08
+			rev.room_size = 0.28
+			rev.damping = 0.68
+			rev.spread = 0.56
+			rev.hipass = 0.15
+			rev.dry = 0.96
+			rev.wet = 0.12
 			AudioServer.add_bus_effect(master_idx, rev)
 		if not has_lim:
 			var lim := AudioEffectLimiter.new()
@@ -178,9 +181,9 @@ func _init_voice_pool() -> void:
 
 func _instrument_bus(inst: String) -> String:
 	match inst:
-		"violin", "piano", "flute":
+		"violin", "piano", "flute", "guzheng", "marimba":
 			return "OrchLeft"
-		"cello", "french_horn", "trombone":
+		"cello", "french_horn", "trombone", "pipa", "trumpet":
 			return "OrchRight"
 		_:
 			return "OrchCenter"
@@ -196,6 +199,12 @@ func _instrument_pan(inst: String) -> float:
 		"drum_kit": return 0.0
 		"french_horn": return 0.24
 		"cello": return 0.28
+		"guzheng": return -0.26
+		"erhu": return -0.08
+		"pipa": return 0.16
+		"saxophone": return -0.12
+		"trumpet": return 0.22
+		"marimba": return -0.14
 		"trombone": return 0.32
 		_: return 0.0
 
@@ -208,10 +217,27 @@ func _instrument_gain_scale(inst: String) -> float:
 		"cello": return 1.04
 		"french_horn": return 0.94
 		"trombone": return 0.92
+		"guzheng": return 0.96
+		"erhu": return 0.94
+		"pipa": return 0.92
+		"saxophone": return 0.90
+		"trumpet": return 0.86
+		"marimba": return 0.96
 		"piano": return 1.04
 		"drum_kit": return 0.86
 		"snare_drum": return 0.84
 		_: return 0.95
+
+# Attack and release in seconds, shared by playback and offline export.
+func _envelope(inst: String) -> Vector2:
+	match inst:
+		"violin", "cello", "erhu": return Vector2(0.020, 0.24)
+		"piano": return Vector2(0.005, 0.58)
+		"guzheng": return Vector2(0.004, 0.72)
+		"marimba": return Vector2(0.003, 0.48)
+		"pipa": return Vector2(0.003, 0.28)
+		"drum_kit", "snare_drum", "ui_fx": return Vector2(0.0, 0.22)
+		_: return Vector2(0.012, 0.18)
 
 func _find_nearest_midi(inst: String, midi: int) -> int:
 	if not _inst_midis.has(inst):
@@ -356,7 +382,7 @@ func play_note(inst: String, midi: int, duration: float, volume: float = 0.60, f
 
 	var lin_gain := clampf(volume * _instrument_gain_scale(inst), 0.01, 1.35)
 	var db := linear_to_db(lin_gain)
-	p.volume_db = db if is_perc else (db - 18.0)
+	p.volume_db = db if is_perc else -80.0
 
 	var token := _next_voice_token
 	_next_voice_token += 1
@@ -364,16 +390,9 @@ func play_note(inst: String, midi: int, duration: float, volume: float = 0.60, f
 	v["active"] = true
 	v["elapsed"] = 0.0
 	v["dur"] = maxf(0.10, duration)
-	if inst == "piano":
-		v["release"] = 0.42
-	elif inst == "violin" or inst == "cello":
-		v["release"] = 0.20
-	elif inst == "french_horn" or inst == "trombone":
-		v["release"] = 0.18
-	elif is_perc:
-		v["release"] = 0.22
-	else:
-		v["release"] = 0.15
+	var envelope := _envelope(inst)
+	v["attack"] = envelope.x
+	v["release"] = envelope.y
 	v["base_db"] = db
 	v["is_perc"] = is_perc and not (inst == "snare_drum" and midi == 41)
 	v["inst"] = inst
@@ -386,10 +405,16 @@ func stop_voice(token: int, fade_sec: float = 0.08) -> void:
 		return
 	for v in _pool:
 		if bool(v["active"]) and int(v["token"]) == token:
-			v["is_perc"] = false
-			v["dur"] = float(v["elapsed"])
-			v["release"] = maxf(0.02, fade_sec)
+			_release_voice(v, fade_sec)
 			return
+
+func _release_voice(voice: Dictionary, fade_sec: float) -> void:
+	voice["preview"] = false
+	voice["is_perc"] = false
+	voice["attack"] = 0.0
+	voice["dur"] = voice["elapsed"]
+	voice["release"] = maxf(0.02, fade_sec)
+	voice["base_db"] = (voice["player"] as AudioStreamPlayer).volume_db
 
 func play_ui_chime(bright: bool = true) -> void:
 	play_note("piano", 76 if bright else 69, 0.18, 0.16)
@@ -403,8 +428,40 @@ func play_miss_thud() -> void:
 	play_note("ui_fx", 77, 0.13, 0.18)
 
 # Aligned multi-instrument ensemble sequencer: all instruments share tempo, start beat, and length!
+func set_ensemble_part_muted(inst: String, muted: bool) -> void:
+	if not muted:
+		_seq_muted_parts.erase(inst)
+		return
+	_seq_muted_parts[inst] = true
+	for voice in _pool:
+		if voice["active"] and voice.get("preview", false) and voice["inst"] == inst:
+			_release_voice(voice, 0.06)
+
+func is_ensemble_part_muted(inst: String) -> bool:
+	return _seq_muted_parts.has(inst)
+
+func clear_ensemble_mute_state() -> void:
+	_seq_muted_parts.clear()
+
+func set_ensemble_solo(inst: String) -> void:
+	if inst.is_empty():
+		clear_ensemble_mute_state()
+		return
+	if not inst in _seq_parts:
+		return
+	var active := _seq_parts.filter(func(part): return not is_ensemble_part_muted(part))
+	if active == [inst]:
+		clear_ensemble_mute_state()
+		return
+	for part in _seq_parts:
+		set_ensemble_part_muted(part, part != inst)
+
 func start_ensemble_preview(level_id: String, bpm: float, active_instruments: Array, gain: float = 0.56) -> void:
 	stop_ensemble_preview()
+	if level_id != _seq_level_id:
+		clear_ensemble_mute_state()
+	_seq_level_id = level_id
+	_seq_parts = active_instruments.duplicate()
 	if active_instruments.is_empty():
 		return
 	var piece: Dictionary = GameData.piece_scores.get(level_id, {})
@@ -444,11 +501,7 @@ func stop_ensemble_preview() -> void:
 	# Release long notes from the old selection without silencing menu cues.
 	for voice in _pool:
 		if voice["active"] and voice.get("preview", false):
-			voice["preview"] = false
-			voice["is_perc"] = false
-			voice["dur"] = voice["elapsed"]
-			voice["release"] = 0.06
-			voice["base_db"] = (voice["player"] as AudioStreamPlayer).volume_db
+			_release_voice(voice, 0.06)
 
 func is_ensemble_playing() -> bool:
 	return _seq_active
@@ -476,7 +529,8 @@ func _process(delta: float) -> void:
 		var cur_beat := _seq_time / sec_per_beat
 		while _seq_cursor < _seq_events.size() and _seq_events[_seq_cursor]["beat"] <= cur_beat:
 			var ev := _seq_events[_seq_cursor]
-			play_note(ev["inst"], ev["midi"], float(ev["dur"]) * sec_per_beat, _seq_gain, true)
+			if not is_ensemble_part_muted(ev["inst"]):
+				play_note(ev["inst"], ev["midi"], float(ev["dur"]) * sec_per_beat, _seq_gain, true)
 			_seq_cursor += 1
 		if cur_beat >= _seq_loop_beats:
 			_seq_time = fmod(_seq_time, maxf(0.01, _seq_loop_beats * sec_per_beat))
@@ -496,8 +550,9 @@ func _process(delta: float) -> void:
 		var el: float = float(v["elapsed"])
 		var dur: float = float(v["dur"])
 		var rel: float = float(v["release"])
-		if el < 0.008:
-			var att := clampf(el / 0.008, 0.001, 1.0)
+		var attack: float = v["attack"]
+		if el < attack:
+			var att := clampf(el / attack, 0.001, 1.0)
 			p.volume_db = float(v["base_db"]) + linear_to_db(att)
 		elif el >= dur:
 			var prog := (el - dur) / maxf(0.02, rel)
@@ -566,7 +621,9 @@ func render_piece_to_wav(level_id: String, instruments: Array, out_path: String)
 		var step := (srate / EXPORT_RATE) * pitch
 		var start_i := int(round(float(ev["time"]) * EXPORT_RATE))
 		var dur_s := float(ev["dur"])
-		var rel_s := 0.38 if inst == "piano" else (0.16 if not is_perc else 0.50)
+		var envelope := _envelope(inst)
+		var attack_frames := int(round(envelope.x * EXPORT_RATE))
+		var rel_s := envelope.y
 		var max_note_frames := samples.size() if is_perc else int(ceil((dur_s + rel_s) * EXPORT_RATE))
 		var dur_frames := int(round(dur_s * EXPORT_RATE))
 		var rel_frames := maxi(1, int(round(rel_s * EXPORT_RATE)))
@@ -587,7 +644,9 @@ func render_piece_to_wav(level_id: String, instruments: Array, out_path: String)
 				break
 			var frac := pos - float(idx0)
 			var s := samples[idx0] + (samples[idx0 + 1] - samples[idx0]) * frac
-			if not is_perc and k > dur_frames:
+			if k < attack_frames:
+				s *= float(k) / attack_frames
+			elif not is_perc and k > dur_frames:
 				var rp := float(k - dur_frames) / float(rel_frames)
 				if rp >= 1.0:
 					break
@@ -626,8 +685,9 @@ func render_piece_to_wav(level_id: String, instruments: Array, out_path: String)
 		rev_r[ri] = dr + lp_l * 0.42
 		ri = (ri + 1) % REV_LEN
 
-		var out_l := tanh((dl + lp_l * 0.10) * 0.94)
-		var out_r := tanh((dr + lp_r * 0.10) * 0.94)
+		var tail := minf(1.0, (total_frames - 1 - i) / (0.03 * EXPORT_RATE))
+		var out_l := 0.891 * tail * tanh(dl * 0.96 + lp_l * 0.12)
+		var out_r := 0.891 * tail * tanh(dr * 0.96 + lp_r * 0.12)
 		pcm.encode_s16(i * 4, clampi(int(round(out_l * 32767.0)), -32768, 32767))
 		pcm.encode_s16(i * 4 + 2, clampi(int(round(out_r * 32767.0)), -32768, 32767))
 
