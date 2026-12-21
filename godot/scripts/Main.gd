@@ -203,6 +203,7 @@ func _run_self_test() -> void:
 	print("=== SELF-TEST START ===")
 	assert(GameData.LEVELS.size() == 16)
 	assert(GameData.AVATAR_CHOICES.size() == 16)
+	assert(GameData.TASK_DEFS.size() == 12)
 	var parts := 0
 	for lvl in GameData.LEVELS:
 		var lid: String = str(lvl["id"])
@@ -311,11 +312,14 @@ func _run_self_test() -> void:
 	var practice := GameData.record_play_result(0, "flute", 8400, 100, 20, {}, "practice")
 	assert(practice.coins_earned == 10 and prof.coins == 51 and not GameData.is_level_unlocked(1))
 	assert(GameData.get_part_stars("twinkle", "flute") == 0 and not GameData.is_part_unlocked("twinkle", "clarinet"))
-	var master := GameData.record_play_result(0, "flute", 8400, 100, 20, {}, "master")
+	var master := GameData.record_play_result(0, "flute", 8400, 100, 20, {}, "master", {"full_combo": true, "all_perfect": true, "accent_hits": 4})
 	assert(master.coins_earned == 125 and prof.coins == 176 and prof.part_master_cleared["twinkle:flute"])
+	assert(GameData.is_part_master_cleared("twinkle", "flute") and GameData.get_part_best_accuracy("twinkle", "flute") == 100)
+	assert(int(prof.stats.full_combo_clears) == 1 and int(prof.stats.all_perfect_clears) == 1 and int(prof.stats.accent_hits_total) == 4)
+	assert(GameData.count_owned_custom_items() == 0)
 	assert(GameData.is_level_unlocked(1) and GameData.is_part_unlocked("twinkle", "clarinet"))
 	assert(GameData.record_play_result(0, "flute", 8400, 100, 20, {}, "master").coins_earned == 105)
-	print("  OK workshop, migration, practice and master rewards")
+	print("  OK workshop, migration, practice, master rewards and 12 tasks")
 
 	# Clean up temporary self-test file and restore user's real save!
 	if FileAccess.file_exists(test_save_path):
@@ -406,6 +410,7 @@ func _run_next_qa_screen() -> void:
 			prof.unlocked_parts[lvl.id] = lvl.instruments.duplicate()
 			for inst in lvl.instruments:
 				prof.part_stars["%s:%s" % [lvl.id, inst]] = 3
+			prof.part_master_cleared["%s:violin" % lvl.id] = true
 			prof.equipped_skin = "skin_royal_gold"
 			GameData.selected_level_index = 15
 			GameData.selected_instrument = "marimba"
@@ -472,7 +477,7 @@ func _run_next_qa_screen() -> void:
 			show_play()
 			if _current_screen.has_method("setup_qa_miss_frame"):
 				_current_screen.setup_qa_miss_frame()
-		"result":
+		"result", "result_calibrate":
 			_prepare_fresh_qa_account()
 			var prof := GameData.get_profile()
 			GameData.selected_level_index = 11
@@ -482,6 +487,10 @@ func _run_next_qa_screen() -> void:
 			prof.equipped_back = "back_ink_fan"
 			prof.equipped_aura = "aura_staff"
 			prof.coins += 125
+			var sample_timings: Array = []
+			if _qa_current_name == "result_calibrate":
+				for i in 24:
+					sample_timings.append({"grade": "perfect" if i % 3 != 0 else "good", "ms": 22 + (i % 5) * 4})
 			GameData.last_result = {
 				"level_idx": 11, "level_id": "clouds", "level_name": "彩云追月",
 				"instrument": "guzheng", "instrument_name": "古筝",
@@ -489,6 +498,7 @@ func _run_next_qa_screen() -> void:
 				"score": 32640, "accuracy": 94.0, "max_combo": 32, "stars": 3,
 				"passed": true, "coins_earned": 125,
 				"counts": {"perfect": 43, "good": 5, "offset": 0, "miss": 2},
+				"timings": sample_timings,
 				"newly_unlocked_part": "flute", "newly_unlocked_level": "蓝色多瑙河",
 			}
 			show_result()
@@ -523,9 +533,11 @@ func _run_next_qa_screen() -> void:
 		"levels-locked":
 			_prepare_fresh_qa_account()
 			show_levels(10, "cello", 0)
-		"tasks":
+		"tasks", "tasks_page2":
 			_ensure_qa_state()
 			show_tasks()
+			if _qa_current_name == "tasks_page2":
+				_current_screen._switch_page(1)
 		"friends":
 			_ensure_qa_state()
 			show_friends()

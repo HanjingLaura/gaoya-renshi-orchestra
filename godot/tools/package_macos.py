@@ -47,8 +47,8 @@ custom_template/release="{template}"
 application/name="高雅人士乐团"
 application/icon="res://assets/ui/app_icon.png"
 application/bundle_identifier="com.penguinorchestra.gaoya"
-application/short_version="2.0.0"
-application/version="2.0.0"
+application/short_version="2.1.0"
+application/version="2.1.0"
 display/high_res=true
 texture_format/s3tc_bptc=true
 texture_format/etc2_astc=true
@@ -56,14 +56,14 @@ codesign/codesign=1
 notarization/notarization=0
 """
 
-MAC_README = """《高雅人士乐团》v2.0 macOS 原生通用版（Apple Silicon + Intel）
+MAC_README = """《高雅人士乐团》v2.1 macOS 原生通用版（Apple Silicon + Intel）
 ============================================================
 
 内含：
 1. penguin orchestra.app — 纯原生 Godot 4.3 macOS 通用版（应用名：高雅人士乐团，支持 M1–M4 与 Intel Mac）
 2. licenses/ — 第三方开源许可说明
 
-（如需免授权的网页离线版，请在 Release 页面单独下载 gaoya-renshi-orchestra-v2.0.0-web-offline.html。）
+（如需免授权的网页离线版，请在 Release 页面单独下载 gaoya-renshi-orchestra-v2.1.0-web-offline.html。）
 
 启动方法：
 1. 双击解压本 ZIP（推荐直接用系统自带的「归档实用工具」解压）。

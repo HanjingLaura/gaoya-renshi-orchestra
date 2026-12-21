@@ -86,6 +86,8 @@ export class PlayStage {
 
   reset() {
     this.hits = [];
+    this.chordBursts = [];
+    this.recentOffsets = [];
     this.pressedAt = Array(4).fill(-Infinity);
     this.lastHit = Array(4).fill(null);
     this.chain = [];
@@ -134,9 +136,17 @@ export class PlayStage {
     this.pressedAt[lane] = time;
   }
 
+  chordBurst(l1, l2, time, accent = false) {
+    this.chordBursts.push({ l1: Math.min(l1, l2), l2: Math.max(l1, l2), time, accent });
+  }
+
   hit(event) {
     this.hits.push(event);
     this.lastHit[event.lane] = event;
+    if (!event.tail && event.rating !== 'miss') {
+      this.recentOffsets.push({ ms: Math.round(event.delta * 1000), rating: event.rating, time: event.time });
+      if (this.recentOffsets.length > 6) this.recentOffsets.shift();
+    }
     if (!event.combo) this.chain.length = 0;
     else if (!event.tail) {
       this.chain.push(event);
@@ -175,6 +185,8 @@ export class PlayStage {
     this.approach = e.approach;
     this.bars = audio.getSpectrumBars(16);
     while (this.hits.length && this.time - this.hits[0].time > 1.3) this.hits.shift();
+    while (this.chordBursts.length && this.time - this.chordBursts[0].time > 0.45) this.chordBursts.shift();
+    while (this.recentOffsets.length && this.time - this.recentOffsets[0].time > 2.2) this.recentOffsets.shift();
     this.latest = this.hits.at(-1);
     this.age = this.latest ? Math.max(0, this.time - this.latest.time) : Infinity;
 
@@ -197,6 +209,7 @@ export class PlayStage {
     this._lanes(ctx, e);
     this._chain(ctx);
     this._impacts(ctx);
+    this._chordBursts(ctx);
     this._notes(ctx, e);
     ctx.restore();
     this._hud(ctx, e);
@@ -568,6 +581,41 @@ export class PlayStage {
     ctx.restore();
   }
 
+  _chordBursts(ctx) {
+    const { halos, tints } = this.textures;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const cb of this.chordBursts) {
+      const age = this.time - cb.time;
+      if (age < 0 || age > 0.42) continue;
+      const p = age / 0.42;
+      const k = 1 - Math.pow(1 - p, 2.4);
+      const fade = Math.pow(1 - p, 1.45);
+      const x1 = center(cb.l1);
+      const x2 = center(cb.l2);
+      const mid = (x1 + x2) * 0.5;
+      const col = cb.accent ? GOLD : tints[0];
+      glow(ctx, halos[cb.accent ? 2 : 0], mid, LINE_Y, Math.abs(x2 - x1) * 0.62 + 64 * k, 30 + 36 * (1 - k), 0.65 * fade);
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const u = i / 24;
+        const x = x1 + (x2 - x1) * u;
+        const y = LINE_Y - Math.sin(u * Math.PI) * (16 + 26 * k);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = rgba(col, 0.44 * fade);
+      ctx.lineWidth = 16 * (1 - k * 0.45);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(WHITE, 0.9 * fade);
+      ctx.lineWidth = 3.2 * (1 - k * 0.4);
+      ctx.stroke();
+      glint(ctx, x1, LINE_Y, (22 + 16 * k) * fade, rgba(WHITE, fade), 1.4);
+      glint(ctx, x2, LINE_Y, (22 + 16 * k) * fade, rgba(WHITE, fade), 1.4);
+    }
+    ctx.restore();
+  }
+
   _notes(ctx, e) {
     const { glyphs, reflections, halos } = this.textures;
     // Draw all sustain bodies before the next sculpted notehead on a shared beat.
@@ -928,6 +976,45 @@ export class PlayStage {
     type(ctx, 'SCORE', x2-179, 53, 21, GOLD_INK, 'right', DRAW_FONT, 3);
     type(ctx, '准确度', x2-82, 91, 19, '#dae1f6', 'right', ZH_FONT, 3);
     type(ctx, e.run.accuracy + '%', x2, 92, 27, e.run.accuracy >= 90 ? GOLD_INK : WHITE, 'right', DRAW_FONT, 3);
+    if (!e.demo && e.liveStatus?.total > 0) {
+      const { isAP, isFC, liveRank } = e.liveStatus;
+      const rCol = liveRank.startsWith('S') ? GOLD_INK : ICE_INK;
+      ctx.fillStyle = '#0c1c3ee8';
+      ctx.fillRect(x2 - 50, 112, 50, 23);
+      ctx.strokeStyle = rgba(rCol, 0.85);
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(x2 - 50, 112, 50, 23);
+      type(ctx, liveRank, x2 - 25, 124, 17, rCol, 'center', DRAW_FONT);
+      if (isAP || isFC) {
+        const gCol = isAP ? GOLD : ICE_INK;
+        ctx.fillStyle = rgba(gCol, 0.2);
+        ctx.fillRect(x2 - 98, 112, 42, 23);
+        ctx.strokeStyle = rgba(gCol, 0.92);
+        ctx.strokeRect(x2 - 98, 112, 42, 23);
+        type(ctx, isAP ? 'AP' : 'FC', x2 - 77, 124, 16, gCol, 'center', DRAW_FONT);
+      }
+    }
+    if (!e.demo && !e.resumeLeft && this.time >= 3.4) {
+      const barW = 160;
+      const cy = 702;
+      const lx = CX - barW / 2;
+      const rx = CX + barW / 2;
+      const offW = e.windows.off;
+      const pw = barW * 0.5 * (e.windows.perfect / offW);
+      const gw = barW * 0.5 * (e.windows.good / offW);
+      polygon(ctx, [lx, cy, rx, cy], null, '#3c558290', 3);
+      polygon(ctx, [CX - gw, cy, CX + gw, cy], null, rgba(ICE_INK, 0.42), 3);
+      polygon(ctx, [CX - pw, cy, CX + pw, cy], null, rgba(GOLD, 0.65), 3);
+      polygon(ctx, [CX, cy - 6, CX, cy + 6], null, rgba(WHITE, 0.72), 1.6);
+      type(ctx, 'EARLY', lx - 8, cy + 1, 12, '#a5bee088', 'right', DRAW_FONT);
+      type(ctx, 'LATE', rx + 8, cy + 1, 12, '#a5bee088', 'left', DRAW_FONT);
+      for (const rec of this.recentOffsets) {
+        const a = clamp(1 - (this.time - rec.time) / 2.2);
+        const ox = CX + clamp(rec.ms / (offW * 1000), -1, 1) * (barW / 2);
+        const col = rec.rating === 'perfect' ? GOLD : rec.rating === 'good' ? ICE_INK : '#ffad69';
+        polygon(ctx, [ox, cy - 6.5, ox, cy + 6.5], null, rgba(col, a), 2.2);
+      }
+    }
 
     if (this.judge < e.firstTime - 0.09 && !this.latest) {
       const beatLeft = (e.firstTime - this.judge) / e.secPerBeat;
@@ -948,6 +1035,7 @@ export class PlayStage {
       diamond(ctx, CX+65*side, 38, 5, 4, c);
     }
     if (active) glow(ctx, halos[2], CX, 90, 132, 53, 0.37 + bounce * 0.3);
+    else if (e.combo >= 24) glow(ctx, halos[0], CX, 90, 146, 62, 0.24 + bounce * 0.22);
     const comboInk = gradient(ctx, 0, 62, 0, 119, [
       [0, '#fff'], [0.51, WHITE], [1, active ? '#ffb33b' : '#bee9ff'],
     ]);

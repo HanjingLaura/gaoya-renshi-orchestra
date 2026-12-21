@@ -179,6 +179,10 @@ func _draw_current_song() -> void:
 	var center := c.size * 0.5
 	var hover := c.is_hovered() or c.has_focus()
 	var title := "%s  ·  %s" % [_programme["name"], GameData.INSTRUMENT_NAMES[GameData.selected_instrument]]
+	if GameData.selected_play_mode == "master":
+		title += "  [大师]"
+	elif GameData.selected_play_mode == "practice":
+		title += "  [排练]"
 	var font := ConcertUI.font_bold()
 	var w := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
 	var col := ConcertUI.GOLD if hover else ConcertUI.PAPER

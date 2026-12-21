@@ -392,6 +392,54 @@ export const TASKS = [
     target: 1,
     getProgress: (state) => countThreeStarParts(state),
   },
+  {
+    id: 'master_clear',
+    title: '完成一次大师挑战通关',
+    reward: 80,
+    icon: 'assets/art/medal.webp',
+    target: 1,
+    getProgress: (state) => Object.keys(state.partMasterCleared || {}).length,
+  },
+  {
+    id: 'full_combo',
+    title: '达成一次全连（FULL COMBO）',
+    reward: 80,
+    icon: 'assets/art/tasks.webp',
+    target: 1,
+    getProgress: (state) => state.fullComboClears || 0,
+  },
+  {
+    id: 'accent_20',
+    title: '累计命中 20 个黄金华彩重音',
+    reward: 70,
+    icon: 'assets/art/levels.webp',
+    target: 20,
+    getProgress: (state) => state.accentHitsTotal || 0,
+  },
+  {
+    id: 'collector_6',
+    title: '收藏 6 件装扮或舞台定制',
+    reward: 90,
+    icon: 'assets/art/costumes.webp',
+    target: 6,
+    getProgress: (state) => countOwnedCustomItems(state),
+  },
+  {
+    id: 'six_pieces',
+    title: '通关六首曲子的全部声部',
+    reward: 120,
+    icon: 'assets/art/friends.webp',
+    target: 6,
+    getProgress: (state) => countCompletedPieces(state),
+  },
+  {
+    id: 'all_perfect',
+    title: '达成一次全完美（ALL PERFECT）',
+    reward: 150,
+    icon: 'assets/art/medal.webp',
+    target: 1,
+    getProgress: (state) => state.allPerfectClears || 0,
+  },
 ];
 
 // Helper: MIDI note name to frequency
@@ -1531,6 +1579,16 @@ export function isPartPlayable(state, piece, instrumentId) {
   if (parts[instrumentId]?.unlocked) return true;
   const prevInst = piece.instruments[idx - 1];
   return Boolean(parts[prevInst]?.unlocked);
+}
+
+export function countOwnedCustomItems(state) {
+  if (!state) return 0;
+  let total = 0;
+  for (const key of ['ownedSkins', 'ownedBacks', 'ownedPodiums', 'ownedHitFx', 'ownedThemes', 'ownedAuras']) {
+    const arr = state[key];
+    if (Array.isArray(arr)) total += Math.max(0, arr.length - 1);
+  }
+  return total;
 }
 
 export function getClearedParts(state, pieceOrId) {

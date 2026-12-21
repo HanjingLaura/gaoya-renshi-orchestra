@@ -3,13 +3,16 @@ extends Control
 signal back_requested()
 
 var _t := 0.0
+var _page := 0
 var _canvas: Control
+var _tab_btns: Array[Button] = []
 var _claims: Array[Button] = []
 var _all: Button
 var _unclaimed := 0
 var _completed := 0
 var _rewarded := 0
 var _reward_time := 0.0
+const PER_PAGE := 6
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -22,12 +25,25 @@ func _ready() -> void:
 	add_child(_canvas)
 	ConcertUI.add_back(self, func(): back_requested.emit())
 	ConcertUI.add_mute(self)
-	for i in GameData.TASK_DEFS.size():
-		var task: Dictionary = GameData.TASK_DEFS[i]
-		var button := ConcertUI.action(self, Rect2(1066, 123 + i * 97, 151, 46), "领取", _claim.bind(task["id"]), "primary", 18)
+	var tab_labels := ["基础任务", "大师成就"]
+	for p in 2:
+		var tb := ConcertUI.action(self, Rect2(488 + p * 164, 17, 152, 42), tab_labels[p], _switch_page.bind(p), "ghost", 17)
+		_tab_btns.append(tb)
+	for i in PER_PAGE:
+		var button := ConcertUI.action(self, Rect2(1066, 123 + i * 97, 151, 46), "领取", _claim_slot.bind(i), "primary", 18)
 		_claims.append(button)
 	_all = ConcertUI.action(self, Rect2(114, 598, 258, 56), "全部领取", _claim.bind(""), "primary", 21)
 	_refresh()
+
+func _switch_page(page: int) -> void:
+	_page = clampi(page, 0, 1)
+	AudioSynth.play_ui_chime(true)
+	_refresh()
+
+func _claim_slot(slot: int) -> void:
+	var idx := _page * PER_PAGE + slot
+	if idx >= 0 and idx < GameData.TASK_DEFS.size():
+		_claim(str(GameData.TASK_DEFS[idx]["id"]))
 
 func _refresh() -> void:
 	_unclaimed = 0
@@ -38,11 +54,22 @@ func _refresh() -> void:
 		var claimed := GameData.is_task_claimed(task["id"])
 		if complete:
 			_completed += 1
-		var button := _claims[i]
+			if not claimed:
+				_unclaimed += int(task["reward"])
+	for p in _tab_btns.size():
+		ConcertUI.style_glass_button(_tab_btns[p], 17, "primary" if p == _page else "ghost")
+	for slot in PER_PAGE:
+		var idx := _page * PER_PAGE + slot
+		var button := _claims[slot]
+		if idx >= GameData.TASK_DEFS.size():
+			button.visible = false
+			continue
+		button.visible = true
+		var task: Dictionary = GameData.TASK_DEFS[idx]
+		var complete := GameData.get_task_progress(task) >= int(task["target"])
+		var claimed := GameData.is_task_claimed(task["id"])
 		button.disabled = not complete or claimed
 		button.text = "已领取" if claimed else ("领取" if complete else "进行中")
-		if not button.disabled:
-			_unclaimed += int(task["reward"])
 		ConcertUI.style_glass_button(button, 18, "primary" if not button.disabled else "ghost")
 	_all.disabled = _unclaimed == 0
 	_all.text = "全部领取   +%d" % _unclaimed if _unclaimed > 0 else ("已全部领取" if _completed == GameData.TASK_DEFS.size() else "暂无可领奖励")
@@ -76,12 +103,27 @@ func _draw_contents() -> void:
 	var profile := GameData.get_profile()
 	ConcertUI.draw_menu_shade(c, 553.0)
 	ConcertUI.draw_header(c, "任务", int(profile["coins"]))
+	for p in 2:
+		var has_ready := false
+		for slot in PER_PAGE:
+			var idx := p * PER_PAGE + slot
+			if idx < GameData.TASK_DEFS.size():
+				var td: Dictionary = GameData.TASK_DEFS[idx]
+				if not GameData.is_task_claimed(td["id"]) and GameData.get_task_progress(td) >= int(td["target"]):
+					has_ready = true
+					break
+		if has_ready:
+			var dot := Vector2(488 + p * 164 + 144, 23)
+			c.draw_circle(dot, 6.2, Color("#fff1c3"), true, -1, true)
+			c.draw_circle(dot, 5.0, Color("#ff315f"), true, -1, true)
 	var pulse := 0.5 + 0.5 * sin(_t * 2.0)
 	ConcertUI.draw_soloist(c, profile["avatar"], profile["equipped_aura"], Vector2(243, 467), 322, 164, ConcertUI.GOLD, pulse, _t)
 	var progress := "已完成   %d / %d" % [_completed, GameData.TASK_DEFS.size()]
 	ConcertUI.draw_centered(c, Vector2(243, 547), progress, ConcertUI.font_bold(), 24, ConcertUI.PAPER, 1.0)
-	for i in GameData.TASK_DEFS.size():
-		_draw_task(c, GameData.TASK_DEFS[i], 146.0 + i * 97.0)
+	for slot in PER_PAGE:
+		var idx := _page * PER_PAGE + slot
+		if idx < GameData.TASK_DEFS.size():
+			_draw_task(c, GameData.TASK_DEFS[idx], 146.0 + slot * 97.0)
 	var age := _t - _reward_time
 	if _rewarded > 0 and age < 2.4:
 		var alpha := clampf((2.4 - age) * 2, 0.0, 1.0)

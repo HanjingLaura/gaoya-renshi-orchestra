@@ -291,6 +291,8 @@ func _update_selection(preview: bool) -> void:
 		btn.text = str(GameData.INSTRUMENT_NAMES[inst])
 		if stars:
 			btn.text += " ★%d" % stars
+		if GameData.is_part_master_cleared(lid, inst):
+			btn.text += " M"
 		if not can_play:
 			btn.text = "    " + btn.text
 			btn.draw.connect(_draw_lock.bind(btn, Vector2(16, 23)))
@@ -367,7 +369,25 @@ func _draw_stage() -> void:
 	if _toast.text.is_empty():
 		var mode := MODES.find(GameData.selected_play_mode)
 		var hint: String = MODE_HINTS[mode]
+		var chart := GameData.get_score(level["id"], _selected_inst)
+		var has_accent := false
+		var has_chord := false
+		var prev_beat := -999.0
+		for rn in chart:
+			if bool(rn.get("accent", false)):
+				has_accent = true
+			if absf(float(rn.beat) - prev_beat) < 0.001:
+				has_chord = true
+			prev_beat = float(rn.beat)
 		if mode == 0:
-			var total := GameData.get_score(level["id"], _selected_inst).size()
-			hint = "%d 个音符    /    已通过 %d 个声部" % [total, GameData.get_cleared_parts(level["id"]).size()]
+			var features := ""
+			if has_chord and has_accent:
+				features = " · 含和弦/重音"
+			elif has_chord:
+				features = " · 含和弦"
+			elif has_accent:
+				features = " · 含重音"
+			var best_acc := GameData.get_part_best_accuracy(level["id"], _selected_inst)
+			var acc_str := " · 最佳 %d%%" % best_acc if best_acc > 0 else ""
+			hint = "%d 个音符%s%s · 已通过 %d 声部" % [chart.size(), features, acc_str, GameData.get_cleared_parts(level["id"]).size()]
 		ConcertUI.draw_centered(c, Vector2(902, 598), hint, ConcertUI.font_regular(), 16, ConcertUI.GOLD if mode == 2 else ConcertUI.ICE)

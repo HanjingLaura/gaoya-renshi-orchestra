@@ -240,6 +240,9 @@ func _test_modes_and_chords() -> void:
 			else:
 				_send_key(play.LANE_KEYS[lane], true)
 		check(play.counts.perfect == 2 and play.active_holds == [-1, 1, -1, 0], "independent chord presses, touch=" + str(touch))
+		check(play._chord_bursts.size() == 1, "chord resonance burst triggers once both chord notes hit")
+		check(play._is_live_ap() and play._is_live_fc() and play._live_rank() == "SSS", "live AP/FC/SSS flags after perfect chord")
+		check(play._recent_offsets.size() == 2, "recent timing offsets populated on head hits")
 		check(play.score == 312 * 2 + 324 and play._accent_hits == 1 and play._fever_bonus_charge == 1, "accent perfect doubles points and charges")
 		play._start_usec = Time.get_ticks_usec() - roundi(play.notes[0].end_time * 1000000)
 		for lane in [1, 3]:
@@ -248,6 +251,10 @@ func _test_modes_and_chords() -> void:
 			else:
 				_send_key(play.LANE_KEYS[lane], false)
 		check(play.score == 1308 and play.broken_holds == 0, "both chord tails score independently")
+	play._set_paused(true)
+	_send_key(KEY_R, true)
+	_send_key(KEY_R, false)
+	check(not play.paused and play.total_judged == 0 and play._chord_bursts.is_empty() and play._recent_offsets.is_empty(), "pause R quick restart clears state")
 	play._restart_song()
 	play.combo = 10
 	play._apply_judgment("good", 3, -0.12, true)

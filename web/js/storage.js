@@ -81,6 +81,9 @@ function createFreshProfile(username, password, nickname, avatar = 'flute') {
     hasCustomizedStage: false,
     playsPassed: 0,
     bestCombo: 0,
+    fullComboClears: 0,
+    allPerfectClears: 0,
+    accentHitsTotal: 0,
     partMasterCleared: {},
     claimedTasks: {},
     settings: { ...DEFAULT_SETTINGS },
@@ -206,6 +209,9 @@ function normalizeUser(user, accounts) {
     user.equippedAura = 'aura_none';
   }
   if (!Number.isFinite(Number(user.playsPassed))) user.playsPassed = 0;
+  if (!Number.isFinite(Number(user.fullComboClears))) user.fullComboClears = 0;
+  if (!Number.isFinite(Number(user.allPerfectClears))) user.allPerfectClears = 0;
+  if (!Number.isFinite(Number(user.accentHitsTotal))) user.accentHitsTotal = 0;
   user.settings = sanitizeSettings(user.settings);
   if (!user.claimedTasks || typeof user.claimedTasks !== 'object') user.claimedTasks = {};
   if (!Array.isArray(user.friendUsernames)) user.friendUsernames = [];
@@ -351,12 +357,15 @@ export const storage = {
     }
     let newlyUnlocked = false;
     let isNewBest = false;
+    user.accentHitsTotal = (user.accentHitsTotal || 0) + Number(result.accentHits || 0);
     if (result.passed) {
       if (playMode === 'master') {
         user.partMasterCleared ??= {};
         user.partMasterCleared[pieceId + ':' + instrumentId] = true;
       }
       user.playsPassed = (user.playsPassed || 0) + 1;
+      if (result.fullCombo) user.fullComboClears = (user.fullComboClears || 0) + 1;
+      if (result.allPerfect) user.allPerfectClears = (user.allPerfectClears || 0) + 1;
       if (!part.unlocked) {
         part.unlocked = true;
         newlyUnlocked = true;
@@ -504,6 +513,20 @@ export const storage = {
     user.coins = (user.coins || 0) + task.reward;
     this.saveUser(user);
     return true;
+  },
+
+  claimAllTasks(user, tasks) {
+    if (!user || !Array.isArray(tasks)) return 0;
+    let total = 0;
+    for (const task of tasks) {
+      if (!user.claimedTasks[task.id] && task.getProgress(user) >= task.target) {
+        user.claimedTasks[task.id] = true;
+        user.coins = (user.coins || 0) + task.reward;
+        total += task.reward;
+      }
+    }
+    if (total > 0) this.saveUser(user);
+    return total;
   },
 
   // Resolve real local friend accounts live from localStorage so outfits & progress always stay true

@@ -35,7 +35,7 @@ import { MODE_WINDOWS } from './play-score.js';
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI'];
 
 const state = {
   user: null,
@@ -348,6 +348,8 @@ function stopEqLoop() {
     eqRafId = null;
   }
   document.querySelectorAll('.mini-eq-bars, .stage-eq-bars').forEach(bar => bar.classList.remove('active'));
+  const fill = document.getElementById('stage-progress-fill');
+  if (fill) fill.style.width = '0%';
 }
 
 function startEqLoop(containerId) {
@@ -367,6 +369,8 @@ function startEqLoop(containerId) {
       const v = Math.max(0.18, Math.min(1.0, (vals[idx] || 0) * 1.35 + 0.14 * Math.abs(Math.sin(performance.now() * 0.006 + idx))));
       b.style.transform = `scaleY(${v.toFixed(2)})`;
     });
+    const fill = document.getElementById('stage-progress-fill');
+    if (fill) fill.style.width = (audio.getEnsembleProgress() * 100).toFixed(2) + '%';
     eqRafId = requestAnimationFrame(step);
   };
   eqRafId = requestAnimationFrame(step);
@@ -590,7 +594,8 @@ function renderStartScreen() {
     state.levelsSelectedInstId = piece.instruments[0];
   }
   document.getElementById('lobby-cover').src = assetURL(`assets/art/track-${piece.number}.webp`);
-  document.getElementById('lobby-song').textContent = piece.title + '  ·  ' + INSTRUMENTS[state.levelsSelectedInstId].name;
+  const modeTag = state.playMode === 'master' ? '  [大师]' : state.playMode === 'practice' ? '  [排练]' : '';
+  document.getElementById('lobby-song').textContent = piece.title + '  ·  ' + INSTRUMENTS[state.levelsSelectedInstId].name + modeTag;
 }
 
 function initStartScreen() {
@@ -657,6 +662,15 @@ function accentPerformer(instrumentId) {
     { transform: 'scale(.994, 1.012)', offset: .56 },
     { transform: 'none' },
   ], { duration: 305, easing: 'ease-out' });
+  const slot = figure.closest('.stage-musician-slot');
+  if (slot && !slot.classList.contains('muted')) {
+    const note = document.createElement('span');
+    note.className = 'stage-float-note';
+    note.textContent = '♪';
+    note.style.left = (42 + Math.random() * 16) + '%';
+    slot.appendChild(note);
+    setTimeout(() => note.remove(), 650);
+  }
 }
 
 function startLevelPreview(piece) {
@@ -743,8 +757,9 @@ function renderLevelsShowcase(piece) {
 
     const badgeEl = document.createElement('div');
     badgeEl.className = 'showcase-inst-status';
+    const isMaster = Boolean(state.user.partMasterCleared?.[piece.id + ':' + instId]);
     if (pData.unlocked) {
-      badgeEl.textContent = '★'.repeat(pData.stars || 1) + '☆'.repeat(Math.max(0, 3 - (pData.stars || 1)));
+      badgeEl.textContent = '★'.repeat(pData.stars || 1) + '☆'.repeat(Math.max(0, 3 - (pData.stars || 1))) + (isMaster ? ' M' : '');
     } else if (playable) {
       badgeEl.textContent = isSel ? '已选择' : '可演奏';
     } else {
@@ -968,6 +983,7 @@ function syncMixer() {
   const slots = [...document.querySelectorAll('.stage-musician-slot.unlocked')];
   const audible = slots.filter(slot => !audio.isEnsemblePartMuted(slot.dataset.instrument));
   document.getElementById('stage-conductor').classList.toggle('playing', audio.ensemblePlaying);
+  document.getElementById('btn-stage-unmute-all')?.classList.toggle('hidden', slots.length === 0 || !audio.hasAnyMutedPart());
   for (const slot of slots) {
     const muted = audio.isEnsemblePartMuted(slot.dataset.instrument);
     const solo = !muted && audible.length === 1 && slots.length > 1;
@@ -1041,8 +1057,9 @@ function renderStageScreen() {
 
     const partRoman = ROMAN_NUMERALS[idx] || String(idx + 1);
     const partEn = (inst.en || instId).toUpperCase();
+    const isMaster = Boolean(state.user.partMasterCleared?.[piece.id + ':' + instId]);
     const statusText = pData.unlocked
-      ? '★'.repeat(pData.stars || 1) + '☆'.repeat(Math.max(0, 3 - (pData.stars || 1)))
+      ? '★'.repeat(pData.stars || 1) + '☆'.repeat(Math.max(0, 3 - (pData.stars || 1))) + (isMaster ? ' · M' : '')
       : playable
         ? '♪ 点击登台演奏'
         : `先奏${INSTRUMENTS[piece.instruments[idx - 1]]?.name || '前部'}`;
@@ -1051,6 +1068,7 @@ function renderStageScreen() {
       <div class="musician-spotlight"></div>
       <div class="musician-figure"></div>
       <div class="stage-floor-plaque">
+        ${isMaster ? '<span class="master-badge" title="大师挑战已通关">M</span>' : ''}
         <div class="floor-marker-kicker">PART ${partRoman} · ${partEn}</div>
         <div class="floor-marker-name">${inst.name}</div>
         <div class="floor-marker-status ${pData.unlocked ? 'stars' : playable ? 'ready' : 'awaiting'}">${statusText}</div>
@@ -1097,6 +1115,11 @@ function renderStageScreen() {
 }
 
 function initStageScreen() {
+  document.getElementById('btn-stage-unmute-all')?.addEventListener('click', () => {
+    audio.clearEnsembleMuteState();
+    audio.playUI('tap');
+    syncMixer();
+  });
   const btnEns = document.getElementById('btn-ensemble-play');
   btnEns.addEventListener('click', () => {
     const piece = PIECES.find((p) => p.id === state.currentPieceId) || PIECES[0];
@@ -1205,6 +1228,11 @@ async function startPlayPart(pieceId, instrumentId, demo = false) {
       onResume: () => {
         document.getElementById('modal-pause')?.classList.add('hidden');
       },
+      onRestart: () => {
+        audio.playUI('tap');
+        closePauseModal(false);
+        startPlayPart(state.currentPieceId, state.currentInstrumentId, state.demo);
+      },
       onHudUpdate: ({ score, combo, accuracy }) => {
         document.getElementById('hud-score').textContent = Number(score || 0).toLocaleString('en-US');
         document.getElementById('hud-acc').textContent = `${accuracy}%`;
@@ -1311,7 +1339,7 @@ function renderResultScreen() {
   const nextInst = piece.instruments[idx + 1];
   const canPlayNext = Boolean(nextInst && isPartPlayable(state.user, piece, nextInst));
   const pieceDone = isPieceComplete(state.user, piece.id);
-  renderPenguin(document.getElementById('result-penguin-left'), state.user.equippedSkin, outfit(state.user));
+  renderPenguin(document.getElementById('result-penguin-left'), res.instrumentId, { ...outfit(state.user), isConductor: false });
   const mode = document.getElementById('res-mode');
   mode.dataset.mode = res.playMode;
   mode.textContent = res.playMode === 'practice' ? '排练 0.75×' : res.playMode === 'master' ? 'MASTER' : '';
@@ -1326,8 +1354,29 @@ function renderResultScreen() {
     res.fullCombo ? 'FULL COMBO' : res.passed ? '演奏成功' : '再试一次';
   document.getElementById('res-fever').textContent = res.feverHits
     ? 'FEVER  +' + res.feverBonus.toLocaleString('en-US') + '  ·  ' + res.feverHits + ' 次' : '';
-  const { early, late } = res.timing;
-  document.getElementById('res-timing').textContent = '偏早 ' + early + '      偏晚 ' + late + '      长按中断 ' + res.brokenHolds;
+  const { early, late, meanMs } = res.timing;
+  const bias = Math.abs(meanMs) < 8 ? '节奏精准' : meanMs < 0 ? `平均偏早 ${Math.abs(meanMs)} ms` : `平均偏晚 ${meanMs} ms`;
+  document.getElementById('res-timing').textContent = `偏早 ${early}   偏晚 ${late}   长按中断 ${res.brokenHolds}   ·   ${bias}`;
+  const calBtn = document.getElementById('btn-res-calibrate');
+  if (calBtn) {
+    const curOff = state.user?.settings?.audioOffsetMs || 0;
+    const suggested = Math.max(-120, Math.min(120, curOff + Math.round(meanMs / 5) * 5));
+    const nonMiss = (res.counts.perfect || 0) + (res.counts.good || 0) + (res.counts.off || 0);
+    if (res.playMode !== 'practice' && nonMiss >= 8 && Math.abs(meanMs) >= 15 && suggested !== curOff) {
+      calBtn.classList.remove('hidden');
+      calBtn.disabled = false;
+      calBtn.textContent = `一键校准延迟 (${suggested > 0 ? '+' : ''}${suggested} ms)`;
+      calBtn.onclick = () => {
+        const next = storage.updateSettings(state.user, { audioOffsetMs: suggested });
+        if (playEngine) playEngine.setSettings(next);
+        audio.playUI('tap');
+        calBtn.disabled = true;
+        calBtn.textContent = `已校准至 ${suggested > 0 ? '+' : ''}${suggested} ms`;
+      };
+    } else {
+      calBtn.classList.add('hidden');
+    }
+  }
   const plot = document.getElementById('res-timing-plot');
   plot.replaceChildren();
   for (const { rating, deltaMs } of res.timing.events) {
@@ -1580,6 +1629,23 @@ function initCostumesScreen() {
 function renderTasksScreen() {
   const list = document.getElementById('tasks-staves-list');
   list.innerHTML = '';
+  let claimableTotal = 0;
+  for (const t of TASKS) {
+    if (!state.user.claimedTasks[t.id] && t.getProgress(state.user) >= t.target) claimableTotal += t.reward;
+  }
+  const claimAllBtn = document.getElementById('btn-tasks-claim-all');
+  if (claimAllBtn) {
+    claimAllBtn.hidden = claimableTotal === 0;
+    claimAllBtn.textContent = `全部领取 +${claimableTotal} ♪`;
+    claimAllBtn.onclick = () => {
+      const gained = storage.claimAllTasks(state.user, TASKS);
+      if (gained > 0) {
+        audio.playUI('claim');
+        updateCoinsUI();
+        renderTasksScreen();
+      }
+    };
+  }
 
   TASKS.forEach((task, idx) => {
     const prog = Math.min(task.target, task.getProgress(state.user));

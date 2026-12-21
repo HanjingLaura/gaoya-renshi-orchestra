@@ -4,7 +4,7 @@ import { storage } from '../js/storage.js';
 import { audio } from '../js/audio.js';
 import {
   AVATAR_OPTIONS, BACK_ORNAMENTS, CONDUCTOR_SKINS, INSTRUMENTS, STAGE_PODIUMS,
-  getBackById, getPodiumById, getSkinById, noteNotation,
+  getBackById, getPodiumById, getSkinById, noteNotation, countOwnedCustomItems,
   HIT_EFFECTS, PERFORMANCE_THEMES, STAGE_AURAS, isPartPlayable, isPieceUnlocked, PIECES, TASKS,
 } from '../js/data.js';
 
@@ -265,6 +265,49 @@ test('live solo cancels queued notes, releases sounding voices and preserves the
     assert.equal(mixer.isEnsemblePartMuted('flute'), true);
     mixer.playEnsemble({ ...piece, id: 'next' }, ['flute', 'erhu']);
     assert.equal(mixer.isEnsemblePartMuted('flute'), false);
+  } finally {
+    mixer.stopEnsemble();
+  }
+});
+
+test('12 tasks track v2 milestones, owned items, claimAllTasks and ensemble progress', async () => {
+  const user = storage.enterGuest();
+  assert.equal(TASKS.length, 12);
+  assert.equal(countOwnedCustomItems(user), 0);
+  user.coins = 500;
+  for (const [fn, item] of [
+    ['buySkin', CONDUCTOR_SKINS[1]], ['buyBack', BACK_ORNAMENTS[1]], ['buyPodium', STAGE_PODIUMS[1]],
+    ['buyHitFx', HIT_EFFECTS[1]], ['buyTheme', PERFORMANCE_THEMES[1]], ['buyAura', STAGE_AURAS[1]],
+  ]) {
+    assert.equal(storage[fn](user, item).ok, true);
+  }
+  assert.equal(countOwnedCustomItems(user), 6);
+  storage.recordPerformance(user, 'clouds', 'guzheng', {
+    passed: true, stars: 3, accuracy: 100, score: 5000, maxCombo: 30, coinsEarned: 70,
+    fullCombo: true, allPerfect: true, accentHits: 20,
+  }, 'master');
+  const saved = storage.getCurrentUser();
+  assert.equal(saved.fullComboClears, 1);
+  assert.equal(saved.allPerfectClears, 1);
+  assert.equal(saved.accentHitsTotal, 20);
+  const gained = storage.claimAllTasks(saved, TASKS);
+  assert.ok(gained >= 80 + 80 + 70 + 90 + 150);
+  assert.equal(storage.claimAllTasks(saved, TASKS), 0);
+
+  const mixer = new audio.constructor();
+  mixer.ctx = { currentTime: 0.5 };
+  mixer.ensureContext = () => mixer.ctx;
+  mixer.preloadInstruments = async () => {};
+  mixer.playNote = () => ({ stop: () => {} });
+  const piece = { id: 'p', bpm: 120, totalBeats: 4, tracks: { flute: [{ beat: 2, dur: 1 }], erhu: [{ beat: 2, dur: 1 }] } };
+  try {
+    mixer.playEnsemble(piece, ['flute', 'erhu'], null, null, { loop: true });
+    await Promise.resolve();
+    assert.equal(mixer.hasAnyMutedPart(), false);
+    mixer.setEnsemblePartMuted('erhu', true);
+    assert.equal(mixer.hasAnyMutedPart(), true);
+    mixer.ctx.currentTime = mixer.ensembleCycleOrigin + mixer.ensembleCycleDuration * 0.5;
+    assert.ok(Math.abs(mixer.getEnsembleProgress() - 0.5) < 0.01);
   } finally {
     mixer.stopEnsemble();
   }

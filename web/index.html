@@ -247,18 +247,25 @@
             </div>
           </div>
           <div class="top-bar-right">
+            <button type="button" class="glass-pill stage-unmute-btn hidden" id="btn-stage-unmute-all">恢复全声部</button>
             <div class="coin-pill glass-pill">
               <span class="coin-glyph">♪</span>
               <span class="coin-val" data-coin-value>0</span>
             </div>
             <button type="button" class="icon-pill glass-pill btn-mute-global" id="btn-mute-stage" title="切换静音" aria-label="切换静音">♫</button>
           </div>
+          <div class="stage-progress-track" aria-hidden="true"><div id="stage-progress-fill"></div></div>
         </header>
 
         <div class="stage-chief"><div id="stage-conductor"></div>首席指挥</div>
         <div class="piece-orchestra-floor" id="stage-penguins"></div>
 
         <div class="conductor-dock">
+          <div class="segmented-tabs play-modes stage-play-modes" id="stage-play-modes" aria-label="演奏模式">
+            <button type="button" class="seg-tab active" data-mode="normal">标准</button>
+            <button type="button" class="seg-tab" data-mode="practice">排练 0.75×</button>
+            <button type="button" class="seg-tab" data-mode="master">大师</button>
+          </div>
           <div class="stage-eq-bars" id="stage-eq-bars" aria-hidden="true">
             <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
           </div>
@@ -367,6 +374,7 @@
             <button type="button" class="glass-pill back-pill" id="btn-result-stage">‹ 返回舞台</button>
           </div>
           <div class="top-bar-right">
+            <button type="button" class="game-btn primary compact" id="btn-tasks-claim-all" hidden>全部领取</button>
             <div class="coin-pill glass-pill">
               <span class="coin-glyph">♪</span>
               <span class="coin-val" data-coin-value>0</span>
@@ -400,7 +408,10 @@
               <div>OFF <b id="res-off"></b></div>
               <div>MISS <b id="res-miss"></b></div>
             </div>
-            <div id="res-timing"></div>
+            <div class="res-timing-head">
+              <div id="res-timing"></div>
+              <button type="button" class="glass-pill res-calibrate-btn hidden" id="btn-res-calibrate"></button>
+            </div>
             <div class="timing-chart"><div class="timing-axis" aria-hidden="true">早<br>晚</div><div id="res-timing-plot" role="img" aria-label="各音符的击打时间，上方偏早，下方偏晚，红线为漏击"></div></div>
             <div class="result-unlock-banner hidden" id="result-unlock-banner"></div>
             <div class="result-actions-row">
@@ -486,6 +497,7 @@
             <span class="top-title">演奏任务</span>
           </div>
           <div class="top-bar-right">
+            <button type="button" class="game-btn primary compact" id="btn-tasks-claim-all" hidden>全部领取</button>
             <div class="coin-pill glass-pill">
               <span class="coin-glyph">♪</span>
               <span class="coin-val" data-coin-value>0</span>

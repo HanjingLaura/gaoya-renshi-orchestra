@@ -211,6 +211,9 @@ func _test_claims() -> void:
 	_check(GameData.get_profile().coins == balance + 30, "Reward could be claimed twice")
 	await _click(239, 625)
 	_check(GameData.get_profile().coins == balance + available and tasks._all.disabled, "Claim-all left a reward outstanding")
+	_check(GameData.TASK_DEFS.size() == 12 and tasks._tab_btns.size() == 2, "Expected 12 tasks across 2 pages")
+	await _click(728, 38)
+	_check(tasks._page == 1 and tasks._claims.size() == 6, "Switch to tasks page 2")
 
 func _test_mixer() -> void:
 	var before := GameData.get_profile().duplicate(true)
@@ -237,6 +240,12 @@ func _test_mixer() -> void:
 			_check(not AudioSynth.is_ensemble_part_muted("flute"), "Solo releases")
 		else:
 			_check(AudioSynth.is_ensemble_part_muted("violin"), "Mute toggles")
+			_check(stage._unmute_all.visible, "Unmute-all button appears when a part is muted")
+	stage._reset_mixers()
+	_check(not AudioSynth.has_any_muted_part() and not stage._unmute_all.visible, "Unmute-all resets mute state")
+	stage._choose_mode(2)
+	_check(GameData.selected_play_mode == "master", "Stage mode switcher sets master")
+	GameData.selected_play_mode = "normal"
 	GameData.accounts[GameData.current_user] = before
 	GameData.selected_level_index = 1
 	AudioSynth.stop_ensemble_preview()

@@ -28,6 +28,7 @@ var _next_voice_token: int = 1
 
 # Background aligned ensemble sequencer (Start screen, Stage screen, Completed Piece celebration)
 var _seq_muted_parts: Dictionary = {}
+var _seq_part_pulse: Dictionary = {}
 var _seq_level_id := ""
 var _seq_parts: Array = []
 var _seq_active: bool = false
@@ -490,6 +491,7 @@ func start_ensemble_preview(level_id: String, bpm: float, active_instruments: Ar
 	_seq_loop_beats = (max_beat - min_beat) + 2.2
 	_seq_time = 0.0
 	_seq_cursor = 0
+	_seq_part_pulse.clear()
 	var n_inst := maxf(1.0, float(active_instruments.size()))
 	_seq_gain = gain / sqrt(n_inst * 0.55 + 0.45)
 	_seq_active = true
@@ -505,6 +507,20 @@ func stop_ensemble_preview() -> void:
 
 func is_ensemble_playing() -> bool:
 	return _seq_active
+
+func get_part_pulse(inst: String) -> float:
+	if not _seq_active or is_ensemble_part_muted(inst):
+		return 0.0
+	return float(_seq_part_pulse.get(inst, 0.0))
+
+func get_ensemble_progress() -> float:
+	if not _seq_active or _seq_loop_beats <= 0.01:
+		return 0.0
+	var sec_per_beat := 60.0 / maxf(30.0, _seq_bpm)
+	return clampf(_seq_time / maxf(0.01, _seq_loop_beats * sec_per_beat), 0.0, 1.0)
+
+func has_any_muted_part() -> bool:
+	return not _seq_muted_parts.is_empty()
 
 func get_beat_pulse() -> float:
 	if not _seq_active:
@@ -523,6 +539,12 @@ func stop_all_voices() -> void:
 
 func _process(delta: float) -> void:
 	var dt := clampf(delta, 0.0, 0.08)
+	for pk in _seq_part_pulse.keys():
+		var next_p := maxf(0.0, float(_seq_part_pulse[pk]) - dt * 3.8)
+		if next_p <= 0.005:
+			_seq_part_pulse.erase(pk)
+		else:
+			_seq_part_pulse[pk] = next_p
 	if _seq_active and not _seq_events.is_empty():
 		var sec_per_beat := 60.0 / maxf(30.0, _seq_bpm)
 		_seq_time += dt
@@ -530,6 +552,7 @@ func _process(delta: float) -> void:
 		while _seq_cursor < _seq_events.size() and _seq_events[_seq_cursor]["beat"] <= cur_beat:
 			var ev := _seq_events[_seq_cursor]
 			if not is_ensemble_part_muted(ev["inst"]):
+				_seq_part_pulse[ev["inst"]] = 1.0
 				play_note(ev["inst"], ev["midi"], float(ev["dur"]) * sec_per_beat, _seq_gain, true)
 			_seq_cursor += 1
 		if cur_beat >= _seq_loop_beats:

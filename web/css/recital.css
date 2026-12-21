@@ -40,7 +40,10 @@
 .judgments div:nth-child(3) { color: #c9b6ff; }
 .judgments div:nth-child(4) { color: #ff8caa; }
 .judgments b { color: #fff; font-size: 29px; }
-#res-timing { white-space: pre; font-size: 18px; color: #c4d2e9; margin: 7px 0 10px; }
+.res-timing-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 7px 0 10px; }
+#res-timing { white-space: pre; font-size: 16px; color: #c4d2e9; margin: 0; }
+.res-calibrate-btn { padding: 4px 12px; font: 700 14px var(--font-sans); color: #ffdf84; border-color: #ffdb8d88; cursor: pointer; white-space: nowrap; }
+.res-calibrate-btn:disabled { opacity: 0.65; cursor: default; }
 .result-unlock-banner { color: #ffe19a; font-size: 18px; }
 .result-actions-row { display: flex; gap: 15px; margin-top: 27px; }
 .result-actions-row button { flex: 1; font-size: 21px; padding: 14px 5px; }

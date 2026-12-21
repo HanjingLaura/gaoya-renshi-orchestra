@@ -832,6 +832,16 @@ class OrchestraAudio {
     voice.handle = null;
   }
 
+  hasAnyMutedPart() {
+    return this.ensembleMutedParts.size > 0;
+  }
+
+  getEnsembleProgress() {
+    if (!this.ensemblePlaying || !this.ctx || !this.ensembleCycleDuration) return 0;
+    const elapsed = this.ctx.currentTime - (this.ensembleCycleOrigin ?? this.ctx.currentTime);
+    return Math.max(0, Math.min(1, elapsed / this.ensembleCycleDuration));
+  }
+
   clearEnsembleMuteState() {
     for (const inst of this.ensembleMutedParts) this.setEnsemblePartMuted(inst, false);
   }
@@ -889,6 +899,8 @@ class OrchestraAudio {
       const LOOKAHEAD_SEC = 0.25;
 
       let cycleOrigin = ctx.currentTime + 0.08;
+      this.ensembleCycleOrigin = cycleOrigin;
+      this.ensembleCycleDuration = cycleDuration;
       let cursor = 0;
 
       const tick = () => {
@@ -928,6 +940,7 @@ class OrchestraAudio {
         if (cursor >= events.length && now >= cycleOrigin + cycleDuration) {
           if (loop) {
             cycleOrigin = Math.max(cycleOrigin + cycleDuration, now + 0.08);
+            this.ensembleCycleOrigin = cycleOrigin;
             cursor = 0;
           } else {
             this.stopEnsemble();

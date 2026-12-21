@@ -10,10 +10,14 @@ var _cleared: Array
 var _selected: String
 var _canvas: Control
 var _preview: Button
+var _unmute_all: Button
 var _play: Button
 var _parts: Array[Button] = []
+var _modes: Array[Button] = []
 var _hint := ""
 var _mixers := {}
+const MODES := ["normal", "practice", "master"]
+const MODE_LABELS := ["标准", "排练 0.75×", "大师"]
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -32,6 +36,12 @@ func _ready() -> void:
 	ConcertUI.add_back(self, _leave, "返回曲库")
 	ConcertUI.add_mute(self)
 	_preview = ConcertUI.action(self, Rect2(981, 16, 198, 44), "", _toggle_preview, "secondary", 18)
+	_unmute_all = ConcertUI.action(self, Rect2(842, 16, 128, 44), "恢复全声部", _reset_mixers, "ghost", 16)
+	_unmute_all.visible = false
+	for i in MODES.size():
+		var mbtn := ConcertUI.action(self, Rect2(466 + i * 104, 636, 98, 42), MODE_LABELS[i], _choose_mode.bind(i), "ghost", 15)
+		_modes.append(mbtn)
+	_sync_mode_buttons()
 	_play = ConcertUI.action(self, Rect2(789, 626, 335, 62), "", _start.bind(""), "primary", 22)
 	_layout_parts()
 	_update_selected()
@@ -71,8 +81,24 @@ func _mix(inst: String, solo: bool) -> void:
 		AudioSynth.set_ensemble_part_muted(inst, not AudioSynth.is_ensemble_part_muted(inst))
 	_sync_mixers()
 
+func _reset_mixers() -> void:
+	AudioSynth.clear_ensemble_mute_state()
+	_sync_mixers()
+
+func _choose_mode(index: int) -> void:
+	GameData.selected_play_mode = MODES[index]
+	AudioSynth.play_ui_chime(true)
+	_sync_mode_buttons()
+
+func _sync_mode_buttons() -> void:
+	var cur := maxi(0, MODES.find(GameData.selected_play_mode))
+	for i in _modes.size():
+		ConcertUI.style_glass_button(_modes[i], 15, "primary" if i == cur else "ghost")
+
 func _sync_mixers() -> void:
 	var active := _cleared.filter(func(part): return not AudioSynth.is_ensemble_part_muted(part))
+	if _unmute_all != null:
+		_unmute_all.visible = not _cleared.is_empty() and AudioSynth.has_any_muted_part()
 	for inst in _mixers:
 		var muted: bool = inst not in active
 		var mute: Button = _mixers[inst][0]
@@ -161,7 +187,8 @@ func _draw_performer(button: Button, inst: String, idx: int) -> void:
 	var hovering := button.is_hovered() or button.has_focus()
 	var muted := inst in _cleared and AudioSynth.is_ensemble_part_muted(inst)
 	var performing := inst in _cleared and not muted and AudioSynth.is_ensemble_playing()
-	var pulse := AudioSynth.get_beat_pulse() if performing else 0.0
+	var part_pulse := AudioSynth.get_part_pulse(inst) if performing else 0.0
+	var pulse := maxf(part_pulse, AudioSynth.get_beat_pulse() * 0.28) if performing else 0.0
 	var radius := minf(136.0, button.size.x * 0.40)
 	var feet := Vector2(button.size.x * 0.5, 310)
 	var colour := ConcertUI.GOLD if selected or hovering else (ConcertUI.ICE if unlocked else Color("#7394c6"))
@@ -178,9 +205,21 @@ func _draw_performer(button: Button, inst: String, idx: int) -> void:
 	elif performing:
 		colour = colour.lerp(ConcertUI.GOLD, 0.5 + pulse * 0.5)
 	ConcertUI.draw_soloist(button, inst, aura, feet, h, radius, colour, pulse, _t + idx * 0.63, pmod)
+	if performing and part_pulse > 0.15:
+		for k in 3:
+			var drift := fposmod(_t * 1.1 + float(k) * 0.37, 1.0)
+			var nx := feet.x + (float(k) - 1.0) * 44.0 + sin(_t * 4.5 + float(k) * 2.0) * 8.0
+			var ny := feet.y - h * 0.86 - drift * 44.0
+			var na := part_pulse * sin(drift * PI)
+			button.draw_string(ConcertUI.font_bold(), Vector2(nx - 8.0, ny), "♪", HORIZONTAL_ALIGNMENT_CENTER, 18, 22, Color(ConcertUI.GOLD, na))
 	var center := feet + Vector2(0, maxf(65.0, radius * 0.28 + 40.0))
 	var bounds := Rect2(center - Vector2(87, 34), Vector2(174, 68))
 	button.draw_style_box(ConcertUI.make_glass_stylebox(Color("#142d57ed") if selected else Color("#071632e3"), Color(colour, 0.98 if hovering or selected else 0.43), 8, 1, 0), bounds)
+	if GameData.is_part_master_cleared(_level["id"], inst):
+		var m_pos := Vector2(bounds.end.x - 14.0, bounds.position.y + 13.0)
+		var diamond := PackedVector2Array([m_pos + Vector2(0, -10), m_pos + Vector2(10, 0), m_pos + Vector2(0, 10), m_pos + Vector2(-10, 0)])
+		button.draw_colored_polygon(diamond, ConcertUI.GOLD)
+		ConcertUI.draw_centered(button, m_pos + Vector2(0, 0.5), "M", ConcertUI.font_score(), 13, ConcertUI.INK)
 	ConcertUI.draw_centered(button, center - Vector2(0, 11), GameData.INSTRUMENT_NAMES[inst], ConcertUI.font_bold(), 22, colour if selected else ConcertUI.PAPER, 1.5)
 	if unlocked:
 		var stars := GameData.get_part_stars(_level["id"], inst)
@@ -195,6 +234,10 @@ func _draw_contents() -> void:
 	var c := _canvas
 	ConcertUI.draw_fade(c, Rect2(0, 0, 1280, 219), Color("#061233ce"), Color("#06123300"), false)
 	ConcertUI.draw_top_bar_bg(c, 1280, 76)
+	if AudioSynth.is_ensemble_playing():
+		var ep := AudioSynth.get_ensemble_progress()
+		c.draw_line(Vector2(0, 75), Vector2(1280.0 * ep, 75), ConcertUI.GOLD, 3.0, true)
+		ConcertUI.draw_twinkle(c, Vector2(1280.0 * ep, 75), 7.5, ConcertUI.PAPER)
 	c.draw_string(ConcertUI.font_bold(), Vector2(177, 48), "合奏舞台", HORIZONTAL_ALIGNMENT_LEFT, -1, 29, ConcertUI.PAPER)
 	ConcertUI.draw_centered(c, Vector2(640, 37), _level["name"], ConcertUI.font_bold(), 33, ConcertUI.GOLD, 4.0)
 	var composer := "%s   ·   %d BPM" % [_level["composer"], int(_level["bpm"])]
@@ -207,7 +250,7 @@ func _draw_contents() -> void:
 	if _hint.is_empty():
 		var label := "已通过   %d / %d   声部" % [_cleared.size(), _insts.size()]
 		c.draw_string(ConcertUI.font_bold(), Vector2(168, 649), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ConcertUI.PAPER)
-		var detail := "通关至少 1 个声部后，即可在此试听乐团合奏" if _cleared.is_empty() else "试听仅播放你已通关的声部，点击乐手可单独重奏"
-		c.draw_string(ConcertUI.font_regular(), Vector2(169, 679), detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, ConcertUI.DETAIL)
+		var detail := "通关 1 个声部后即可试听乐团合奏" if _cleared.is_empty() else "仅播放已通关声部，点击乐手重奏"
+		c.draw_string(ConcertUI.font_regular(), Vector2(169, 679), detail, HORIZONTAL_ALIGNMENT_LEFT, 290, 15, ConcertUI.DETAIL)
 	else:
 		c.draw_string(ConcertUI.font_bold(), Vector2(168, 666), _hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ConcertUI.GOLD)

@@ -57,6 +57,11 @@ export class PlayEngine {
         }
         return;
       }
+      if (this.paused && e.code === 'KeyR') {
+        e.preventDefault();
+        this.callbacks.onRestart?.();
+        return;
+      }
       const lane = KEY_TO_LANE[e.code];
       if (this.paused || this.demo || lane === undefined) return;
       e.preventDefault();
@@ -344,6 +349,10 @@ export class PlayEngine {
         note.voiceHandle = this.sound.lead(note, note.isHold ? note.durSec - delta : note.durSec);
       }
       if (note.isHold) this.activeHolds[note.lane] = note;
+      if ((rating === 'perfect' || rating === 'good') && note.chordPair &&
+          (note.chordPair.state === 'hit' || note.chordPair.state === 'holding')) {
+        this.stage.chordBurst?.(note.lane, note.chordPair.lane, time, Boolean(note.accent || note.chordPair.accent));
+      }
     }
     this._feedback(note, { rating, time, points, delta, ignite, tail: false });
   }
@@ -370,11 +379,27 @@ export class PlayEngine {
     });
   }
 
+  get liveStatus() {
+    const { perfect, good, off, miss } = this.run.counts;
+    const total = perfect + good + off + miss;
+    const isFC = off === 0 && miss === 0 && this.run.brokenHolds === 0;
+    const isAP = isFC && good === 0 && this.run.perfectTails === this.notes.filter(n => n.isHold && n.state === 'hit').length;
+    let liveRank = 'D';
+    if (total > 0 && isAP) liveRank = 'SSS';
+    else {
+      const acc = this.run.accuracy;
+      liveRank = acc >= 95 ? 'SS' : acc >= 90 ? 'S' : acc >= 80 ? 'A' : acc >= 75 ? 'B' : acc >= 60 ? 'C' : 'D';
+    }
+    return { isAP, isFC, liveRank, total };
+  }
+
   _notifyHUD() {
+    const status = this.liveStatus;
     this.callbacks.onHudUpdate?.({
       score: this.score,
       combo: this.combo,
       accuracy: this.run.accuracy,
+      ...status,
     });
   }
 

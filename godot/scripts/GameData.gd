@@ -360,6 +360,48 @@ const TASK_DEFS := [
 		"target": 3,
 		"metric": "pieces_completed",
 	},
+	{
+		"id": "task_master_clear",
+		"title": "完成一次大师挑战通关",
+		"reward": 80,
+		"target": 1,
+		"metric": "master_clears",
+	},
+	{
+		"id": "task_full_combo",
+		"title": "达成一次全连（FULL COMBO）",
+		"reward": 80,
+		"target": 1,
+		"metric": "full_combo_clears",
+	},
+	{
+		"id": "task_accent_20",
+		"title": "累计命中 20 个黄金华彩重音",
+		"reward": 70,
+		"target": 20,
+		"metric": "accent_hits_total",
+	},
+	{
+		"id": "task_collector",
+		"title": "收藏 6 件装扮或舞台定制",
+		"reward": 90,
+		"target": 6,
+		"metric": "owned_custom_items",
+	},
+	{
+		"id": "task_six_pieces",
+		"title": "通关六首曲子的全部声部",
+		"reward": 120,
+		"target": 6,
+		"metric": "pieces_completed",
+	},
+	{
+		"id": "task_all_perfect",
+		"title": "达成一次全完美（ALL PERFECT）",
+		"reward": 150,
+		"target": 1,
+		"metric": "all_perfect_clears",
+	},
 ]
 
 var accounts: Dictionary = {}
@@ -411,12 +453,16 @@ func _make_default_profile(nickname: String, password: String, avatar: String) -
 		},
 		"part_stars": {}, # "level_id:instrument" -> int (1..3)
 		"part_best_score": {},
+		"part_best_accuracy": {},
 		"part_master_cleared": {},
 		"claimed_tasks": [],
 		"stats": {
 			"plays_passed": 0,
 			"customizations_equipped_count": 0,
 			"three_star_clears": 0,
+			"full_combo_clears": 0,
+			"all_perfect_clears": 0,
+			"accent_hits_total": 0,
 		},
 		"friends": [], # Array of real local account nicknames ONLY (no mocks!)
 	}
@@ -495,7 +541,11 @@ func load_save() -> void:
 		)
 		stats_dict["customizations_equipped_count"] = migrated_custom
 		stats_dict.erase("costumes_equipped_count")
+		for sk in ["full_combo_clears", "all_perfect_clears", "accent_hits_total"]:
+			stats_dict[sk] = int(stats_dict.get(sk, 0))
 		prof["stats"] = stats_dict
+		if typeof(prof.get("part_best_accuracy", {})) != TYPE_DICTIONARY:
+			prof["part_best_accuracy"] = {}
 		var raw_friends = prof.get("friends", [])
 		var clean_friends: Array = []
 		if typeof(raw_friends) == TYPE_ARRAY:
@@ -644,6 +694,25 @@ func get_part_stars(level_id: String, inst: String) -> int:
 	var prof := get_profile()
 	var ps: Dictionary = prof.get("part_stars", {})
 	return int(ps.get("%s:%s" % [level_id, inst], 0))
+
+func is_part_master_cleared(level_id: String, inst: String) -> bool:
+	var prof := get_profile()
+	var mc: Dictionary = prof.get("part_master_cleared", {})
+	return bool(mc.get("%s:%s" % [level_id, inst], false))
+
+func get_part_best_accuracy(level_id: String, inst: String) -> int:
+	var prof := get_profile()
+	var ba: Dictionary = prof.get("part_best_accuracy", {})
+	return int(ba.get("%s:%s" % [level_id, inst], 0))
+
+func count_owned_custom_items() -> int:
+	var prof := get_profile()
+	var total := 0
+	for key in ["owned_skins", "owned_backs", "owned_podiums", "owned_hit_fx", "owned_themes", "owned_auras"]:
+		var arr = prof.get(key, [])
+		if typeof(arr) == TYPE_ARRAY:
+			total += maxi(0, (arr as Array).size() - 1)
+	return total
 
 func get_cleared_parts(level_id: String) -> Array:
 	var lvl := get_level_by_id(level_id)
@@ -856,7 +925,7 @@ func _is_piece_completed_for_profile(prof: Dictionary, level_id: String) -> bool
 			return true
 	return false
 
-func record_play_result(level_idx: int, inst: String, score: int, accuracy: float, max_combo: int, counts: Dictionary, play_mode := "normal") -> Dictionary:
+func record_play_result(level_idx: int, inst: String, score: int, accuracy: float, max_combo: int, counts: Dictionary, play_mode := "normal", extras := {}) -> Dictionary:
 	var lvl := get_level(level_idx)
 	var lid: String = lvl["id"]
 	var stars := 0
@@ -897,10 +966,19 @@ func record_play_result(level_idx: int, inst: String, score: int, accuracy: floa
 	prof["last_instrument"] = inst
 	var stats: Dictionary = prof.get("stats", {})
 
+	if play_mode != "practice":
+		var acc_hits := int(extras.get("accent_hits", 0))
+		if acc_hits > 0:
+			stats["accent_hits_total"] = int(stats.get("accent_hits_total", 0)) + acc_hits
+
 	if passed and play_mode != "practice":
 		stats["plays_passed"] = int(stats.get("plays_passed", 0)) + 1
 		if stars == 3:
 			stats["three_star_clears"] = int(stats.get("three_star_clears", 0)) + 1
+		if bool(extras.get("full_combo", false)):
+			stats["full_combo_clears"] = int(stats.get("full_combo_clears", 0)) + 1
+		if bool(extras.get("all_perfect", false)):
+			stats["all_perfect_clears"] = int(stats.get("all_perfect_clears", 0)) + 1
 		var key := "%s:%s" % [lid, inst]
 		var ps: Dictionary = prof.get("part_stars", {})
 		ps[key] = maxi(int(ps.get(key, 0)), stars)
@@ -911,6 +989,10 @@ func record_play_result(level_idx: int, inst: String, score: int, accuracy: floa
 		is_new_best = score > prev_best
 		bs[key] = maxi(prev_best, score)
 		prof["part_best_score"] = bs
+
+		var ba: Dictionary = prof.get("part_best_accuracy", {})
+		ba[key] = maxi(int(ba.get(key, 0)), roundi(accuracy))
+		prof["part_best_accuracy"] = ba
 
 		# Unlock next instrument in this piece
 		var up: Dictionary = prof.get("unlocked_parts", {})
@@ -983,6 +1065,17 @@ func get_task_progress(task_def: Dictionary) -> int:
 				if is_piece_completed(lvl["id"]):
 					cnt += 1
 			return cnt
+		"master_clears":
+			var mc: Dictionary = prof.get("part_master_cleared", {})
+			return mc.size()
+		"full_combo_clears":
+			return int(stats.get("full_combo_clears", 0))
+		"all_perfect_clears":
+			return int(stats.get("all_perfect_clears", 0))
+		"accent_hits_total":
+			return int(stats.get("accent_hits_total", 0))
+		"owned_custom_items":
+			return count_owned_custom_items()
 	return 0
 
 func is_task_claimed(task_id: String) -> bool:

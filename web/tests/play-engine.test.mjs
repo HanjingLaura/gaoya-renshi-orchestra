@@ -350,3 +350,23 @@ test('all 16 pieces and 59 parts reach ALL PERFECT with solo live inputs and sol
   }
   assert.equal(parts, 59);
 });
+
+test('chord resonance burst, live AP/FC status, pause-R restart and signed meanMs work', t => {
+  const e = testEngine(t);
+  let restarted = 0;
+  e.callbacks.onRestart = () => { restarted++; };
+  const piece = PIECES[11];
+  const inst = piece.instruments.find(id => piece.tracks[id].some((n, i, tr) => n.beat === tr[i - 1]?.beat));
+  e.start({ piece, instrumentId: inst });
+  const [a, b] = e.chordBridges[0];
+  e.pressLane(a.lane, 'a', a.hitTime + 0.02);
+  e.pressLane(b.lane, 'b', b.hitTime + 0.026);
+  assert.equal(e.stage.chordBursts.length, 1);
+  assert.equal(e.liveStatus.isAP, true);
+  assert.equal(e.liveStatus.isFC, true);
+  assert.equal(e.liveStatus.liveRank, 'SSS');
+  assert.equal(e.run.result(e.notes).timing.meanMs, 23);
+  e.pause();
+  window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyR' }));
+  assert.equal(restarted, 1);
+});

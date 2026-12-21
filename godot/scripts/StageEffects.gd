@@ -182,6 +182,30 @@ static func draw_chord_bridge(c: CanvasItem, p1: Vector2, p2: Vector2, sc: float
 	var glint := 0.5 + 0.32 * sin(sway * 4.0)
 	ConcertUI.draw_twinkle(c, p1.lerp(p2, glint), 10.0 * sc, Color(PEARL, alpha))
 
+static func draw_chord_burst(c: CanvasItem, p1: Vector2, p2: Vector2, progress: float, col: Color) -> void:
+	var k := 1.0 - pow(1.0 - clampf(progress, 0.0, 1.0), 2.4)
+	var fade := pow(maxf(0.0, 1.0 - progress), 1.45)
+	if fade <= 0.01:
+		return
+	var mid := p1.lerp(p2, 0.5)
+	var span := absf(p2.x - p1.x)
+	ConcertUI.draw_smooth_glow(c, mid, span * 0.62 + 64.0 * k, 28.0 + 36.0 * (1.0 - k), Color(col, 0.68 * fade))
+	var arc := PackedVector2Array()
+	for i in 25:
+		var u := float(i) / 24.0
+		var x := lerpf(p1.x, p2.x, u)
+		var lift := -sin(u * PI) * (16.0 + 28.0 * k)
+		arc.append(Vector2(x, p1.y + lift))
+	c.draw_polyline(arc, Color(col, 0.42 * fade), 18.0 * (1.0 - k * 0.45), true)
+	c.draw_polyline(arc, Color(PEARL, 0.92 * fade), 3.6 * (1.0 - k * 0.4), true)
+	for pt in [p1, p2]:
+		ConcertUI.draw_twinkle(c, pt, (24.0 + 18.0 * k) * fade, Color(col, fade))
+		ConcertUI.draw_twinkle(c, pt, (14.0 + 10.0 * k) * fade, Color(PEARL, fade))
+	for i in 6:
+		var u := (float(i) + 0.5) / 6.0
+		var sp := Vector2(lerpf(p1.x, p2.x, u), p1.y - sin(u * PI) * 14.0 - k * (42.0 + float(i % 3) * 18.0))
+		ConcertUI.draw_twinkle(c, sp, 7.5 * fade, Color(PEARL if i % 2 == 0 else col, fade))
+
 static func draw_musical_note(c: CanvasItem, center: Vector2, sc: float, tint: Color, notation: String, alpha: float, held: bool = false, shimmer_t: float = 0.0, approach_bloom: float = 0.0, accent: bool = false) -> void:
 	if alpha <= 0.01:
 		return

@@ -27,7 +27,10 @@ var _rank: String
 var _passed := false
 var _timings: Array
 var _mean_error := 0
+var _signed_mean_ms := 0
 var _count_played := 0
+var _calibrate_btn: Button
+var _suggested_offset := 0
 var _feedback := ""
 var _next_label := ""
 var _t := 0.0
@@ -46,12 +49,15 @@ func _ready() -> void:
 	var profile := GameData.get_profile()
 	_aura = str(profile.get("equipped_aura", "aura_none"))
 	_timings = _res.get("timings", [])
+	var signed_sum := 0
 	for event in _timings:
 		if event.grade != "miss":
 			_count_played += 1
 			_mean_error += absi(int(event.ms))
+			signed_sum += int(event.ms)
 	if _count_played > 0:
 		_mean_error = roundi(float(_mean_error) / float(_count_played))
+		_signed_mean_ms = roundi(float(signed_sum) / float(_count_played))
 	_feedback = _summary()
 	_next_label = _next_action()
 	ConcertUI.add_concert_backdrop(self, HERO_X, 0.92)
@@ -125,6 +131,17 @@ func _build_controls() -> void:
 	if not _next_label.is_empty():
 		var x := LEFT + 2.0 * (w + 15.0)
 		ConcertUI.action(self, Rect2(x, 618, RIGHT - x, 58), _next_label, _leave.bind(next_requested), "primary" if _passed else "secondary", 20)
+	var cur_off := int(GameData.get_settings().audio_offset_ms)
+	_suggested_offset = clampi(cur_off + roundi(float(_signed_mean_ms) / 5.0) * 5, -120, 120)
+	if abs(_signed_mean_ms) >= 15 and _count_played >= 8 and str(_res.get("play_mode", "normal")) != "practice" and _suggested_offset != cur_off:
+		_calibrate_btn = ConcertUI.action(self, Rect2(968, 437, 252, 34), "一键校准延迟 (%+d ms)" % _suggested_offset, _apply_calibration, "ghost", 14)
+
+func _apply_calibration() -> void:
+	GameData.update_settings({"audio_offset_ms": _suggested_offset})
+	AudioSynth.play_ui_chime(true)
+	if _calibrate_btn != null:
+		_calibrate_btn.disabled = true
+		_calibrate_btn.text = "已校准至 %+d ms" % _suggested_offset
 
 func _leave(action: Signal) -> void:
 	if _leaving:
@@ -335,8 +352,10 @@ func _draw_accuracy(c: CanvasItem) -> void:
 		return
 	c.draw_string(font, Vector2(LEFT, 459), "击打偏差", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, BLUE)
 	if _count_played > 0:
-		var caption := "平均 %d ms" % _mean_error
-		c.draw_string(font, Vector2(LEFT, 459), caption, HORIZONTAL_ALIGNMENT_RIGHT, RIGHT - LEFT, 17, BLUE)
+		var bias := "节奏精准" if abs(_signed_mean_ms) < 8 else (("偏早 %d ms" % absi(_signed_mean_ms)) if _signed_mean_ms < 0 else ("偏晚 %d ms" % _signed_mean_ms))
+		var caption := "平均 ±%d ms · %s" % [_mean_error, bias]
+		var right_edge := 954.0 - LEFT if _calibrate_btn != null else RIGHT - LEFT
+		c.draw_string(font, Vector2(LEFT, 459), caption, HORIZONTAL_ALIGNMENT_RIGHT, right_edge, 16, BLUE)
 	var start := LEFT + 36
 	var mid := 505.0
 	c.draw_string(font, Vector2(LEFT, 490), "早", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, BLUE)
