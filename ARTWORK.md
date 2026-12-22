@@ -98,3 +98,11 @@ One high-end orchestral rhythm game results rank medal FRAME, polished deluxe CG
 ```text
 Single very low, wide round orchestral soloist podium, elevated circular disk platform, seen almost straight on from slightly above, top appears like a very wide shallow ellipse. Aspect ratio 4:1, isolated on completely transparent background. Premium 3D stylized fantasy rhythm game prop. Empty deep sapphire-blue velvet platform top, thin inlaid gold concentric lines and subtle star chart engraving pattern on top. Wide lustrous polished metallic gold rim, dark navy enamel sides with an Art Deco motif of fine gold vertical accents like piano keys, center small gold four-pointed star gem at front, tiny warm amber highlights. Rich blue side light and gold from above. Simple confident silhouette. This is the base alone for a collectible figure to stand on, NO object or character on it. Keep it thin, width at least 4x height. Absolutely no text, no number, no backing, no border, no environment, no external shadow, no spill, no floor. Entire podium visible, horizontal and level, occupies full image width.
 ```
+
+## tour.webp / studio.webp
+
+内置 imagegen 生成透明双图标，左右拆分为 256 × 256 的巡演与琴房图标，网页与 Godot 共用。
+
+```text
+One game sprite sheet, 2:1 landscape, exactly TWO separate equal-size isolated 3D game menu objects on true transparent alpha. Two equal invisible square cells, icon centers at 25% and 75%, both occupy 85% of own square cell, leave perimeter transparent. LEFT icon: miniature opera stage, ruby red velvet parted theater curtains, golden swag and trim, rich purple inner backdrop and a single oversized gold five point star in middle, short rounded gold stage. RIGHT icon: polished black sapphire grand piano with raised triangular lid and big visible white and black keys facing viewer, golden rim and gold legs. Charming premium mobile orchestral game item icons for use at 68px, very strong distinct chunky silhouettes, saturated, warm glossy gold highlights from upper left, cool rim light, slight top-down front three quarter view. No glow outside objects, no ground plane, no text or shadows on background. No icon frames or tiles, no extra objects, no letters, no grid.
+```

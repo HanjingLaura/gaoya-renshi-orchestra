@@ -319,6 +319,17 @@ func _test_accounts() -> void:
 func _test_v30_screens() -> void:
 	_main.show_start()
 	await get_tree().process_frame
+	var menu: Array = _main._current_screen._menu
+	_check(menu.size() == 6, "Lobby has six icon buttons")
+	for i in menu.size() - 1:
+		_check(not menu[i].get_rect().intersects(menu[i + 1].get_rect()), "Lobby buttons must not overlap")
+	for item in [[879, "Tour"], [961, "Studio"]]:
+		await _click(item[0], 583)
+		if not _screen(item[1]):
+			return
+		await _key(KEY_ESCAPE)
+		if not _screen("Start"):
+			return
 	await _key(KEY_T)
 	if not _screen("Tour"):
 		return

@@ -57,21 +57,23 @@ func _ready() -> void:
 	_current_song.tooltip_text = "更换曲目"
 	_current_song.draw.connect(_draw_current_song)
 	var links := [
-		["levels", "曲库", open_levels], ["costumes", "装扮", open_costumes],
-		["tasks", "任务", open_tasks], ["friends", "乐友", open_friends],
+		["levels", "曲库", open_levels, "曲库 (L)"],
+		["tour", "巡演", open_tour, "巡演连演 (T)"],
+		["studio", "琴房", open_studio, "自由琴房 (J)"],
+		["costumes", "装扮", open_costumes, ""],
+		["tasks", "任务", open_tasks, ""],
+		["friends", "乐友", open_friends, ""],
 	]
+	# Keep the first icon clear of the gold staff in the lobby artwork.
+	var cell_width := 82.0
 	for i in links.size():
 		var item: Array = links[i]
-		var button := _hotspot(Rect2(CENTER_X + (i - 1.5) * 118 - 55, 530, 110, 134), item[2])
+		var x := 756.0 + i * cell_width
+		var button := _hotspot(Rect2(x, 530, cell_width, 134), item[2])
+		button.tooltip_text = item[3]
 		var texture := ConcertUI.get_tex("res://assets/art/%s.webp" % item[0])
-		button.draw.connect(_draw_icon.bind(button, texture, item[1], i))
+		button.draw.connect(_draw_icon.bind(button, texture, item[1], i, item[0] == "tasks"))
 		_menu.append(button)
-	var tour_btn := _hotspot(Rect2(28, 636, 152, 52), open_tour)
-	tour_btn.tooltip_text = "音乐会巡演连演 (T)"
-	tour_btn.draw.connect(_draw_side_pill.bind(tour_btn, "巡演连演", "T", ConcertUI.GOLD))
-	var studio_btn := _hotspot(Rect2(192, 636, 152, 52), open_studio)
-	studio_btn.tooltip_text = "自由弹奏琴房 (J)"
-	studio_btn.draw.connect(_draw_side_pill.bind(studio_btn, "自由琴房", "J", ConcertUI.ICE))
 	var cleared := GameData.get_cleared_parts(_programme["id"])
 	var instruments := cleared if not cleared.is_empty() else [GameData.selected_instrument]
 	AudioSynth.start_ensemble_preview(_programme["id"], _programme["bpm"], instruments, 0.29)
@@ -215,27 +217,19 @@ func _draw_current_song() -> void:
 	var points := PackedVector2Array([arrow - Vector2(4, 6), arrow + Vector2(2, 0), arrow + Vector2(-4, 6)])
 	c.draw_polyline(points, col, 2.1, true)
 
-func _draw_icon(button: Button, texture: Texture2D, caption: String, idx: int) -> void:
+func _draw_icon(button: Button, texture: Texture2D, caption: String, idx: int, is_tasks: bool) -> void:
 	var hovered := button.has_focus() or button.is_hovered()
-	var center := Vector2(55, 53)
+	var center := Vector2(button.size.x * 0.5, 53)
 	center.y += -6.0 if hovered else sin(_t * 2.0 + idx * 1.2) * 1.8
 	if button.button_pressed:
 		center.y += 4.0
-	var size := Vector2.ONE * (96.0 if hovered else 86.0)
+	var size := Vector2.ONE * (80.0 if hovered else 74.0)
 	ConcertUI.draw_smooth_glow(button, center, 78, 76, Color("#73bfff", 0.55 if hovered else 0.20))
 	button.draw_texture_rect(texture, Rect2(center - size * 0.5, size), false)
-	var label_at := Vector2(55, 113)
+	var label_at := Vector2(center.x, 109)
 	ConcertUI.draw_centered(button, label_at + Vector2(1, 2), caption, ConcertUI.font_bold(), 21, Color("#04072c"), 1.6)
 	ConcertUI.draw_centered(button, label_at, caption, ConcertUI.font_bold(), 21, ConcertUI.GOLD if hovered else ConcertUI.PAPER, 1.6)
-	if idx == 2 and _claimable:
+	if is_tasks and _claimable:
 		var dot := center + Vector2(29, -31)
 		button.draw_circle(dot, 7.3, Color("#fff1c3"), true, -1, true)
 		button.draw_circle(dot, 6.0, Color("#ff315f"), true, -1, true)
-
-func _draw_side_pill(button: Button, caption: String, hotkey: String, accent: Color) -> void:
-	var hover := button.is_hovered() or button.has_focus()
-	var bg := Color("#122a54f2") if hover else Color("#081736e6")
-	button.draw_style_box(ConcertUI.make_glass_stylebox(bg, Color(accent, 0.95 if hover else 0.56), 12, 1, 0), Rect2(Vector2.ZERO, button.size))
-	ConcertUI.draw_twinkle(button, Vector2(24, 26), 8.0 if hover else 6.0, accent)
-	button.draw_string(ConcertUI.font_bold(), Vector2(40, 33), caption, HORIZONTAL_ALIGNMENT_LEFT, 90, 17, accent if hover else ConcertUI.PAPER)
-	ConcertUI.draw_centered(button, Vector2(132, 26), hotkey, ConcertUI.font_score(), 14, Color(accent, 0.8))

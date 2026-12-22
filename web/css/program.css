@@ -81,21 +81,26 @@
 .lobby-selection:hover { color: var(--gold-main); }
 .lobby-selection img { width: 36px; height: 36px; border: 1px solid #ffdc92; border-radius: 6px; }
 .lobby-selection span:last-child { color: var(--gold-main); font: bold 30px Arial; }
-.lobby-dock { margin-top: 42px; display: flex; gap: 14px; position: relative; }
+.lobby-dock {
+  /* Leave the gold staff in the lobby artwork clear of the first icon. */
+  margin: 42px 3px 0 auto;
+  display: grid;
+  grid-template-columns: repeat(6, 82px);
+}
 .lobby-dock button {
   border: 0; display: grid; position: relative; justify-items: center;
-  width: 101px; gap: 4px; background: transparent;
+  min-width: 0; padding: 0; gap: 6px; background: transparent;
   color: #ffefd0; font: 700 22px var(--font-sans);
   text-shadow: 0 2px 2px #00082d, 0 0 6px #010826;
 }
 .lobby-dock button img {
-  width: 82px; height: 77px; object-fit: contain; filter: drop-shadow(0 5px 3px #030b2c);
+  width: 74px; height: 74px; object-fit: contain; filter: drop-shadow(0 5px 3px #030b2c);
   transition: transform .2s, filter .2s;
 }
 .lobby-dock button:hover img { transform: translateY(-7px) scale(1.08); filter: drop-shadow(0 0 6px #fff3c260); }
 .lobby-dock button:active img { transform: scale(.92); }
 .claim-dot {
-  position: absolute; top: 2px; right: 6px; width: 19px; height: 19px;
+  position: absolute; top: 0; right: 3px; width: 16px; height: 16px;
   border-radius: 50%; border: 2px solid #ffebb3;
   background: radial-gradient(at 40% 20%, #ff9891, #ff232d 52%, #b60824); box-shadow: 0 1px 6px #b60824;
 }
