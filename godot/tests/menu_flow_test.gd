@@ -138,6 +138,19 @@ func _test_performance() -> void:
 	await _key(KEY_ESCAPE)
 	await _click(690, 560)
 	_check(GameData.selected_play_mode == "normal", "Reset to normal")
+	levels = _main._current_screen
+	levels._toggle_mirror()
+	levels._toggle_hidden()
+	_check(GameData.mod_mirror and GameData.mod_hidden, "Mirror and Hidden modifier toggles")
+	levels._toggle_mirror()
+	levels._toggle_hidden()
+	_check(not GameData.mod_mirror and not GameData.mod_hidden, "Modifiers reset cleanly")
+	var prev_idx := int(levels._selected_idx)
+	var prev_inst := str(levels._selected_inst)
+	await _key(KEY_X)
+	_check(int(levels._selected_idx) != prev_idx or str(levels._selected_inst) != prev_inst or GameData.is_level_unlocked(int(levels._selected_idx)), "Random encore selects an unlocked part")
+	levels._select(0)
+	levels._selected_inst = "flute"
 	GameData.record_play_result(0, "flute", 8500, 94.0, 22, {})
 	await _key(KEY_DOWN)
 	await _key(KEY_ESCAPE)
@@ -243,6 +256,12 @@ func _test_mixer() -> void:
 			_check(stage._unmute_all.visible, "Unmute-all button appears when a part is muted")
 	stage._reset_mixers()
 	_check(not AudioSynth.has_any_muted_part() and not stage._unmute_all.visible, "Unmute-all resets mute state")
+	stage._cycle_tempo()
+	_check(is_equal_approx(AudioSynth.get_ensemble_tempo_scale(), 1.15), "Stage tempo cycles to 1.15x")
+	_check(is_same(events, AudioSynth._seq_events), "Tempo change must not rebuild sequence events")
+	stage._toggle_jukebox()
+	_check(GameData.stage_jukebox, "Stage jukebox enables")
+	stage._toggle_jukebox()
 	stage._choose_mode(2)
 	_check(GameData.selected_play_mode == "master", "Stage mode switcher sets master")
 	GameData.selected_play_mode = "normal"
@@ -291,6 +310,10 @@ func _test_accounts() -> void:
 	friends._remove("合奏5")
 	await get_tree().process_frame
 	_check(friends._page == 0 and friends._grid.get_child_count() == 6, "Last friend removal left an empty page")
+	friends._open_folio(friends._cards[0])
+	_check(friends._folio_modal.visible and not friends._folio_friend.is_empty(), "Friend folio modal opens")
+	await _key(KEY_ESCAPE)
+	_check(not friends._folio_modal.visible, "Esc closes friend folio before leaving screen")
 
 func _test_legacy_profile() -> void:
 	GameData.accounts = {"旧档": {

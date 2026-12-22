@@ -100,7 +100,7 @@ func _pick(nickname: String) -> void:
 
 func _cycle_avatar(step: int) -> void:
 	_avatar_idx = posmod(_avatar_idx + step, GameData.AVATAR_CHOICES.size())
-	AudioSynth.play_note(GameData.AVATAR_CHOICES[_avatar_idx], 72, 0.30, 0.35)
+	AudioSynth.play_instrument_motif(GameData.AVATAR_CHOICES[_avatar_idx], 0.35)
 
 func _submit_form() -> void:
 	var result := {}

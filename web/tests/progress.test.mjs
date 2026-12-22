@@ -312,3 +312,33 @@ test('12 tasks track v2 milestones, owned items, claimAllTasks and ensemble prog
     mixer.stopEnsemble();
   }
 });
+
+test('v2.2 tempo scaling, instrument motif isolation and ranked friend career stats', () => {
+  const mixer = new audio.constructor();
+  assert.equal(mixer.setEnsembleTempoScale(2.5), 1.35);
+  assert.equal(mixer.setEnsembleTempoScale(0.2), 0.75);
+  assert.equal(mixer.setEnsembleTempoScale(1.15), 1.15);
+  mixer.ensureContext = () => null;
+  mixer.playInstrumentMotif('guzheng');
+  assert.equal(mixer.ensemblePlaying, false);
+  mixer.stopInstrumentMotif();
+
+  const { user: a } = storage.register({ username: 'a', password: '', nickname: '低星乐手' });
+  const { user: b } = storage.register({ username: 'b', password: '', nickname: '高星乐手' });
+  b.partMasterCleared = { 'twinkle:flute': true };
+  b.fullComboClears = 2;
+  b.allPerfectClears = 1;
+  b.progress.twinkle.parts.flute = { unlocked: true, stars: 3, bestScore: 9999, bestAccuracy: 100 };
+  storage.saveUser(b);
+  assert.equal(storage.addFriendByNickname(a, '低星乐手').ok, false);
+  assert.equal(storage.addFriendByNickname(a, '高星乐手').ok, true);
+  const { user: c } = storage.register({ username: 'c', password: '', nickname: '中星乐手' });
+  c.progress.twinkle.parts.flute = { unlocked: true, stars: 1, bestScore: 4000, bestAccuracy: 70 };
+  storage.saveUser(c);
+  assert.equal(storage.addFriendByNickname(a, '中星乐手').ok, true);
+  const ranked = storage.getResolvedFriends(a);
+  assert.deepEqual(ranked.map(f => f.nickname), ['高星乐手', '中星乐手']);
+  assert.equal(ranked[0].masterClears, 1);
+  assert.equal(ranked[0].fullComboClears, 2);
+  assert.equal(ranked[0].allPerfectClears, 1);
+});

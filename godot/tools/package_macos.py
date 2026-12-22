@@ -47,8 +47,8 @@ custom_template/release="{template}"
 application/name="高雅人士乐团"
 application/icon="res://assets/ui/app_icon.png"
 application/bundle_identifier="com.penguinorchestra.gaoya"
-application/short_version="2.1.0"
-application/version="2.1.0"
+application/short_version="2.2.0"
+application/version="2.2.0"
 display/high_res=true
 texture_format/s3tc_bptc=true
 texture_format/etc2_astc=true
@@ -56,14 +56,14 @@ codesign/codesign=1
 notarization/notarization=0
 """
 
-MAC_README = """《高雅人士乐团》v2.1 macOS 原生通用版（Apple Silicon + Intel）
+MAC_README = """《高雅人士乐团》v2.2 macOS 原生通用版（Apple Silicon + Intel）
 ============================================================
 
 内含：
 1. penguin orchestra.app — 纯原生 Godot 4.3 macOS 通用版（应用名：高雅人士乐团，支持 M1–M4 与 Intel Mac）
 2. licenses/ — 第三方开源许可说明
 
-（如需免授权的网页离线版，请在 Release 页面单独下载 gaoya-renshi-orchestra-v2.1.0-web-offline.html。）
+（如需免授权的网页离线版，请在 Release 页面单独下载 gaoya-renshi-orchestra-v2.2.0-web-offline.html。）
 
 启动方法：
 1. 双击解压本 ZIP（推荐直接用系统自带的「归档实用工具」解压）。
@@ -82,7 +82,7 @@ MAC_README = """《高雅人士乐团》v2.1 macOS 原生通用版（Apple Silic
 
 操作与存档：
 - 演奏按键：D / F / J / K（也支持鼠标点击轨道）；金色长音需按住至尾端
-- 玩法：支持双押和弦、黄金华彩音符、标准/排练(0.75×)/大师挑战三种模式及合奏舞台混音台
+- 玩法：支持双押和弦、黄金华彩音符、标准/排练(0.75×)/大师挑战、镜像/渐隐变体、随机安可、8 拍节拍延迟校准向导、合奏舞台变速/连播与乐友生涯档案
 - Esc / P 暂停，可调节音画偏移、下落速度和音量
 - 原生版存档位置：~/Library/Application Support/Godot/app_userdata/penguin orchestra/penguin_orchestra_save.json
 """

@@ -30,6 +30,7 @@ func _ready() -> void:
 	_test_pause()
 	await _test_events()
 	_test_modes_and_chords()
+	_test_v22_modifiers_and_cal()
 	_test_tracks()
 	await _test_results()
 	await _test_demo()
@@ -261,6 +262,25 @@ func _test_modes_and_chords() -> void:
 	check(play.score == (200 + 132) * 3 and play.fever_hits == 1 and play._fever_entry == 1, "accent GOOD crosses FEVER at 11 combo")
 	play._apply_judgment("offset", 0, 0.2, true)
 	check(play._fever_charge() == 0 and play._accent_hits == 1, "offset resets charge without awarding accent")
+
+func _test_v22_modifiers_and_cal() -> void:
+	play.setup(11, "guzheng", false, "normal", true, false)
+	check(play._mirror and not play._hidden and play.chord_groups[0].lanes == [0, 2], "mirror flips chord lanes 3,1 to 0,2")
+	play._restart_song()
+	play.song_time = float(play.notes[0].hit_time)
+	play._add_lane_source(0, "k0")
+	play._add_lane_source(2, "k2")
+	check(play.counts.perfect == 2 and play._chord_bursts.size() == 1, "mirrored chord hits on flipped lanes")
+	play._complete_song()
+	check(bool(GameData.last_result.mirror) and not bool(GameData.last_result.hidden), "result records mirror flag")
+	play.setup(11, "guzheng", false, "normal", false, true)
+	check(play._hidden and play._note_alpha(play._approach() * 0.6) > 0.9, "hidden keeps distant notes visible")
+	check(play._note_alpha(0.0) == 0.0, "hidden fades notes completely before receptor")
+	check(play.compute_calibration_offset_ms([18, 22, 20, 19, 250]) == 20, "calibration median ignores outlier and rounds to 5ms")
+	check(play.compute_calibration_offset_ms([180, 190, 200, 210]) == 120, "calibration clamps high")
+	check(play.compute_calibration_offset_ms([-180, -190, -200, -210]) == -120, "calibration clamps low")
+	check(play.compute_calibration_offset_ms([]) == 0, "calibration empty safe")
+	play.setup(0, "flute", false, "normal", false, false)
 
 func _test_tracks() -> void:
 	check(play._note_notation(0.25) == "sixteenth", "sixteenth notation")

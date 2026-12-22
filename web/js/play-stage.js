@@ -458,6 +458,24 @@ export class PlayStage {
 
   _lanes(ctx, e) {
     const { tints, halos, targets } = this.textures;
+    const tier = e.combo >= 40 ? 1 : e.combo >= 24 ? 0.5 : 0;
+    const lastChord = this.chordBursts.at(-1);
+    const chordFlash = !this.reduced && lastChord ? clamp(1 - (this.time - lastChord.time) / 0.28) : 0;
+    if (tier > 0 || chordFlash > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      if (tier > 0) {
+        const edgeAlpha = (0.14 + 0.1 * this.pulse) * tier;
+        for (const side of [0, 1]) {
+          const ux = side ? 4.08 : -0.08;
+          polygon(ctx, [rail(ux, FAR_Y), FAR_Y, rail(ux, LINE_Y), LINE_Y], null, rgba(tints[side], edgeAlpha), 10 * tier);
+        }
+      }
+      if (chordFlash > 0) {
+        glow(ctx, halos[lastChord.accent ? 2 : 0], CX, LINE_Y, widthAt(LINE_Y) * 0.9, 64, chordFlash * 0.42);
+      }
+      ctx.restore();
+    }
     const beat = Math.ceil(this.beat);
     for (let i = beat; (i - this.beat) * e.secPerBeat < this.approach; i++) {
       const y = projectY((i - this.beat) * e.secPerBeat, this.approach);
@@ -628,7 +646,7 @@ export class PlayStage {
       const next = e.notes[n.id + 1];
       const joined = next && next.lane === n.lane && Math.abs(next.hitTime - n.endTime) < 0.001;
       ctx.save();
-      ctx.globalAlpha = held ? 1 : this._noteAlpha(remaining);
+      ctx.globalAlpha = held ? (this.engine?.modifiers?.hidden ? 0.28 : 1) : this._noteAlpha(remaining);
       this._ribbon(ctx, n, y, held, joined);
       ctx.restore();
     }
@@ -688,7 +706,11 @@ export class PlayStage {
   }
 
   _noteAlpha(remaining) {
-    return clamp((this.approach - remaining) / 0.14) * clamp(1 + remaining * 3.4);
+    let alpha = clamp((this.approach - remaining) / 0.14) * clamp(1 + remaining * 3.4);
+    if (this.engine?.modifiers?.hidden) {
+      alpha *= clamp((remaining - this.approach * 0.14) / (this.approach * 0.28));
+    }
+    return alpha;
   }
 
   _ribbon(ctx, n, head, held, joined) {
@@ -959,6 +981,17 @@ export class PlayStage {
       ctx.fillRect(x1, y - 15, 3, 31);
       type(ctx, practice ? '排练 0.75×' : '大师挑战 MASTER', x1 + 10, y, 20, ink, 'left', ZH_FONT);
     }
+    if (e.modifiers?.mirror || e.modifiers?.hidden) {
+      const labels = [];
+      if (e.modifiers.mirror) labels.push('镜像');
+      if (e.modifiers.hidden) labels.push('渐隐');
+      const my = (e.demo ? 149 : 116) + (e.playMode !== 'normal' ? 35 : 0);
+      ctx.fillStyle = '#071636dd';
+      ctx.fillRect(x1, my - 13, labels.length > 1 ? 106 : 58, 26);
+      ctx.fillStyle = ICE_INK;
+      ctx.fillRect(x1, my - 13, 3, 26);
+      type(ctx, labels.join(' · '), x1 + 10, my, 16, ICE_INK, 'left', ZH_FONT);
+    }
 
     // Keep six aligned digits. Awarded points roll into the score in 160 ms.
     let shown = e.score;
@@ -1040,6 +1073,10 @@ export class PlayStage {
       [0, '#fff'], [0.51, WHITE], [1, active ? '#ffb33b' : '#bee9ff'],
     ]);
     type(ctx, e.combo, CX, 93, 82 + 9 * bounce, comboInk, 'center', DRAW_FONT, 6);
+    if (!e.demo && e.combo >= 24 && !(this.latest && this.age < 0.51)) {
+      const tierTxt = e.combo >= 40 ? 'MAESTRO' : 'VIRTUOSO';
+      type(ctx, tierTxt, CX, active ? 151 : 138, 19, e.combo >= 40 ? GOLD_INK : ICE_INK, 'center', DRAW_FONT, 3);
+    }
     if (this.latest && this.age < 0.51) {
       // Preserve the star verdict even if the ordinary chord partner lands last.
       const previous = this.hits.at(-2);

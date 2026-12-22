@@ -1545,6 +1545,37 @@ button.glass-pill:hover {
 .quick-acc-chip { flex-shrink: 0; max-width: 200px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .friend-nick, .folio-nickname { max-width: 100%; overflow-wrap: anywhere; }
 .shop-detail-footer .game-btn { flex-shrink: 0; }
+.levels-mode-row { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.play-modifiers { display: flex; gap: 8px; }
+.mod-chip { padding: 5px 14px; font: 700 15px var(--font-sans); min-height: 36px; border-color: rgba(164, 196, 255, 0.35); color: var(--muted-ivory); }
+.mod-chip[aria-pressed="true"] { color: #0b1630; background: linear-gradient(180deg, #ffe79a, #ffbe4d); border-color: #fff2b2; }
+.stage-banner-row { display: flex; align-items: center; gap: 14px; pointer-events: auto; }
+.stage-nav-arrow { width: 38px; height: 38px; padding: 0; justify-content: center; font: 700 22px Rajdhani, sans-serif; color: var(--gold-bright); }
+.stage-jukebox-controls { display: flex; align-items: center; gap: 8px; }
+.stage-util-pill { padding: 6px 12px; font: 700 14px var(--font-sans); color: var(--muted-ivory); white-space: nowrap; }
+.stage-util-pill[aria-pressed="true"], .stage-util-pill.active { color: #0c1630; background: linear-gradient(180deg, #ffe79a, #ffbe4d); border-color: #fff2b2; }
+.stage-chief.playing #stage-conductor { animation: conductor-sway 0.9s ease-in-out infinite alternate; filter: drop-shadow(0 0 12px rgba(255, 219, 118, 0.65)); }
+@keyframes conductor-sway { from { transform: rotate(-3deg) translateY(0); } to { transform: rotate(3deg) translateY(-4px); } }
+.setting-head-right { display: flex; align-items: center; gap: 10px; }
+.cal-open-btn { padding: 3px 10px; font: 700 13px var(--font-sans); color: var(--gold-bright); border-color: rgba(244, 201, 107, 0.5); }
+.cal-tap-ring { position: relative; width: 148px; height: 148px; margin: 4px auto 12px; border-radius: 50%; border: 3px solid var(--gold-main); background: radial-gradient(circle, #183063, #091533); color: #fff; font: 700 32px Rajdhani, sans-serif; display: grid; place-items: center; cursor: pointer; }
+.cal-pulse-wave { position: absolute; inset: -14px; border-radius: 50%; border: 2px solid #55deff; opacity: 0.35; transform: scale(1); pointer-events: none; }
+.cal-tap-ring.beat .cal-pulse-wave { animation: cal-beat-pulse 0.58s ease-out; }
+@keyframes cal-beat-pulse { from { transform: scale(1.22); opacity: 0.95; border-color: #ffdb76; } to { transform: scale(0.72); opacity: 0.1; border-color: #55deff; } }
+.cal-dots { display: flex; justify-content: center; gap: 10px; margin-bottom: 10px; }
+.cal-dot { width: 12px; height: 12px; border-radius: 50%; background: #263b69; border: 1px solid #6b88be; }
+.cal-dot.filled { background: #ffdb76; border-color: #fff6cf; box-shadow: 0 0 8px #ffdb7699; }
+.cal-status { font-size: 16px; color: #c8dcfa; min-height: 24px; margin-bottom: 16px; }
+.cal-actions { display: flex; gap: 10px; }
+.cal-actions button { flex: 1; }
+.friend-gallery-card { position: relative; }
+.friend-rank-badge { position: absolute; top: 10px; left: 10px; padding: 2px 8px; border-radius: 6px; font: 800 13px Rajdhani, sans-serif; color: #07102d; background: #ffdb76; }
+.friend-rank-badge.rank-2 { background: #d4e2ff; }
+.friend-rank-badge.rank-3 { background: #e8a36c; }
+.folio-career-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.folio-stat-box { background: #102145; border: 1px solid rgba(130, 168, 232, 0.25); border-radius: 8px; padding: 8px 6px; text-align: center; }
+.folio-stat-box span { display: block; font-size: 12px; color: var(--muted-ivory); }
+.folio-stat-box strong { display: block; font: 700 19px Rajdhani, sans-serif; color: var(--gold-bright); margin-top: 2px; }
 .setting-row input[type=range] { height: 30px; }
 .game-btn, .seg-tab { min-height: 46px; }
 .back-pill { height: 48px; }

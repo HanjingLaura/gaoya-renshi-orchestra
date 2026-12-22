@@ -142,7 +142,7 @@ export class PlayEngine {
   }
 
   start({ piece, instrumentId, theme, aura, hitFx, skinId, backId, podiumId,
-    playMode = 'normal', settings, demo = false }) {
+    playMode = 'normal', settings, demo = false, modifiers = {} }) {
     this.stop();
     this.piece = piece;
     this.instrumentId = instrumentId;
@@ -154,11 +154,16 @@ export class PlayEngine {
     this.backId = backId;
     this.podiumId = podiumId;
     this.playMode = playMode;
+    this.modifiers = {
+      mirror: Boolean(modifiers?.mirror && !demo),
+      hidden: Boolean(modifiers?.hidden && !demo),
+    };
     this.windows = MODE_WINDOWS[playMode];
     const tempoScale = playMode === 'practice' ? 0.75 : 1;
     this.secPerBeat = 60 / piece.bpm / tempoScale;
     this.notes = (piece.tracks[instrumentId] || []).map(note => ({
       ...note,
+      lane: this.modifiers.mirror ? 3 - note.lane : note.lane,
       hitTime: LEAD_IN_SEC + note.beat * this.secPerBeat,
       endTime: LEAD_IN_SEC + (note.beat + note.dur) * this.secPerBeat,
       durSec: note.dur * this.secPerBeat,
@@ -411,6 +416,7 @@ export class PlayEngine {
       instrumentId: this.instrumentId,
       demo: this.demo,
       playMode: this.playMode,
+      modifiers: { ...this.modifiers },
       ...this.run.result(this.notes),
     });
   }

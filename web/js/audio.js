@@ -112,7 +112,11 @@ class OrchestraAudio {
     this.ensembleParts = [];
     this.ensemblePieceId = null;
     this.ensemblePlaying = false;
+    this.ensembleTempoScale = 1.0;
     this.ensembleToken = 0;
+    this.motifTimers = new Set();
+    this.motifHandles = [];
+    this.motifToken = 0;
     this.noiseBuffer = null;
 
     this.manifest = null;
@@ -805,6 +809,92 @@ class OrchestraAudio {
     }
   }
 
+  playCalibrationTick() {
+    const ctx = this.ensureContext();
+    if (!ctx || this.muted) return;
+    const now = ctx.currentTime;
+    const wb = this.sampleBuffers.get('ui_fx:77');
+    if (wb) {
+      this._playSampleBuffer(wb, now, 0.08, 0.24, { gain: 0.9, reverb: 0.02, attack: 0.002, release: 0.04 }, 1.0);
+      return;
+    }
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.09, now + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.075);
+  }
+
+  stopInstrumentMotif() {
+    this.motifToken++;
+    for (const t of this.motifTimers) clearTimeout(t);
+    this.motifTimers.clear();
+    for (const h of this.motifHandles) h?.stop?.(0.05);
+    this.motifHandles = [];
+  }
+
+  playInstrumentMotif(instrumentId, volume = 0.42) {
+    this.stopInstrumentMotif();
+    const motifs = {
+      flute: [[0, 'E5', 659.25, 0.16], [160, 'G5', 783.99, 0.16], [320, 'C6', 1046.5, 0.34]],
+      clarinet: [[0, 'G4', 392.0, 0.17], [170, 'C5', 523.25, 0.17], [340, 'E5', 659.25, 0.32]],
+      trombone: [[0, 'E3', 164.81, 0.18], [180, 'G3', 196.0, 0.18], [360, 'B3', 246.94, 0.36]],
+      'french-horn': [[0, 'G3', 196.0, 0.20], [200, 'D4', 293.66, 0.18], [380, 'G4', 392.0, 0.36]],
+      'drum-kit': [[0, 'KICK', 110, 0.14], [180, 'SNARE', 180, 0.12], [340, 'HIHAT', 400, 0.12], [460, 'KICK', 110, 0.18]],
+      oboe: [[0, 'A4', 440.0, 0.18], [180, 'C5', 523.25, 0.18], [360, 'D5', 587.33, 0.32]],
+      violin: [[0, 'G4', 392.0, 0.15], [150, 'B4', 493.88, 0.15], [300, 'D5', 587.33, 0.15], [450, 'G5', 783.99, 0.30]],
+      cello: [[0, 'C3', 130.81, 0.20], [200, 'G3', 196.0, 0.20], [400, 'C4', 261.63, 0.36]],
+      piano: [[0, 'C4', 261.63, 0.16], [120, 'E4', 329.63, 0.16], [240, 'G4', 392.0, 0.16], [360, 'C5', 523.25, 0.42]],
+      'snare-drum': [[0, 'FLAM', 220, 0.11], [140, 'HIT', 220, 0.11], [260, 'RIM', 440, 0.11], [380, 'FLAM', 220, 0.18]],
+      guzheng: [[0, 'C4', 261.63, 0.18], [120, 'D4', 293.66, 0.18], [240, 'E4', 329.63, 0.18], [360, 'G4', 392.0, 0.42]],
+      erhu: [[0, 'D4', 293.66, 0.20], [200, 'E4', 329.63, 0.18], [380, 'A4', 440.0, 0.40]],
+      pipa: [[0, 'A4', 440.0, 0.11], [100, 'A4', 440.0, 0.11], [200, 'C5', 523.25, 0.14], [340, 'E5', 659.25, 0.30]],
+      saxophone: [[0, 'C4', 261.63, 0.18], [180, 'Eb4', 311.13, 0.16], [340, 'G4', 392.0, 0.36]],
+      trumpet: [[0, 'G4', 392.0, 0.14], [140, 'C5', 523.25, 0.14], [280, 'E5', 659.25, 0.36]],
+      marimba: [[0, 'G4', 392.0, 0.14], [130, 'C5', 523.25, 0.14], [260, 'E5', 659.25, 0.14], [390, 'G5', 783.99, 0.26]],
+    };
+    const notes = motifs[instrumentId];
+    if (!notes) return;
+    const token = this.motifToken;
+    const ctx = this.ensureContext();
+    if (!ctx || this.muted) return;
+    this.preloadInstrument(instrumentId).then(() => {
+      if (token !== this.motifToken) return;
+      for (const [delayMs, pitch, freq, dur] of notes) {
+        const trigger = () => {
+          if (token !== this.motifToken) return;
+          const h = this.playNote(instrumentId, { pitch, freq }, dur, volume);
+          this.motifHandles.push(h);
+        };
+        if (delayMs <= 0) trigger();
+        else {
+          const id = setTimeout(() => {
+            this.motifTimers.delete(id);
+            trigger();
+          }, delayMs);
+          this.motifTimers.add(id);
+        }
+      }
+    });
+  }
+
+  setEnsembleTempoScale(scale) {
+    const n = Number(scale);
+    if (!Number.isFinite(n)) return this.ensembleTempoScale;
+    this.ensembleTempoScale = Math.max(0.75, Math.min(1.35, n));
+    return this.ensembleTempoScale;
+  }
+
+  getEnsembleTempoScale() {
+    return this.ensembleTempoScale || 1.0;
+  }
+
   isEnsemblePartMuted(inst) {
     return this.ensembleMutedParts.has(inst);
   }
@@ -873,7 +963,7 @@ class OrchestraAudio {
     this.preloadInstruments(unlockedInstruments).then(() => {
       if (!this.ensemblePlaying || myToken !== this.ensembleToken) return;
 
-      const secPerBeat = 60 / piece.bpm;
+      const secPerBeat = 60 / (piece.bpm * (this.ensembleTempoScale || 1.0));
       const firstBeat = 2;
       const events = [];
       let maxEndSec = 0;

@@ -269,7 +269,11 @@ func _draw_title(c: CanvasItem) -> void:
 	c.draw_rect(art, Color("fce7adbe"), false, 1.2, true)
 	c.draw_string(bold, Vector2(686, 84), str(_piece.name), HORIZONTAL_ALIGNMENT_LEFT, 298, 35, PAPER)
 	var line := "%s   ·   %s   ·   %d BPM" % [_res.get("instrument_name", ""), _piece.difficulty_label, int(_piece.bpm)]
-	c.draw_string(bold, Vector2(688, 117), line, HORIZONTAL_ALIGNMENT_LEFT, 300, 17, BLUE)
+	if bool(_res.get("mirror", false)):
+		line += " · 镜像"
+	if bool(_res.get("hidden", false)):
+		line += " · 渐隐"
+	c.draw_string(bold, Vector2(688, 117), line, HORIZONTAL_ALIGNMENT_LEFT, 320, 17, BLUE)
 	var mode := str(_res.get("play_mode", "normal"))
 	if mode != "normal":
 		ConcertUI.draw_centered(c, Vector2(HERO_X, 32), "MASTER" if mode == "master" else "排练 0.75×", bold, 18, GOLD if mode == "master" else BLUE)

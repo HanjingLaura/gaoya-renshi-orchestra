@@ -7,6 +7,7 @@ var _tab := 0
 var _conductor := true
 var _showcase: Array[Button] = []
 var _arrows: Array[Button] = []
+var _motif_btn: Button
 const OWNED := ["owned_skins", "owned_backs", "owned_podiums", "owned_hit_fx", "owned_themes", "owned_auras"]
 const EQUIPPED := ["equipped_skin", "equipped_back", "equipped_podium", "equipped_hit_fx", "equipped_theme", "equipped_aura"]
 var _selection: Dictionary
@@ -35,6 +36,8 @@ func _ready() -> void:
 	for i in 2:
 		_showcase.append(ConcertUI.action(self, Rect2(157 + i * 141, 562, 133, 36), ["指挥家穿搭", "乐团试穿"][i], _set_showcase.bind(i == 0), "ghost", 16))
 		_arrows.append(ConcertUI.action(self, Rect2(95 + i * 344, 604, 54, 50), ["‹", "›"][i], _cycle_inst.bind(i * 2 - 1), "ghost", 24))
+	_motif_btn = ConcertUI.action(self, Rect2(442, 562, 108, 36), "♪ 试听音色", _play_current_motif, "secondary", 14)
+	_motif_btn.visible = false
 	var labels := ["指挥礼服", "荣耀背饰", "专属台座", "打击特效", "演出皮肤", "舞台光环"]
 	for i in labels.size():
 		var button := ConcertUI.action(self, Rect2(586 + 218 * (i % 3), 92 + 48 * floori(i / 3.0), 206, 40), labels[i], _switch_tab.bind(i))
@@ -47,11 +50,16 @@ func _set_showcase(conductor: bool) -> void:
 	for i in 2:
 		_arrows[i].visible = not conductor
 		ConcertUI.style_glass_button(_showcase[i], 16, "primary" if (i == 0) == conductor else "ghost")
+	if _motif_btn != null:
+		_motif_btn.visible = not conductor
+
+func _play_current_motif() -> void:
+	AudioSynth.play_instrument_motif(GameData.AVATAR_CHOICES[_inst_index], 0.34)
 
 func _cycle_inst(step: int) -> void:
 	_set_showcase(false)
 	_inst_index = posmod(_inst_index + step, GameData.AVATAR_CHOICES.size())
-	AudioSynth.play_note(GameData.AVATAR_CHOICES[_inst_index], 72, 0.30, 0.31)
+	AudioSynth.play_instrument_motif(GameData.AVATAR_CHOICES[_inst_index], 0.34)
 
 func _owned(id: String) -> bool:
 	return id in GameData.get_profile()[OWNED[_tab]]

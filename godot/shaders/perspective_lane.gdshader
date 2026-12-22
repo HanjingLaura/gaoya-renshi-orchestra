@@ -12,6 +12,8 @@ uniform vec4 key_miss;
 uniform float pulse;
 uniform float fever;
 uniform float entrance;
+uniform float combo_tier = 0.0;
+uniform float chord_flash = 0.0;
 uniform float travel;
 uniform float clock;
 uniform float beat_interval;
@@ -56,7 +58,8 @@ vec3 ambient(vec3 art, vec2 p) {
 	rgb += mix(vec3(.32, .61, 1.0), theme_tint, fever) * (.22 + .25 * pulse) * exp2(-center * 108.0);
 	// A narrow horizon glint at the runway's vanishing edge.
 	rgb += mix(tint, theme_tint, .56) * (.35 + .16 * pulse) * glow(delta.y, .0034) * glow(ax, .14);
-	rgb += (.16 + .06 * pulse) * fever * tint * pow(max(0.0, ax * 2.0), 3.0);
+	rgb += combo_tier * (.09 + .05 * pulse) * mix(tint, theme_tint, .42) * exp2(-center * 32.0);
+	rgb += (.16 + .06 * pulse) * (fever + combo_tier * .45) * tint * pow(max(0.0, ax * 2.0), 3.0);
 	if (fever > .001 && ax > .275) {
 		float sweep = .09 * sin(t * 1.4 + s);
 		float lights = footlight(ax, p.y, .405, -.13 + sweep) + footlight(ax, p.y, .478, .08 + sweep);
@@ -124,11 +127,12 @@ void fragment() {
 	rgb += rail_gain * line(dist, .96 * zoom, 1.2) * mix(rail, vec3(1.0), .55);
 	rgb += rail_gain * line(rail_d, 1.6 * zoom, 1.) * rail * (.88 + .65 * flux);
 	rgb += rail_gain * line(rail_d - 5. * zoom, .2, .96) * vec3(1., .90, .75) * .65;
-	rgb += rail_gain * glow(rail_d, 8. * zoom) * (flux + entrance * .34) * rail;
+	rgb += rail_gain * glow(rail_d, 8. * zoom) * (flux + entrance * .34 + chord_flash * .55 + combo_tier * .22) * rail;
+	rgb += chord_flash * .24 * mix(vec3(0.45, 0.90, 1.0), theme_tint, .45) * glow(t - 1.0, .14) * edge * floor_fade;
 	// Floating illuminated segments beyond the outer rail.
 	float side_d = dist - 27. * zoom;
 	float stripe = smoothstep(.10, .18, fract(t * 7. - clock * .56));
-	rgb += rail_gain * rail * stripe * line(side_d, 2.2 * zoom, 1.) * (.42 + .42 * fever);
-	rgb += rail * rail_gain * glow(side_d, 20.) * (.11 + .07 * fever);
+	rgb += rail_gain * rail * stripe * line(side_d, 2.2 * zoom, 1.) * (.42 + .42 * fever + .26 * combo_tier);
+	rgb += rail * rail_gain * glow(side_d, 20.) * (.11 + .07 * fever + .06 * combo_tier);
 	COLOR = vec4(rgb, 1.);
 }

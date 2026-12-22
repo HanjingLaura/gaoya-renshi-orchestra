@@ -67,6 +67,8 @@ var _aura_id := "aura_none"
 var _hit_fx_id := "fx_prism"
 var _demo := false
 var _play_mode := "normal"
+var _mirror := false
+var _hidden := false
 var chord_groups: Array[Dictionary] = []
 var _chord_bursts: Array[Dictionary] = []
 var _recent_offsets: Array[Dictionary] = []
@@ -103,6 +105,8 @@ var broken_holds := 0
 var _nonperfect_tails := 0
 var _timings: Array[Dictionary] = []
 var _combo_pulse := 0.0
+var _combo_tier_vis := 0.0
+var _chord_flash := 0.0
 var _fever_light := 0.0
 var _fever_entry := 0.0
 var _gain := 0
@@ -130,17 +134,45 @@ var _pause_modal: PanelContainer
 var _offset_val_lbl: Label
 var _speed_val_lbl: Label
 var _modal_mute_btn: Button
+const CAL_INTERVAL := 0.600
+const CAL_MAX_TAPS := 8
+var _cal_modal: PanelContainer
+var _cal_ring: Control
+var _cal_status_lbl: Label
+var _cal_apply_btn: Button
+var _cal_active := false
+var _cal_clock := 0.0
+var _cal_last_beat := -1
+var _cal_pulse := 0.0
+var _cal_taps_ms: Array[int] = []
+var _cal_last_err_text := ""
+var _cal_suggested_ms := 0
 
-func setup(p_level_idx: int, p_instrument: String, demo := false, play_mode := "") -> void:
+static func compute_calibration_offset_ms(samples_ms: Array) -> int:
+	if samples_ms.is_empty():
+		return 0
+	var sorted: Array[int] = []
+	for s in samples_ms:
+		sorted.append(int(s))
+	sorted.sort()
+	var n := sorted.size()
+	var median := float(sorted[n / 2]) if n % 2 == 1 else (float(sorted[n / 2 - 1]) + float(sorted[n / 2])) * 0.5
+	return clampi(roundi(median / 5.0) * 5, -120, 120)
+
+func setup(p_level_idx: int, p_instrument: String, demo := false, play_mode := "", mirror := false, hidden := false) -> void:
 	if play_mode.is_empty():
 		play_mode = GameData.selected_play_mode
 	if play_mode not in ["practice", "master"]:
 		play_mode = "normal"
-	var changed := _play_mode != play_mode or level_idx != p_level_idx or instrument != p_instrument or _demo != demo
+	var eff_mirror: bool = mirror and not demo
+	var eff_hidden: bool = hidden and not demo
+	var changed := _play_mode != play_mode or level_idx != p_level_idx or instrument != p_instrument or _demo != demo or _mirror != eff_mirror or _hidden != eff_hidden
 	level_idx = p_level_idx
 	instrument = p_instrument
 	_demo = demo
 	_play_mode = play_mode
+	_mirror = eff_mirror
+	_hidden = eff_hidden
 	level_data = GameData.get_level(level_idx)
 	sec_per_beat = 60.0 / maxf(30.0, float(level_data.bpm))
 	if _play_mode == "practice":
@@ -214,7 +246,7 @@ func _build_chart() -> void:
 		var dur_beats := float(rn.dur)
 		var hit_t := LEAD_IN + float(rn.beat) * sec_per_beat
 		var dur := dur_beats * sec_per_beat
-		var lane := int(rn.lane)
+		var lane := (3 - int(rn.lane)) if _mirror else int(rn.lane)
 		var kind := "half" if dur_beats >= 1.5 else "tap"
 		var prev := int(last_hold[lane])
 		if prev >= 0 and is_equal_approx(float(notes[prev].end_time), hit_t):
@@ -282,6 +314,8 @@ func _restart_song() -> void:
 	_milestone_t = 0.0
 	_milestone_label = ""
 	_combo_pulse = 0.0
+	_combo_tier_vis = 0.0
+	_chord_flash = 0.0
 	_fever_light = 0.0
 	_fever_entry = 0.0
 	_gain_pulse = 0.0
@@ -293,6 +327,7 @@ func _restart_song() -> void:
 	_resume_until = 0
 	finished = false
 	paused = false
+	_cal_close()
 	_pause_backdrop.visible = false
 	_pause_modal.visible = false
 	_audio_time = 0.0
@@ -377,8 +412,8 @@ func _build_pause_ui() -> void:
 	_pause_backdrop.mouse_filter = MOUSE_FILTER_STOP
 	add_child(_pause_backdrop)
 	_pause_modal = PanelContainer.new()
-	_pause_modal.position = Vector2(374, 146)
-	_pause_modal.size = Vector2(532, 428)
+	_pause_modal.position = Vector2(354, 128)
+	_pause_modal.size = Vector2(572, 464)
 	var panel := ConcertUI.make_glass_stylebox(Color("0d1736fa"), Color("accaf58c"), 12, 1, 24)
 	panel.set_content_margin_all(28)
 	_pause_modal.add_theme_stylebox_override("panel", panel)
@@ -391,6 +426,9 @@ func _build_pause_ui() -> void:
 	_pause_detail = _label(list, "", 17, Color("b1cdec"))
 	_pause_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_offset_val_lbl = _stepper(list, "音频延迟", "10 ms", _adjust_offset)
+	var off_row: HBoxContainer = list.get_child(-1)
+	var cal_btn := _button(off_row, "节拍校准", "secondary", _cal_open, 15)
+	cal_btn.custom_minimum_size.x = 98
 	_speed_val_lbl = _stepper(list, "音符流速", "0.05x", _adjust_speed)
 	var vol_row := _row(list)
 	_label(vol_row, "演奏音量", 19, CREAM)
@@ -423,6 +461,119 @@ func _build_pause_ui() -> void:
 	restart_btn.tooltip_text = "快捷键 R"
 	_sync_mute_ui()
 	_sync_calibration_labels()
+	_build_calibration_ui(panel)
+
+func _build_calibration_ui(panel: StyleBoxFlat) -> void:
+	_cal_modal = PanelContainer.new()
+	_cal_modal.position = Vector2(354, 122)
+	_cal_modal.size = Vector2(572, 476)
+	_cal_modal.visible = false
+	_cal_modal.add_theme_stylebox_override("panel", panel.duplicate())
+	add_child(_cal_modal)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	_cal_modal.add_child(col)
+	var heading := _label(col, "8 拍节拍延迟校准", 28, GOLD)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var tip := _label(col, "听木鱼节拍，按 空格 / D F J K 或点击圆环 8 次", 16, Color("b1cdec"))
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cal_ring = Control.new()
+	_cal_ring.custom_minimum_size = Vector2(510, 196)
+	_cal_ring.mouse_filter = MOUSE_FILTER_STOP
+	_cal_ring.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	_cal_ring.draw.connect(_draw_cal_ring)
+	_cal_ring.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+			_cal_tap()
+		elif ev is InputEventScreenTouch and ev.pressed:
+			_cal_tap()
+	)
+	col.add_child(_cal_ring)
+	_cal_status_lbl = _label(col, "准备就绪，跟随木鱼节奏敲击", 17, CREAM)
+	_cal_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var btns := _row(col)
+	_button(btns, "重测", "secondary", _cal_restart, 18).size_flags_horizontal = SIZE_EXPAND_FILL
+	_cal_apply_btn = _button(btns, "应用偏移", "primary", _cal_apply, 19)
+	_cal_apply_btn.size_flags_horizontal = SIZE_EXPAND_FILL
+	_cal_apply_btn.disabled = true
+	_button(btns, "返回", "ghost", _cal_close, 18).size_flags_horizontal = SIZE_EXPAND_FILL
+
+func _cal_open() -> void:
+	_cal_active = true
+	_pause_modal.visible = false
+	if _cal_modal != null:
+		_cal_modal.visible = true
+	_cal_restart()
+
+func _cal_close() -> void:
+	_cal_active = false
+	if _cal_modal != null:
+		_cal_modal.visible = false
+	if paused and _pause_modal != null:
+		_pause_modal.visible = true
+
+func _cal_restart() -> void:
+	_cal_clock = 0.0
+	_cal_last_beat = -1
+	_cal_pulse = 0.0
+	_cal_taps_ms.clear()
+	_cal_last_err_text = ""
+	_cal_suggested_ms = _audio_offset_ms
+	if _cal_apply_btn != null:
+		_cal_apply_btn.disabled = true
+		_cal_apply_btn.text = "应用偏移"
+	if _cal_status_lbl != null:
+		_cal_status_lbl.text = "跟随木鱼敲击 8 次（当前 %+d ms）" % _audio_offset_ms
+	if _cal_ring != null:
+		_cal_ring.queue_redraw()
+
+func _cal_tap() -> void:
+	if not _cal_active or _cal_taps_ms.size() >= CAL_MAX_TAPS:
+		return
+	var nearest_beat := roundf(_cal_clock / CAL_INTERVAL)
+	var err_ms := clampi(roundi((_cal_clock - nearest_beat * CAL_INTERVAL) * 1000.0), -250, 250)
+	_cal_taps_ms.append(err_ms)
+	_cal_last_err_text = "节奏精准" if absi(err_ms) < 5 else (("偏早 %d ms" % absi(err_ms)) if err_ms < 0 else ("偏晚 %d ms" % err_ms))
+	if _cal_taps_ms.size() >= 4:
+		_cal_suggested_ms = compute_calibration_offset_ms(_cal_taps_ms)
+		if _cal_apply_btn != null:
+			_cal_apply_btn.disabled = false
+			_cal_apply_btn.text = "应用 %+d ms" % _cal_suggested_ms
+		if _cal_status_lbl != null:
+			_cal_status_lbl.text = "已采样 %d / %d · 建议偏移 %+d ms（%s）" % [_cal_taps_ms.size(), CAL_MAX_TAPS, _cal_suggested_ms, _cal_last_err_text]
+	elif _cal_status_lbl != null:
+		_cal_status_lbl.text = "已采样 %d / %d · 最近一次：%s" % [_cal_taps_ms.size(), CAL_MAX_TAPS, _cal_last_err_text]
+	if _cal_ring != null:
+		_cal_ring.queue_redraw()
+
+func _cal_apply() -> void:
+	if _cal_taps_ms.size() < 4:
+		return
+	var next_off := compute_calibration_offset_ms(_cal_taps_ms)
+	var st := GameData.update_settings({"audio_offset_ms": next_off})
+	_audio_offset_ms = int(st.audio_offset_ms)
+	AudioSynth.play_ui_chime(true)
+	_sync_calibration_labels()
+	_cal_close()
+
+func _draw_cal_ring() -> void:
+	var c := _cal_ring
+	var center := Vector2(c.size.x * 0.5, 86.0)
+	var beat_phase := fposmod(_cal_clock / CAL_INTERVAL, 1.0)
+	var approach_r := lerpf(78.0, 38.0, beat_phase)
+	ConcertUI.draw_smooth_glow(c, center, 92, 92, Color(GOLD if _cal_pulse > 0.35 else ICE, 0.24 + _cal_pulse * 0.45))
+	c.draw_circle(center, 44.0, Color("0b1c40e8"), true, -1.0, true)
+	c.draw_arc(center, approach_r, 0.0, TAU, 48, Color(ICE, 0.35 + (1.0 - beat_phase) * 0.4), 2.5, true)
+	c.draw_arc(center, 44.0, 0.0, TAU, 48, GOLD.lerp(CREAM, _cal_pulse), 3.6 + _cal_pulse * 2.0, true)
+	var display := "%d / %d" % [_cal_taps_ms.size(), CAL_MAX_TAPS]
+	_center(c, ConcertUI.font_score(), display, center + Vector2(0, 10), 28, GOLD if _cal_taps_ms.size() >= CAL_MAX_TAPS else CREAM)
+	if not _cal_last_err_text.is_empty():
+		_center(c, ConcertUI.font_bold(), _cal_last_err_text, Vector2(center.x, 152.0), 15, ICE)
+	for i in CAL_MAX_TAPS:
+		var dx := center.x + (float(i) - 3.5) * 26.0
+		var filled := i < _cal_taps_ms.size()
+		c.draw_circle(Vector2(dx, 178.0), 6.5, GOLD if filled else Color("2a3e6b"), true, -1.0, true)
+		c.draw_arc(Vector2(dx, 178.0), 6.5, 0.0, TAU, 16, CREAM if filled else Color("607aa8"), 1.2, true)
 
 func _label(host: Container, text: String, px: int, color: Color) -> Label:
 	var lbl := Label.new()
@@ -484,6 +635,7 @@ func _sync_mute_ui() -> void:
 
 func _exit_performance() -> void:
 	finished = true
+	_cal_close()
 	AudioSynth.stop_all_voices()
 	back_requested.emit()
 
@@ -506,6 +658,7 @@ func _set_paused(p: bool) -> void:
 		_sync_mute_ui()
 		_hud.queue_redraw()
 	else:
+		_cal_close()
 		_resume_until = Time.get_ticks_usec() + int(RESUME_TIME * 1000000.0)
 		for key in KEY_LANES:
 			var lane := int(KEY_LANES[key])
@@ -585,6 +738,14 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and not event.echo:
 		var key := int(event.keycode)
 		if event.pressed and (event.alt_pressed or event.ctrl_pressed or event.meta_pressed):
+			return
+		if _cal_active and event.pressed:
+			if key == KEY_ESCAPE:
+				_cal_close()
+				get_viewport().set_input_as_handled()
+			elif key in [KEY_SPACE, KEY_D, KEY_F, KEY_J, KEY_K]:
+				_cal_tap()
+				get_viewport().set_input_as_handled()
 			return
 		if _demo and key == KEY_ESCAPE and event.pressed and not paused:
 			var vp := get_viewport()
@@ -707,6 +868,7 @@ func _hit_note(idx: int, delta: float) -> void:
 					"dur": 0.42,
 					"accent": any_accent,
 				})
+				_chord_flash = 1.0
 				_hit_shake = maxf(_hit_shake, 3.8)
 
 func _on_lane_release(lane: int) -> void:
@@ -899,6 +1061,8 @@ func _complete_song() -> void:
 	res["accent_hits"] = _accent_hits
 	res["accent_total"] = _accent_total
 	# This performance's detail is transient, so existing profiles stay compatible.
+	res["mirror"] = _mirror
+	res["hidden"] = _hidden
 	res["full_combo"] = full
 	res["all_perfect"] = ap
 	res["fever_hits"] = fever_hits
@@ -908,6 +1072,18 @@ func _complete_song() -> void:
 	finish_requested.emit()
 
 func _process(raw_delta: float) -> void:
+	if _cal_active:
+		var dt := clampf(raw_delta, 0.0, 0.05)
+		_cal_clock += dt
+		_cal_pulse = maxf(0.0, _cal_pulse - dt * 4.2)
+		var beat_idx := floori(_cal_clock / CAL_INTERVAL)
+		if beat_idx > _cal_last_beat:
+			_cal_last_beat = beat_idx
+			_cal_pulse = 1.0
+			AudioSynth.play_note("ui_fx", 77, 0.08, 0.26)
+		if _cal_ring != null:
+			_cal_ring.queue_redraw()
+		return
 	if paused or qa_freeze_mode or finished:
 		return
 	if _resume_until > 0:
@@ -930,6 +1106,8 @@ func _update_effects(delta: float) -> void:
 	_bounce = maxf(0.0, _bounce - 3.1 * delta)
 	_recoil = maxf(0.0, _recoil - 2.6 * delta)
 	_combo_pulse = maxf(0.0, _combo_pulse - 4.6 * delta)
+	_combo_tier_vis = move_toward(_combo_tier_vis, 1.0 if combo >= 40 else (0.5 if combo >= 24 else 0.0), 2.5 * delta)
+	_chord_flash = maxf(0.0, _chord_flash - 3.8 * delta)
 	_gain_pulse = maxf(0.0, _gain_pulse - 2.1 * delta)
 	_fever_light = move_toward(_fever_light, 1.0 if _fever_charge() >= FEVER_AT else 0.0, 3.8 * delta)
 	_fever_entry = maxf(0.0, _fever_entry - 1.6 * delta)
@@ -961,6 +1139,8 @@ func _redraw_layers() -> void:
 	_stage.set_shader_parameter("key_miss", lane_miss_dim)
 	_stage.set_shader_parameter("fever", _fever_light)
 	_stage.set_shader_parameter("entrance", _fever_entry)
+	_stage.set_shader_parameter("combo_tier", _combo_tier_vis)
+	_stage.set_shader_parameter("chord_flash", _chord_flash)
 	_visible.clear()
 	var app := _approach()
 	for i in range(notes.size() - 1, -1, -1):
@@ -1097,7 +1277,10 @@ func _draw_rail(c: CanvasItem) -> void:
 
 func _note_alpha(dt: float) -> float:
 	var app := _approach()
-	return clampf((app - dt) / 0.12, 0.0, 1.0) * clampf((dt + _win_offset()) / 0.15, 0.0, 1.0)
+	var base := clampf((app - dt) / 0.12, 0.0, 1.0) * clampf((dt + _win_offset()) / 0.15, 0.0, 1.0)
+	if _hidden:
+		base *= clampf((dt - app * 0.14) / (app * 0.28), 0.0, 1.0)
+	return base
 
 func _draw_ribbon(c: CanvasItem, note: Dictionary) -> void:
 	var lane := int(note.lane)
@@ -1112,7 +1295,7 @@ func _draw_ribbon(c: CanvasItem, note: Dictionary) -> void:
 		return
 	var head := _lane_at(lane, head_y)
 	var tail := _lane_at(lane, tail_y)
-	var a := _note_alpha(dt)
+	var a := 0.28 if (held and _hidden) else _note_alpha(dt)
 	var glow := 0.34 + lane_hold_glow[lane] * 0.28
 	var fill := _hold.lerp(_lane_color(lane), 0.34)
 	var top := _width_at(tail_y) * 0.11
@@ -1363,6 +1546,14 @@ func _draw_header(c: CanvasItem) -> void:
 	if _play_mode != "normal":
 		var master := _play_mode == "master"
 		_center(c, ConcertUI.font_bold(), "大师挑战 MASTER" if master else "排练 0.75×", Vector2(255, 106), 18, GOLD if master else ICE, 2)
+	if _mirror or _hidden:
+		var m_parts := PackedStringArray()
+		if _mirror:
+			m_parts.append("镜像")
+		if _hidden:
+			m_parts.append("渐隐")
+		var mod_y := 130.0 if _play_mode != "normal" else 106.0
+		_center(c, ConcertUI.font_bold(), " · ".join(m_parts), Vector2(255, mod_y), 16, ICE, 2)
 	var digits := "%06d" % score
 	var muted := maxi(0, digits.length() - str(score).length())
 	var x := 1246.0
@@ -1452,6 +1643,11 @@ func _draw_combo(c: CanvasItem) -> void:
 		_spark(c, pt, 8 + _beat_pulse * 3, tint)
 	if active and not _demo:
 		_center(c, font, "FEVER   x1.5", Vector2(CENTER, 166), 24, GOLD, 2)
+	if not _demo and combo >= 24:
+		var tier_txt := "MAESTRO" if combo >= 40 else "VIRTUOSO"
+		var tier_col := Color("ffcb67") if combo >= 40 else ICE
+		var tier_y := 188.0 if active else 166.0
+		_center(c, font, tier_txt, Vector2(CENTER, tier_y), 19, tier_col, 2)
 
 func _draw_countdown(c: CanvasItem) -> void:
 	var remaining := maxf(0.0, float(_resume_until - Time.get_ticks_usec()) / 1000000.0)
@@ -1489,6 +1685,8 @@ func _qa_seek(index: int, delta: float, press: bool, miss := false) -> void:
 	_audio_time = song_time
 	_sway = song_time
 	_beat_pulse = 0.6
+	_combo_tier_vis = 1.0 if combo >= 40 else (0.5 if combo >= 24 else 0.0)
+	_chord_flash = 0.0
 	_fever_light = 1.0 if _fever_charge() >= FEVER_AT else 0.0
 	AudioSynth.stop_all_voices()
 	_redraw_layers()

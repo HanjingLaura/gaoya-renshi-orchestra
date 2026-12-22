@@ -370,3 +370,27 @@ test('chord resonance burst, live AP/FC status, pause-R restart and signed meanM
   window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyR' }));
   assert.equal(restarted, 1);
 });
+
+test('v2.2 modifiers mirror chords cleanly and preserve hidden flag on result', t => {
+  const e = testEngine(t);
+  const piece = PIECES[11];
+  const inst = piece.instruments.find(id => piece.tracks[id].some((n, i, tr) => n.beat === tr[i - 1]?.beat));
+  const origFirst = piece.tracks[inst][0].lane;
+  const origSecond = piece.tracks[inst][1].lane;
+  let captured = null;
+  e.callbacks.onFinish = r => { captured = r; };
+  e.start({ piece, instrumentId: inst, modifiers: { mirror: true, hidden: true } });
+  assert.equal(e.notes[0].lane, 3 - origFirst);
+  assert.equal(e.notes[1].lane, 3 - origSecond);
+  assert.equal(e.modifiers.hidden, true);
+  e.pressLane(e.notes[0].lane, 'm0', e.notes[0].hitTime);
+  e.pressLane(e.notes[1].lane, 'm1', e.notes[1].hitTime);
+  assert.equal(e.counts.perfect, 2);
+  e._finishSong();
+  assert.equal(captured.modifiers.mirror, true);
+  assert.equal(captured.modifiers.hidden, true);
+  e.start({ piece, instrumentId: inst, demo: true, modifiers: { mirror: true, hidden: true } });
+  assert.equal(e.modifiers.mirror, false);
+  assert.equal(e.modifiers.hidden, false);
+  assert.equal(e.notes[0].lane, origFirst);
+});

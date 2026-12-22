@@ -7,9 +7,29 @@ extends Node
 # - Offline WAV renderer: mixes the EXACT same FluidR3_GM samples with stereo Schroeder hall reverb
 #   for listening samples (single-part solo & full aligned ensemble).
 
+signal ensemble_cycle_finished()
+
 const SAMPLE_ROOT := "res://assets/audio/samples"
 const EXPORT_RATE := 24000.0
 const VOICE_POOL_SIZE := 48
+const INSTRUMENT_MOTIFS := {
+	"flute": [[0.0, 76, 0.16], [0.16, 79, 0.16], [0.32, 84, 0.34]],
+	"clarinet": [[0.0, 67, 0.17], [0.17, 72, 0.17], [0.34, 76, 0.32]],
+	"trombone": [[0.0, 52, 0.18], [0.18, 55, 0.18], [0.36, 59, 0.36]],
+	"french_horn": [[0.0, 55, 0.20], [0.20, 62, 0.18], [0.38, 67, 0.36]],
+	"drum_kit": [[0.0, 36, 0.14], [0.18, 38, 0.12], [0.34, 42, 0.12], [0.46, 36, 0.18]],
+	"oboe": [[0.0, 69, 0.18], [0.18, 72, 0.18], [0.36, 74, 0.32]],
+	"violin": [[0.0, 67, 0.15], [0.15, 71, 0.15], [0.30, 74, 0.15], [0.45, 79, 0.30]],
+	"cello": [[0.0, 48, 0.20], [0.20, 55, 0.20], [0.40, 60, 0.36]],
+	"piano": [[0.0, 60, 0.16], [0.12, 64, 0.16], [0.24, 67, 0.16], [0.36, 72, 0.42]],
+	"snare_drum": [[0.0, 40, 0.11], [0.14, 38, 0.11], [0.26, 38, 0.11], [0.38, 40, 0.18]],
+	"guzheng": [[0.0, 60, 0.18], [0.12, 62, 0.18], [0.24, 64, 0.18], [0.36, 67, 0.42]],
+	"erhu": [[0.0, 62, 0.20], [0.20, 64, 0.18], [0.38, 69, 0.40]],
+	"pipa": [[0.0, 69, 0.11], [0.10, 69, 0.11], [0.20, 72, 0.14], [0.34, 76, 0.30]],
+	"saxophone": [[0.0, 60, 0.18], [0.18, 63, 0.16], [0.34, 67, 0.36]],
+	"trumpet": [[0.0, 67, 0.14], [0.14, 72, 0.14], [0.28, 76, 0.36]],
+	"marimba": [[0.0, 67, 0.14], [0.13, 72, 0.14], [0.26, 76, 0.14], [0.39, 79, 0.26]],
+}
 
 # Sample cache:
 # _streams[inst][midi] -> AudioStreamWAV
@@ -33,11 +53,18 @@ var _seq_level_id := ""
 var _seq_parts: Array = []
 var _seq_active: bool = false
 var _seq_bpm: float = 104.0
+var _seq_tempo_scale: float = 1.0
 var _seq_time: float = 0.0
 var _seq_loop_beats: float = 32.0
 var _seq_events: Array[Dictionary] = []
 var _seq_cursor: int = 0
 var _seq_gain: float = 0.42
+var _motif_events: Array = []
+var _motif_time: float = 0.0
+var _motif_cursor: int = 0
+var _motif_inst: String = ""
+var _motif_gain: float = 0.34
+var _motif_tokens: Array[int] = []
 
 func _ready() -> void:
 	_setup_audio_buses()
@@ -428,6 +455,41 @@ func play_miss_thud() -> void:
 	# Subtle muted wooden tap — non-melodic so single-part gameplay never leaks another instrument!
 	play_note("ui_fx", 77, 0.13, 0.18)
 
+func stop_motif() -> void:
+	_motif_events.clear()
+	_motif_cursor = 0
+	for tok in _motif_tokens:
+		stop_voice(tok, 0.05)
+	_motif_tokens.clear()
+
+func play_instrument_motif(inst: String, gain: float = 0.34) -> void:
+	stop_motif()
+	if not INSTRUMENT_MOTIFS.has(inst):
+		play_note(inst, 72, 0.30, gain)
+		return
+	_motif_inst = inst
+	_motif_gain = gain
+	_motif_events = (INSTRUMENT_MOTIFS[inst] as Array).duplicate(true)
+	_motif_time = 0.0
+	_motif_cursor = 0
+	while _motif_cursor < _motif_events.size() and float(_motif_events[_motif_cursor][0]) <= 0.001:
+		var ev: Array = _motif_events[_motif_cursor]
+		_motif_tokens.append(play_note(_motif_inst, int(ev[1]), float(ev[2]), _motif_gain, false))
+		_motif_cursor += 1
+
+func set_ensemble_tempo_scale(scale: float) -> void:
+	var next_scale := clampf(scale, 0.75, 1.35)
+	if is_equal_approx(next_scale, _seq_tempo_scale):
+		return
+	if _seq_active:
+		var old_eff_bpm := maxf(30.0, _seq_bpm * _seq_tempo_scale)
+		var new_eff_bpm := maxf(30.0, _seq_bpm * next_scale)
+		_seq_time = _seq_time * (old_eff_bpm / new_eff_bpm)
+	_seq_tempo_scale = next_scale
+
+func get_ensemble_tempo_scale() -> float:
+	return _seq_tempo_scale
+
 # Aligned multi-instrument ensemble sequencer: all instruments share tempo, start beat, and length!
 func set_ensemble_part_muted(inst: String, muted: bool) -> void:
 	if not muted:
@@ -516,7 +578,7 @@ func get_part_pulse(inst: String) -> float:
 func get_ensemble_progress() -> float:
 	if not _seq_active or _seq_loop_beats <= 0.01:
 		return 0.0
-	var sec_per_beat := 60.0 / maxf(30.0, _seq_bpm)
+	var sec_per_beat := 60.0 / maxf(30.0, _seq_bpm * _seq_tempo_scale)
 	return clampf(_seq_time / maxf(0.01, _seq_loop_beats * sec_per_beat), 0.0, 1.0)
 
 func has_any_muted_part() -> bool:
@@ -525,7 +587,7 @@ func has_any_muted_part() -> bool:
 func get_beat_pulse() -> float:
 	if not _seq_active:
 		return 0.0
-	var sec_per_beat := 60.0 / maxf(30.0, _seq_bpm)
+	var sec_per_beat := 60.0 / maxf(30.0, _seq_bpm * _seq_tempo_scale)
 	var frac := fposmod(_seq_time / sec_per_beat - 0.25, 1.0)
 	var decay := maxf(0.0, 1.0 - frac * 1.65)
 	return decay * decay
@@ -545,8 +607,14 @@ func _process(delta: float) -> void:
 			_seq_part_pulse.erase(pk)
 		else:
 			_seq_part_pulse[pk] = next_p
+	if _motif_cursor < _motif_events.size():
+		_motif_time += dt
+		while _motif_cursor < _motif_events.size() and float(_motif_events[_motif_cursor][0]) <= _motif_time:
+			var mev: Array = _motif_events[_motif_cursor]
+			_motif_tokens.append(play_note(_motif_inst, int(mev[1]), float(mev[2]), _motif_gain, false))
+			_motif_cursor += 1
 	if _seq_active and not _seq_events.is_empty():
-		var sec_per_beat := 60.0 / maxf(30.0, _seq_bpm)
+		var sec_per_beat := 60.0 / maxf(30.0, _seq_bpm * _seq_tempo_scale)
 		_seq_time += dt
 		var cur_beat := _seq_time / sec_per_beat
 		while _seq_cursor < _seq_events.size() and _seq_events[_seq_cursor]["beat"] <= cur_beat:
@@ -558,6 +626,7 @@ func _process(delta: float) -> void:
 		if cur_beat >= _seq_loop_beats:
 			_seq_time = fmod(_seq_time, maxf(0.01, _seq_loop_beats * sec_per_beat))
 			_seq_cursor = 0
+			ensemble_cycle_finished.emit()
 
 	# Duration-accurate smooth acoustic release envelopes on active voices
 	for v in _pool:

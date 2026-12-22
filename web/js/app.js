@@ -50,6 +50,8 @@ const state = {
   demo: false,
   lastResult: null,
   playMode: 'normal',
+  modifiers: { mirror: false, hidden: false },
+  stageJukebox: false,
   shopTab: 'skins',
   shopPreview: null,
   costumeView: 'conductor',
@@ -63,6 +65,11 @@ let eqRafId = null;
 let resultAnimRaf = null;
 let resultStarTimers = [];
 let fxPreviewRaf = null;
+let calRafId = null;
+const CAL_INTERVAL_MS = 600;
+const CAL_MAX_TAPS = 8;
+const calState = { active: false, startMs: 0, lastBeat: -1, tapsMs: [], lastText: '' };
+const STAGE_TEMPOS = [1.0, 1.15, 0.85];
 
 // ============================================================================
 // Viewport 16:9 Aspect-Locked Scaling (Fixed 1280x720 Stage Frame)
@@ -376,6 +383,16 @@ function startEqLoop(containerId) {
   eqRafId = requestAnimationFrame(step);
 }
 
+function stopCalibration() {
+  calState.active = false;
+  if (calRafId) {
+    cancelAnimationFrame(calRafId);
+    calRafId = null;
+  }
+  document.getElementById('calibrate-card')?.classList.add('hidden');
+  document.querySelector('#modal-pause .pause-card:not(#calibrate-card)')?.classList.remove('hidden');
+}
+
 function stopResultAnimations() {
   if (resultAnimRaf) {
     cancelAnimationFrame(resultAnimRaf);
@@ -421,6 +438,7 @@ function showScreen(name) {
   document.getElementById('profile-popover')?.classList.add('hidden');
   document.getElementById('friend-folio-modal')?.classList.add('hidden');
   document.getElementById('add-friend-modal')?.classList.add('hidden');
+  stopCalibration();
   document.getElementById('modal-pause')?.classList.add('hidden');
   document.getElementById('play-loading-chip')?.classList.add('hidden');
   document.getElementById('costume-toast')?.classList.add('hidden');
@@ -511,7 +529,7 @@ function initLoginScreen() {
     img.alt = opt.label;
     btn.appendChild(img);
     btn.addEventListener('click', () => {
-      audio.playUI('tap');
+      audio.playInstrumentMotif(opt.id);
       state.selectedAvatar = opt.id;
       picker.querySelectorAll('.avatar-option').forEach((el) => el.classList.remove('selected'));
       btn.classList.add('selected');
@@ -584,7 +602,11 @@ function renderStartScreen() {
   document.getElementById('start-meta-stat').textContent = storage.canSave
     ? `${unlockedCount} 声部 · ★ ${earned}` : '本次进度无法保存';
   document.getElementById('popover-user-title').textContent = state.user.nickname;
-  document.getElementById('popover-user-stat').textContent = `已解锁 ${unlockedCount} 个声部 · 累计 ${earned} 颗星`;
+  const masterCnt = Object.keys(state.user.partMasterCleared || {}).length;
+  const fcCnt = Number(state.user.fullComboClears || 0);
+  const apCnt = Number(state.user.allPerfectClears || 0);
+  document.getElementById('popover-user-stat').textContent =
+    `已解锁 ${unlockedCount} 声部 · ★ ${earned} · 大师 ${masterCnt} · FC ${fcCnt} · AP ${apCnt}`;
   document.getElementById('start-task-dot').classList.toggle('hidden', !hasClaimableTasks());
 
   const piece = PIECES.find(p => p.id === state.currentPieceId && isPieceUnlocked(state.user, p)) || PIECES[0];
@@ -639,6 +661,7 @@ function initStartScreen() {
     state.levelsSelectedInstId = PIECES[0].instruments[0];
     state.user = null;
     state.playMode = 'normal';
+    state.modifiers = { mirror: false, hidden: false };
     document.getElementById('login-form').reset();
     showScreen('login');
   });
@@ -809,6 +832,30 @@ function syncPlayMode() {
     btn.classList.toggle('active', selected);
     btn.setAttribute('aria-pressed', selected);
   }
+  const mBtn = document.getElementById('toggle-mod-mirror');
+  const hBtn = document.getElementById('toggle-mod-hidden');
+  if (mBtn) mBtn.setAttribute('aria-pressed', String(state.modifiers.mirror));
+  if (hBtn) hBtn.setAttribute('aria-pressed', String(state.modifiers.hidden));
+}
+
+function pickRandomEncore() {
+  const pool = [];
+  for (const piece of PIECES) {
+    if (!isPieceUnlocked(state.user, piece)) continue;
+    for (const inst of piece.instruments) {
+      if (isPartPlayable(state.user, piece, inst)) pool.push({ piece, inst });
+    }
+  }
+  if (pool.length === 0) return;
+  const filtered = pool.length > 1
+    ? pool.filter(x => x.piece.id !== state.currentPieceId || x.inst !== state.levelsSelectedInstId)
+    : pool;
+  const pick = filtered[Math.floor(Math.random() * filtered.length)];
+  audio.playUI('tap');
+  state.currentPieceId = pick.piece.id;
+  state.levelsSelectedInstId = pick.inst;
+  if (state.difficulty && state.difficulty !== pick.piece.difficulty) state.difficulty = 0;
+  renderLevelsScreen();
 }
 
 function renderLevelsScreen() {
@@ -900,6 +947,7 @@ function handleMenuKey(event) {
     if (code === 'KeyL') action = document.getElementById('hotspot-levels');
   } else if (state.screen === 'levels') {
     if (code === 'KeyV') action = document.getElementById('btn-levels-demo');
+    if (code === 'KeyX') action = document.getElementById('btn-levels-random');
     if (code === 'Space') action = document.getElementById('btn-levels-preview');
     if (confirm) action = document.getElementById('btn-levels-quickplay');
     if (code === 'ArrowUp' || code === 'ArrowDown') {
@@ -950,6 +998,17 @@ function initLevelsScreen() {
   });
   document.getElementById('btn-levels-demo').addEventListener('click', () => {
     startPlayPart(state.currentPieceId, state.levelsSelectedInstId, true);
+  });
+  document.getElementById('btn-levels-random')?.addEventListener('click', pickRandomEncore);
+  document.getElementById('toggle-mod-mirror')?.addEventListener('click', () => {
+    state.modifiers.mirror = !state.modifiers.mirror;
+    audio.playUI('tap');
+    syncPlayMode();
+  });
+  document.getElementById('toggle-mod-hidden')?.addEventListener('click', () => {
+    state.modifiers.hidden = !state.modifiers.hidden;
+    audio.playUI('tap');
+    syncPlayMode();
   });
   document.getElementById('btn-levels-preview').addEventListener('click', () => {
     const piece = PIECES.find((p) => p.id === state.currentPieceId) || PIECES[0];
@@ -1040,6 +1099,22 @@ function renderStageScreen() {
 
   const unlockedInsts = getClearedParts(state.user, piece);
   const allUnlocked = unlockedInsts.length === piece.instruments.length;
+  const unlockedPieces = PIECES.filter(p => isPieceUnlocked(state.user, p));
+  document.getElementById('btn-stage-prev')?.classList.toggle('hidden', unlockedPieces.length < 2);
+  document.getElementById('btn-stage-next')?.classList.toggle('hidden', unlockedPieces.length < 2);
+  const tempoBtn = document.getElementById('btn-stage-tempo');
+  const jukeBtn = document.getElementById('btn-stage-jukebox');
+  if (tempoBtn) {
+    tempoBtn.classList.toggle('hidden', unlockedInsts.length === 0);
+    const s = audio.getEnsembleTempoScale();
+    tempoBtn.textContent = `变速 ${Math.abs(s - 1) < 0.02 ? '1.0' : s.toFixed(2)}×`;
+    tempoBtn.classList.toggle('active', Math.abs(s - 1) > 0.02);
+  }
+  if (jukeBtn) {
+    jukeBtn.classList.toggle('hidden', unlockedInsts.length === 0);
+    jukeBtn.textContent = state.stageJukebox ? '连播：开' : '连播：关';
+    jukeBtn.setAttribute('aria-pressed', String(state.stageJukebox));
+  }
 
   piece.instruments.forEach((instId, idx) => {
     const inst = INSTRUMENTS[instId];
@@ -1114,7 +1189,79 @@ function renderStageScreen() {
   }
 }
 
+function startStageEnsemble(piece, unlockedInsts) {
+  const muted = unlockedInsts.filter(id => audio.isEnsemblePartMuted(id));
+  const btnEns = document.getElementById('btn-ensemble-play');
+  const onCycleEnd = state.stageJukebox ? () => {
+    if (state.screen !== 'stage' || !state.stageJukebox) return;
+    const playable = PIECES.filter(p => getClearedParts(state.user, p).length > 0);
+    if (playable.length < 2) {
+      startStageEnsemble(piece, unlockedInsts);
+      return;
+    }
+    const idx = playable.findIndex(p => p.id === piece.id);
+    const next = playable[(idx + 1) % playable.length];
+    state.currentPieceId = next.id;
+    renderStageScreen();
+    startStageEnsemble(next, getClearedParts(state.user, next));
+  } : null;
+  if (!audio.playEnsemble(piece, unlockedInsts, accentPerformer, onCycleEnd, { loop: !state.stageJukebox })) return;
+  for (const id of muted) audio.setEnsemblePartMuted(id, true);
+  syncMixer();
+  btnEns?.classList.add('is-playing');
+  const lbl = document.getElementById('ensemble-label');
+  if (lbl) lbl.textContent = '停止试听';
+  startEqLoop('stage-eq-bars');
+}
+
 function initStageScreen() {
+  const cyclePiece = (step) => {
+    const pool = PIECES.filter(p => isPieceUnlocked(state.user, p));
+    if (pool.length < 2) return;
+    const wasPlaying = audio.ensemblePlaying;
+    audio.stopEnsemble();
+    stopEqLoop();
+    const cur = Math.max(0, pool.findIndex(p => p.id === state.currentPieceId));
+    const next = pool[(cur + step + pool.length) % pool.length];
+    state.currentPieceId = next.id;
+    audio.playUI('tap');
+    renderStageScreen();
+    if (wasPlaying) {
+      const nextCleared = getClearedParts(state.user, next);
+      if (nextCleared.length > 0) startStageEnsemble(next, nextCleared);
+    }
+  };
+  document.getElementById('btn-stage-prev')?.addEventListener('click', () => cyclePiece(-1));
+  document.getElementById('btn-stage-next')?.addEventListener('click', () => cyclePiece(1));
+  document.getElementById('btn-stage-tempo')?.addEventListener('click', () => {
+    const cur = audio.getEnsembleTempoScale();
+    const idx = STAGE_TEMPOS.findIndex(v => Math.abs(v - cur) < 0.02);
+    const next = STAGE_TEMPOS[((idx < 0 ? 0 : idx) + 1) % STAGE_TEMPOS.length];
+    audio.setEnsembleTempoScale(next);
+    audio.playUI('tap');
+    const tempoBtn = document.getElementById('btn-stage-tempo');
+    if (tempoBtn) {
+      tempoBtn.textContent = `变速 ${Math.abs(next - 1) < 0.02 ? '1.0' : next.toFixed(2)}×`;
+      tempoBtn.classList.toggle('active', Math.abs(next - 1) > 0.02);
+    }
+    if (audio.ensemblePlaying) {
+      const piece = PIECES.find((p) => p.id === state.currentPieceId) || PIECES[0];
+      startStageEnsemble(piece, getClearedParts(state.user, piece));
+    }
+  });
+  document.getElementById('btn-stage-jukebox')?.addEventListener('click', () => {
+    state.stageJukebox = !state.stageJukebox;
+    audio.playUI('tap');
+    const jukeBtn = document.getElementById('btn-stage-jukebox');
+    if (jukeBtn) {
+      jukeBtn.textContent = state.stageJukebox ? '连播：开' : '连播：关';
+      jukeBtn.setAttribute('aria-pressed', String(state.stageJukebox));
+    }
+    if (audio.ensemblePlaying) {
+      const piece = PIECES.find((p) => p.id === state.currentPieceId) || PIECES[0];
+      startStageEnsemble(piece, getClearedParts(state.user, piece));
+    }
+  });
   document.getElementById('btn-stage-unmute-all')?.addEventListener('click', () => {
     audio.clearEnsembleMuteState();
     audio.playUI('tap');
@@ -1139,14 +1286,7 @@ function initStageScreen() {
       return;
     }
 
-    // The audio layer resets mutes on a piece change. Restore preselected parts.
-    const muted = unlockedInsts.filter(id => audio.isEnsemblePartMuted(id));
-    if (!audio.playEnsemble(piece, unlockedInsts, accentPerformer, null, { loop: true })) return;
-    for (const id of muted) audio.setEnsemblePartMuted(id, true);
-    syncMixer();
-    btnEns.classList.add('is-playing');
-    document.getElementById('ensemble-label').textContent = '停止试听';
-    startEqLoop('stage-eq-bars');
+    startStageEnsemble(piece, unlockedInsts);
   });
 }
 
@@ -1174,6 +1314,7 @@ function openPauseModal() {
 }
 
 function closePauseModal(resumePlay = true) {
+  stopCalibration();
   document.getElementById('modal-pause')?.classList.add('hidden');
   if (resumePlay && playEngine && playEngine.paused) playEngine.resume();
 }
@@ -1269,6 +1410,7 @@ async function startPlayPart(pieceId, instrumentId, demo = false) {
     piece,
     instrumentId: inst.id,
     playMode: state.playMode,
+    modifiers: state.modifiers,
     skinId: state.user.equippedSkin,
     backId: state.user.equippedBack,
     podiumId: state.user.equippedPodium,
@@ -1280,7 +1422,113 @@ async function startPlayPart(pieceId, instrumentId, demo = false) {
   if (document.hidden) openPauseModal();
 }
 
+function computeCalOffsetMs(samples) {
+  if (!samples.length) return 0;
+  const sorted = [...samples].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return Math.max(-120, Math.min(120, Math.round(median / 5) * 5));
+}
+
+function renderCalUI() {
+  const dots = document.getElementById('cal-dots');
+  if (dots) {
+    dots.replaceChildren(...Array.from({ length: CAL_MAX_TAPS }, (_, i) => {
+      const d = document.createElement('span');
+      d.className = 'cal-dot' + (i < calState.tapsMs.length ? ' filled' : '');
+      return d;
+    }));
+  }
+  const cnt = document.getElementById('cal-count');
+  if (cnt) cnt.textContent = `${calState.tapsMs.length} / ${CAL_MAX_TAPS}`;
+  const apply = document.getElementById('btn-cal-apply');
+  const status = document.getElementById('cal-status');
+  const cur = state.user?.settings?.audioOffsetMs || 0;
+  if (calState.tapsMs.length >= 4) {
+    const sug = computeCalOffsetMs(calState.tapsMs);
+    if (apply) {
+      apply.disabled = false;
+      apply.textContent = `应用 ${sug > 0 ? '+' : ''}${sug} ms`;
+    }
+    if (status) status.textContent = `已采样 ${calState.tapsMs.length} / ${CAL_MAX_TAPS} · 建议偏移 ${sug > 0 ? '+' : ''}${sug} ms（${calState.lastText}）`;
+  } else {
+    if (apply) {
+      apply.disabled = true;
+      apply.textContent = '应用偏移';
+    }
+    if (status) status.textContent = calState.lastText
+      ? `已采样 ${calState.tapsMs.length} / ${CAL_MAX_TAPS} · 最近一次：${calState.lastText}`
+      : `跟随木鱼敲击 8 次（当前 ${cur > 0 ? '+' : ''}${cur} ms）`;
+  }
+}
+
+function recordCalTap() {
+  if (!calState.active || calState.tapsMs.length >= CAL_MAX_TAPS) return;
+  const elapsed = performance.now() - calState.startMs;
+  const nearest = Math.round(elapsed / CAL_INTERVAL_MS);
+  const err = Math.max(-250, Math.min(250, Math.round(elapsed - nearest * CAL_INTERVAL_MS)));
+  calState.tapsMs.push(err);
+  calState.lastText = Math.abs(err) < 5 ? '节奏精准' : err < 0 ? `偏早 ${Math.abs(err)} ms` : `偏晚 ${err} ms`;
+  renderCalUI();
+}
+
+function startCalibration() {
+  calState.active = true;
+  calState.startMs = performance.now();
+  calState.lastBeat = -1;
+  calState.tapsMs = [];
+  calState.lastText = '';
+  document.querySelector('#modal-pause .pause-card:not(#calibrate-card)')?.classList.add('hidden');
+  document.getElementById('calibrate-card')?.classList.remove('hidden');
+  renderCalUI();
+  const ring = document.getElementById('btn-cal-tap');
+  const step = () => {
+    if (!calState.active) return;
+    const beat = Math.floor((performance.now() - calState.startMs) / CAL_INTERVAL_MS);
+    if (beat > calState.lastBeat) {
+      calState.lastBeat = beat;
+      audio.playCalibrationTick();
+      if (ring) {
+        ring.classList.remove('beat');
+        void ring.offsetWidth;
+        ring.classList.add('beat');
+      }
+    }
+    calRafId = requestAnimationFrame(step);
+  };
+  if (calRafId) cancelAnimationFrame(calRafId);
+  calRafId = requestAnimationFrame(step);
+}
+
 function initPlayScreen() {
+  document.getElementById('btn-open-calibrate')?.addEventListener('click', () => {
+    audio.playUI('tap');
+    startCalibration();
+  });
+  document.getElementById('btn-cal-tap')?.addEventListener('click', recordCalTap);
+  document.getElementById('btn-cal-reset')?.addEventListener('click', startCalibration);
+  document.getElementById('btn-cal-back')?.addEventListener('click', stopCalibration);
+  document.getElementById('btn-cal-apply')?.addEventListener('click', () => {
+    if (calState.tapsMs.length < 4) return;
+    const nextOff = computeCalOffsetMs(calState.tapsMs);
+    const next = storage.updateSettings(state.user, { audioOffsetMs: nextOff });
+    if (playEngine) playEngine.setSettings(next);
+    syncPauseSettingsUI();
+    audio.playUI('tap');
+    stopCalibration();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (!calState.active || e.repeat) return;
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      stopCalibration();
+    } else if (['Space', 'KeyD', 'KeyF', 'KeyJ', 'KeyK'].includes(e.code)) {
+      e.preventDefault();
+      e.stopPropagation();
+      recordCalTap();
+    }
+  }, true);
   document.getElementById('btn-play-pause').addEventListener('click', () => {
     audio.playUI('tap');
     openPauseModal();
@@ -1342,7 +1590,12 @@ function renderResultScreen() {
   renderPenguin(document.getElementById('result-penguin-left'), res.instrumentId, { ...outfit(state.user), isConductor: false });
   const mode = document.getElementById('res-mode');
   mode.dataset.mode = res.playMode;
-  mode.textContent = res.playMode === 'practice' ? '排练 0.75×' : res.playMode === 'master' ? 'MASTER' : '';
+  const modeBits = [];
+  if (res.playMode === 'practice') modeBits.push('排练 0.75×');
+  else if (res.playMode === 'master') modeBits.push('MASTER');
+  if (res.modifiers?.mirror) modeBits.push('镜像');
+  if (res.modifiers?.hidden) modeBits.push('渐隐');
+  mode.textContent = modeBits.join(' · ');
   document.getElementById('res-accents').textContent = res.accentTotal
     ? `★ 重音 ${res.accentHits} / ${res.accentTotal}` : '';
 
@@ -1616,6 +1869,7 @@ function initCostumesScreen() {
     pill.dataset.instrument = inst.id;
     pill.onclick = () => {
       state.costumePreviewInst = inst.id;
+      audio.playInstrumentMotif(inst.id);
       renderCostumesScreen();
       pill.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     };
@@ -1739,11 +1993,17 @@ function renderFriendsScreen() {
     return;
   }
 
-  for (const friend of friends) {
+  friends.forEach((friend, rankIdx) => {
     const instMeta = INSTRUMENTS[friend.avatar] || INSTRUMENTS.flute;
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'friend-gallery-card glass-panel';
+    if (rankIdx < 3) {
+      const rankBadge = document.createElement('span');
+      rankBadge.className = `friend-rank-badge rank-${rankIdx + 1}`;
+      rankBadge.textContent = `#${rankIdx + 1}`;
+      card.appendChild(rankBadge);
+    }
 
     const well = document.createElement('div');
     well.className = 'friend-portrait-well';
@@ -1773,7 +2033,7 @@ function renderFriendsScreen() {
       openFriendFolio(friend);
     });
     wall.appendChild(card);
-  }
+  });
 }
 
 function openFriendFolio(friend) {
@@ -1782,6 +2042,25 @@ function openFriendFolio(friend) {
   document.getElementById('folio-nickname').textContent = friend.nickname;
   document.getElementById('folio-motto').textContent =
     `已解锁 ${friend.unlockedParts || 0} 个声部 · 累计 ${friend.stars || 0} 颗星`;
+  const career = document.getElementById('folio-career-grid');
+  if (career) {
+    career.replaceChildren(...[
+      ['总星数', `★${friend.stars || 0}`],
+      ['大师通关', String(friend.masterClears || 0)],
+      ['FC 全连', String(friend.fullComboClears || 0)],
+      ['AP 全完美', String(friend.allPerfectClears || 0)],
+    ].map(([label, val]) => {
+      const box = document.createElement('div');
+      box.className = 'folio-stat-box';
+      const s = document.createElement('span');
+      s.textContent = label;
+      const b = document.createElement('strong');
+      b.textContent = val;
+      box.appendChild(s);
+      box.appendChild(b);
+      return box;
+    }));
+  }
 
   const piecesEl = document.getElementById('folio-pieces');
   piecesEl.innerHTML = '';

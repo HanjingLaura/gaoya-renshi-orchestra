@@ -409,6 +409,9 @@ var current_user: String = ""
 
 # Runtime navigation context
 var selected_play_mode: String = "normal"
+var mod_mirror: bool = false
+var mod_hidden: bool = false
+var stage_jukebox: bool = false
 var selected_level_index: int = 0
 var selected_instrument: String = "flute"
 var last_result: Dictionary = {}
@@ -599,6 +602,8 @@ func resume_or_create_guest() -> bool:
 
 func _restore_selection() -> void:
 	last_result = {}
+	mod_mirror = false
+	mod_hidden = false
 	var prof := get_profile()
 	var idx := clampi(int(prof.get("last_level", 0)), 0, LEVELS.size() - 1)
 	selected_level_index = idx if is_level_unlocked(idx) else 0
@@ -705,14 +710,16 @@ func get_part_best_accuracy(level_id: String, inst: String) -> int:
 	var ba: Dictionary = prof.get("part_best_accuracy", {})
 	return int(ba.get("%s:%s" % [level_id, inst], 0))
 
-func count_owned_custom_items() -> int:
-	var prof := get_profile()
+func _count_owned_customs_for_profile(prof: Dictionary) -> int:
 	var total := 0
 	for key in ["owned_skins", "owned_backs", "owned_podiums", "owned_hit_fx", "owned_themes", "owned_auras"]:
 		var arr = prof.get(key, [])
 		if typeof(arr) == TYPE_ARRAY:
 			total += maxi(0, (arr as Array).size() - 1)
 	return total
+
+func count_owned_custom_items() -> int:
+	return _count_owned_customs_for_profile(get_profile())
 
 func get_cleared_parts(level_id: String) -> Array:
 	var lvl := get_level_by_id(level_id)
@@ -1123,18 +1130,35 @@ func _build_account_card(acc: Dictionary) -> Dictionary:
 	for lvl in LEVELS:
 		if _is_piece_completed_for_profile(acc, lvl["id"]):
 			fin.append(str(lvl["name"]))
+	var stats: Dictionary = acc.get("stats", {})
+	var skin_id := str(acc.get("equipped_skin", "skin_classic"))
+	var back_id := str(acc.get("equipped_back", "back_none"))
+	var podium_id := str(acc.get("equipped_podium", "podium_star"))
+	var hit_fx_id := str(acc.get("equipped_hit_fx", "fx_prism"))
+	var theme_id := str(acc.get("equipped_theme", "theme_classic"))
+	var aura_id := str(acc.get("equipped_aura", "aura_none"))
 	return {
 		"nickname": str(acc.get("nickname", "")),
 		"avatar": str(acc.get("avatar", "flute")),
-		"theme": str(acc.get("equipped_theme", "theme_classic")),
-		"hit_fx": str(acc.get("equipped_hit_fx", "fx_prism")),
-		"aura": str(acc.get("equipped_aura", "aura_none")),
-		"skin": str(acc.get("equipped_skin", "skin_classic")),
-		"back": str(acc.get("equipped_back", "back_none")),
-		"podium": str(acc.get("equipped_podium", "podium_star")),
+		"theme": theme_id,
+		"hit_fx": hit_fx_id,
+		"aura": aura_id,
+		"skin": skin_id,
+		"back": back_id,
+		"podium": podium_id,
+		"skin_name": str(_catalog_item(CONDUCTOR_SKINS, skin_id).get("name", "")),
+		"back_name": str(_catalog_item(BACK_ORNAMENTS, back_id).get("name", "")),
+		"podium_name": str(_catalog_item(STAGE_PODIUMS, podium_id).get("name", "")),
+		"hit_fx_name": str(get_hit_fx_by_id(hit_fx_id).get("name", "")),
+		"theme_name": str(get_theme_by_id(theme_id).get("name", "")),
+		"aura_name": str(get_aura_by_id(aura_id).get("name", "")),
 		"finished": fin,
 		"stars": total_stars,
 		"cleared_parts": cleared_parts,
+		"master_clears": (acc.get("part_master_cleared", {}) as Dictionary).size(),
+		"fc_clears": int(stats.get("full_combo_clears", 0)),
+		"ap_clears": int(stats.get("all_perfect_clears", 0)),
+		"owned_customs": _count_owned_customs_for_profile(acc),
 	}
 
 func remove_friend(nick: String) -> bool:

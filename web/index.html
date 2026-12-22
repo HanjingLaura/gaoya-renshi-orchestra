@@ -197,6 +197,7 @@
                   <span id="levels-preview-label">试听旋律</span>
                 </button>
                 <button type="button" class="glass-pill preview-toggle-btn" id="btn-levels-demo" title="演奏示范 (V)" aria-keyshortcuts="v">演奏示范</button>
+                <button type="button" class="glass-pill preview-toggle-btn" id="btn-levels-random" title="随机安可 (X)" aria-keyshortcuts="x">随机安可</button>
               </div>
             </div>
 
@@ -206,10 +207,16 @@
               <div class="showcase-penguins-row" id="levels-stage-penguins"></div>
             </div>
 
-            <div class="segmented-tabs play-modes" role="group" aria-label="演奏模式">
-              <button type="button" class="seg-tab" data-mode="normal">标准演奏</button>
-              <button type="button" class="seg-tab" data-mode="practice" title="放慢速度练习，不计通关">排练 0.75×</button>
-              <button type="button" class="seg-tab" data-mode="master" title="更快的下落速度，更严格的判定">大师挑战</button>
+            <div class="levels-mode-row">
+              <div class="play-modifiers" role="group" aria-label="演奏变体">
+                <button type="button" class="glass-pill mod-chip" id="toggle-mod-mirror" aria-pressed="false" title="左右翻转 4 条轨道">镜像</button>
+                <button type="button" class="glass-pill mod-chip" id="toggle-mod-hidden" aria-pressed="false" title="音符临近判定线时渐隐">渐隐</button>
+              </div>
+              <div class="segmented-tabs play-modes" role="group" aria-label="演奏模式">
+                <button type="button" class="seg-tab" data-mode="normal">标准演奏</button>
+                <button type="button" class="seg-tab" data-mode="practice" title="放慢速度练习，不计通关">排练 0.75×</button>
+                <button type="button" class="seg-tab" data-mode="master" title="更快的下落速度，更严格的判定">大师挑战</button>
+              </div>
             </div>
             <div class="showcase-footer">
               <div class="part-record" id="part-record"></div>
@@ -240,10 +247,14 @@
             <button type="button" class="glass-pill back-pill" data-nav="levels">‹ 曲目列表</button>
           </div>
           <div class="top-bar-center">
-            <div class="stage-piece-banner">
-              <span class="stage-piece-kicker" id="stage-piece-kicker"></span>
-              <div class="piece-ribbon-title" id="stage-piece-title"></div>
-              <div class="piece-ribbon-sub" id="stage-piece-sub">莫扎特变奏主题</div>
+            <div class="stage-banner-row">
+              <button type="button" class="glass-pill stage-nav-arrow hidden" id="btn-stage-prev" title="上一首已解锁曲目" aria-label="上一首">‹</button>
+              <div class="stage-piece-banner">
+                <span class="stage-piece-kicker" id="stage-piece-kicker"></span>
+                <div class="piece-ribbon-title" id="stage-piece-title"></div>
+                <div class="piece-ribbon-sub" id="stage-piece-sub">莫扎特变奏主题</div>
+              </div>
+              <button type="button" class="glass-pill stage-nav-arrow hidden" id="btn-stage-next" title="下一首已解锁曲目" aria-label="下一首">›</button>
             </div>
           </div>
           <div class="top-bar-right">
@@ -265,6 +276,10 @@
             <button type="button" class="seg-tab active" data-mode="normal">标准</button>
             <button type="button" class="seg-tab" data-mode="practice">排练 0.75×</button>
             <button type="button" class="seg-tab" data-mode="master">大师</button>
+          </div>
+          <div class="stage-jukebox-controls">
+            <button type="button" class="glass-pill stage-util-pill hidden" id="btn-stage-tempo" title="切换合奏试听速度">变速 1.0×</button>
+            <button type="button" class="glass-pill stage-util-pill hidden" id="btn-stage-jukebox" aria-pressed="false" title="播完自动切至下一首已通关曲目">连播：关</button>
           </div>
           <div class="stage-eq-bars" id="stage-eq-bars" aria-hidden="true">
             <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
@@ -331,7 +346,10 @@
               <div class="setting-row">
                 <div class="setting-head">
                   <span>音画判定校准</span>
-                  <span class="setting-val" id="val-offset">0 ms</span>
+                  <div class="setting-head-right">
+                    <span class="setting-val" id="val-offset">0 ms</span>
+                    <button type="button" class="glass-pill cal-open-btn" id="btn-open-calibrate">节拍校准</button>
+                  </div>
                 </div>
                 <input type="range" id="range-offset" aria-label="音画判定校准" min="-120" max="120" step="5" value="0" />
               </div>
@@ -357,6 +375,22 @@
               <button type="button" class="game-btn primary" id="btn-pause-resume">继续演奏</button>
               <button type="button" class="game-btn subtle" id="btn-pause-restart">重新开始</button>
               <button type="button" class="game-btn danger" id="btn-play-exit">返回舞台</button>
+            </div>
+          </div>
+          <div class="pause-card glass-panel hidden" id="calibrate-card">
+            <div class="pause-kicker">CALIBRATE</div>
+            <h2 class="pause-title">8 拍节拍延迟校准</h2>
+            <div class="pause-keys">听木鱼节拍，按 空格 / D F J K 或点击圆环 8 次</div>
+            <button type="button" class="cal-tap-ring" id="btn-cal-tap" aria-label="跟随节拍敲击">
+              <span class="cal-pulse-wave" id="cal-pulse-wave"></span>
+              <span class="cal-count" id="cal-count">0 / 8</span>
+            </button>
+            <div class="cal-dots" id="cal-dots" aria-hidden="true"></div>
+            <div class="cal-status" id="cal-status">准备就绪，跟随木鱼敲击</div>
+            <div class="cal-actions">
+              <button type="button" class="game-btn subtle" id="btn-cal-reset">重测</button>
+              <button type="button" class="game-btn primary" id="btn-cal-apply" disabled>应用偏移</button>
+              <button type="button" class="game-btn subtle" id="btn-cal-back">返回</button>
             </div>
           </div>
         </div>
@@ -542,6 +576,7 @@
               <button type="button" class="game-btn danger compact" id="btn-remove-friend">移出留影廊</button>
             </div>
             <div class="folio-right">
+              <div class="folio-career-grid" id="folio-career-grid"></div>
               <div class="folio-section">
                 <div class="folio-sec-title">已演完曲目</div>
                 <div class="folio-tags-list" id="folio-pieces"></div>

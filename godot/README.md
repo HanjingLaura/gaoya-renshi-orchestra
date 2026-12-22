@@ -6,10 +6,10 @@ Windows 存档位于 `%APPDATA%\Godot\app_userdata\penguin orchestra\penguin_orc
 
 ## 操作
 
-- 曲库用 ↑ ↓ 选曲，← → 切换声部，空格试听，Enter 开始，也可切换 **标准演奏 / 排练 0.75x / 大师挑战** 三种模式。按 V 可以看演奏示范，未解锁的曲目也能看。示范不计分，Esc 返回原来的曲目和声部。
-- 演奏时从左到右按 D、F、J、K，也可以点击对应轨道。音符到判定线时按下，金色长音按住至尾端，带水平光桥的双音符需双键同时按下，黄金华彩重音提供 2× 基础分与额外 +1 格 FEVER 充能。演奏与示范仅播放当前乐器声部（无伴奏乐器抢戏）。按 Esc 或 P 暂停，可调整音量、流速和延迟。
-- 合奏舞台仅在已有通关声部时开放试听，且只演奏已通关声部；支持针对每个已通关声部实时点击 **静音 / 取消静音** 与 **SOLO**。通过任一声部可解锁下一首曲目，继续当前曲目可解锁后续声部。
-- **「高雅装扮工坊」** 提供六类严格分层、零穿帮定制：**指挥礼服**（6 套整绘造型）、**荣耀背饰**（5 款严格后置 `z < body`）、**专属台座**（4 款脚下承托 `z < feet`）、**打击特效**（星辉棱镜 / 金色乐章 / 绯红花雨 / 银河星爆）、**演出皮肤**（金色大厅 / 月光天鹅 / 绯红歌剧 / 青瓷茉莉）与**舞台光环**（素雅聚光 / 金色音符环 / 星辉礼赞 / 殿堂金芒），支持「指挥家穿搭 / 乐团试穿」与 16 位整绘乐手实时预览。任务系统提供 **基础任务 / 大师成就** 双页签（共 12 项）；结算页支持有符号偏差统计与一键校准音频延迟；乐友列表仅显示添加过的本机档案。
+- 曲库用 ↑ ↓ 选曲，← → 切换声部，空格试听，Enter 开始，X 触发 **随机安可**，也可切换 **标准演奏 / 排练 0.75x / 大师挑战** 三种模式与 **镜像 / 渐隐** 演奏变体。按 V 可以看演奏示范，未解锁的曲目也能看。示范不计分，Esc 返回原来的曲目和声部。
+- 演奏时从左到右按 D、F、J、K，也可以点击对应轨道。音符到判定线时按下，金色长音按住至尾端，带水平光桥的双音符需双键同时按下，黄金华彩重音提供 2× 基础分与额外 +1 格 FEVER 充能。演奏与示范仅播放当前乐器声部（无伴奏乐器抢戏）。按 Esc 或 P 暂停，可调整音量、流速、延迟或启动 **8 拍节拍延迟校准向导**。
+- 合奏舞台仅在已有通关声部时开放试听，且只演奏已通关声部；支持针对每个已通关声部实时点击 **静音 / 取消静音** 与 **SOLO**，并新增曲目切换箭头、**`1.0× / 1.15× / 0.85×`** 无缝变速、**全曲联奏** 与指挥棒律动动画。通过任一声部可解锁下一首曲目，继续当前曲目可解锁后续声部。
+- **「高雅装扮工坊」** 提供六类严格分层、零穿帮定制：**指挥礼服**（6 套整绘造型）、**荣耀背饰**（5 款严格后置 `z < body`）、**专属台座**（4 款脚下承托 `z < feet`）、**打击特效**（星辉棱镜 / 金色乐章 / 绯红花雨 / 银河星爆）、**演出皮肤**（金色大厅 / 月光天鹅 / 绯红歌剧 / 青瓷茉莉）与**舞台光环**（素雅聚光 / 金色音符环 / 星辉礼赞 / 殿堂金芒），支持「指挥家穿搭 / 乐团试穿」、16 位整绘乐手实时预览与 **专属乐句试听音色**。任务系统提供 **基础任务 / 大师成就** 双页签（共 12 项）；结算页支持有符号偏差统计与一键校准音频延迟；乐友列表仅显示添加过的本机档案，按星数排序并支持点击查看 **生涯荣誉档案** 弹窗。
 
 ## 目录结构
 
@@ -43,7 +43,7 @@ godot4 --path godot
 godot4 --headless --path godot -- --self-test
 godot4 --headless --path godot res://tests/menu_flow_test.tscn
 godot4 --headless --path godot res://tests/play_screen_test.tscn
-godot4 --path godot -- --qa-capture=login,start,levels,levels_guofeng,costumes_skins,costumes_back,costumes_back_guzheng,costumes_podium,studio-fx,themes,auras,stage,stage_mixer,play,play_chord_accent,hit,hit-gold,hit-petal,hit-celestial,result,tasks,friends-page
+godot4 --path godot -- --qa-capture=login,start,levels,levels_v22,levels_guofeng,costumes_skins,costumes_back,costumes_back_guzheng,costumes_v22,costumes_podium,studio-fx,themes,auras,stage,stage_v22,stage_mixer,play,play_chord_accent,play_hidden,pause_cal,hit,hit-gold,hit-petal,hit-celestial,result,result_calibrate,tasks,friends-page,friends_folio
 godot4 --headless --path godot -- --export-samples
 ```
 

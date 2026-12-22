@@ -128,7 +128,7 @@ func show_levels(index: int = -1, inst: String = "", difficulty: int = 0) -> voi
 
 func _show_demo(index: int, inst: String, difficulty: int) -> void:
 	# A preview can include a locked part. Never promote it to the player's selection.
-	var s := _mount("res://scripts/PlayScreen.gd", [index, inst, true, "normal"])
+	var s := _mount("res://scripts/PlayScreen.gd", [index, inst, true, "normal", false, false])
 	s.back_requested.connect(show_levels.bind(index, inst, difficulty))
 
 func show_stage() -> void:
@@ -137,6 +137,10 @@ func show_stage() -> void:
 		GameData.selected_instrument = inst_id
 		show_play()
 	)
+	s.switch_level_requested.connect(func(idx: int):
+		GameData.selected_level_index = idx
+		show_stage()
+	)
 	s.back_requested.connect(show_levels)
 
 func show_play() -> void:
@@ -144,7 +148,7 @@ func show_play() -> void:
 	if not GameData.is_level_unlocked(GameData.selected_level_index) or GameData.selected_instrument not in lvl["instruments"] or not GameData.is_part_unlocked(lvl["id"], GameData.selected_instrument):
 		show_levels()
 		return
-	var s := _mount("res://scripts/PlayScreen.gd", [GameData.selected_level_index, GameData.selected_instrument, false, ""])
+	var s := _mount("res://scripts/PlayScreen.gd", [GameData.selected_level_index, GameData.selected_instrument, false, "", GameData.mod_mirror, GameData.mod_hidden])
 	s.finish_requested.connect(show_result)
 	s.back_requested.connect(show_stage)
 
@@ -319,7 +323,21 @@ func _run_self_test() -> void:
 	assert(GameData.count_owned_custom_items() == 0)
 	assert(GameData.is_level_unlocked(1) and GameData.is_part_unlocked("twinkle", "clarinet"))
 	assert(GameData.record_play_result(0, "flute", 8400, 100, 20, {}, "master").coins_earned == 105)
-	print("  OK workshop, migration, practice, master rewards and 12 tasks")
+	assert(not GameData.mod_mirror and not GameData.mod_hidden)
+	var card := GameData._build_account_card(prof)
+	assert(card.has("master_clears") and card.has("fc_clears") and card.has("ap_clears") and card.has("skin_name") and card.has("aura_name"))
+	assert(int(card.master_clears) == 1 and int(card.fc_clears) == 1 and int(card.ap_clears) == 1)
+	AudioSynth.set_ensemble_tempo_scale(2.0)
+	assert(is_equal_approx(AudioSynth.get_ensemble_tempo_scale(), 1.35))
+	AudioSynth.set_ensemble_tempo_scale(0.5)
+	assert(is_equal_approx(AudioSynth.get_ensemble_tempo_scale(), 0.75))
+	AudioSynth.set_ensemble_tempo_scale(1.0)
+	var was_ens := AudioSynth.is_ensemble_playing()
+	AudioSynth.play_instrument_motif("guzheng", 0.0)
+	assert(AudioSynth.is_ensemble_playing() == was_ens)
+	AudioSynth.stop_motif()
+	AudioSynth.stop_all_voices()
+	print("  OK workshop, migration, practice, master rewards, 12 tasks and v2.2 helpers")
 
 	# Clean up temporary self-test file and restore user's real save!
 	if FileAccess.file_exists(test_save_path):
@@ -394,6 +412,73 @@ func _run_next_qa_screen() -> void:
 			GameData.selected_level_index = 0
 			GameData.selected_instrument = "flute"
 			show_levels()
+		"levels_v22":
+			_ensure_qa_state()
+			GameData.mod_mirror = true
+			GameData.mod_hidden = true
+			GameData.selected_level_index = 11
+			GameData.selected_instrument = "guzheng"
+			show_levels()
+		"play_hidden":
+			_prepare_fresh_qa_account()
+			GameData.mod_mirror = false
+			GameData.mod_hidden = true
+			GameData.selected_level_index = 11
+			GameData.selected_instrument = "guzheng"
+			show_play()
+			_current_screen._qa_seek(26, -0.05, false)
+		"pause_cal":
+			_prepare_fresh_qa_account()
+			GameData.mod_mirror = false
+			GameData.mod_hidden = false
+			GameData.selected_level_index = 0
+			GameData.selected_instrument = "flute"
+			show_play()
+			_current_screen._set_paused(true)
+			_current_screen._cal_open()
+			_current_screen._cal_clock = 1.812
+			for k in 5:
+				_current_screen._cal_clock = float(k) * 0.600 + 0.018
+				_current_screen._cal_tap()
+		"stage_v22":
+			_prepare_fresh_qa_account()
+			var prof := GameData.get_profile()
+			prof.unlocked_parts["twinkle"] = ["flute", "clarinet"]
+			prof.part_stars["twinkle:flute"] = 3
+			prof.part_stars["twinkle:clarinet"] = 3
+			prof.unlocked_parts["clouds"] = ["guzheng", "flute", "erhu"]
+			prof.part_stars["clouds:guzheng"] = 3
+			prof.part_stars["clouds:flute"] = 2
+			GameData.stage_jukebox = true
+			GameData.selected_level_index = 11
+			GameData.selected_instrument = "guzheng"
+			AudioSynth.set_ensemble_tempo_scale(1.15)
+			show_stage()
+		"friends_folio":
+			_prepare_fresh_qa_account()
+			var f1 := GameData._make_default_profile("指挥小星", "", "violin")
+			f1.equipped_skin = "skin_royal_gold"
+			f1.equipped_back = "back_wings"
+			f1.equipped_podium = "podium_vienna"
+			f1.equipped_aura = "aura_baroque"
+			f1.part_stars = {"twinkle:flute": 3, "twinkle:clarinet": 3, "clouds:guzheng": 3}
+			f1.part_master_cleared = {"twinkle:flute": true, "clouds:guzheng": true}
+			f1.stats = {"plays_passed": 3, "three_star_clears": 3, "full_combo_clears": 2, "all_perfect_clears": 1, "accent_hits_total": 18, "customizations_equipped_count": 3}
+			f1.owned_skins = ["skin_classic", "skin_royal_gold"]
+			f1.owned_backs = ["back_none", "back_wings"]
+			GameData.accounts["指挥小星"] = f1
+			var f2 := GameData._make_default_profile("古筝雅客", "", "guzheng")
+			f2.part_stars = {"clouds:guzheng": 2}
+			GameData.accounts["古筝雅客"] = f2
+			GameData.get_profile()["friends"] = ["古筝雅客", "指挥小星"]
+			show_friends()
+			_current_screen._open_folio(_current_screen._cards[0])
+		"costumes_v22":
+			_prepare_ephemeral_qa_state()
+			show_costumes()
+			_current_screen._switch_tab(1)
+			_current_screen._inst_index = GameData.AVATAR_CHOICES.find("guzheng")
+			_current_screen._set_showcase(false)
 		"levels_guofeng", "play_chord_accent":
 			_prepare_fresh_qa_account()
 			GameData.selected_level_index = 11

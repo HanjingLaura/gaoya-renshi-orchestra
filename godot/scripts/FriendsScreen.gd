@@ -14,6 +14,10 @@ var _prev: Button
 var _next: Button
 var _available: VBoxContainer
 var _suggestions: ScrollContainer
+var _folio_backdrop: ColorRect
+var _folio_modal: Panel
+var _folio_friend: Dictionary = {}
+var _folio_canvas: Control
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -62,7 +66,48 @@ func _ready() -> void:
 	_available.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_available.add_theme_constant_override("separation", 10)
 	_suggestions.add_child(_available)
+	_build_folio_modal()
 	_refresh()
+
+func _build_folio_modal() -> void:
+	_folio_backdrop = ColorRect.new()
+	_folio_backdrop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_folio_backdrop.color = Color("040821cc")
+	_folio_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_folio_backdrop.visible = false
+	_folio_backdrop.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+			_close_folio()
+	)
+	add_child(_folio_backdrop)
+	_folio_modal = Panel.new()
+	_folio_modal.position = Vector2(260, 104)
+	_folio_modal.size = Vector2(760, 512)
+	_folio_modal.visible = false
+	_folio_modal.add_theme_stylebox_override("panel", ConcertUI.make_glass_stylebox(Color("0b1838fa"), Color("f4c96bcc"), 12, 1, 22))
+	add_child(_folio_modal)
+	_folio_canvas = Control.new()
+	_folio_canvas.position = Vector2.ZERO
+	_folio_canvas.size = Vector2(760, 512)
+	_folio_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_folio_canvas.draw.connect(_draw_folio)
+	_folio_modal.add_child(_folio_canvas)
+	var close_btn := ConcertUI.action(_folio_modal, Rect2(616, 444, 114, 42), "关闭", _close_folio, "secondary", 17)
+	close_btn.tooltip_text = "Esc"
+
+func _open_folio(friend: Dictionary) -> void:
+	_folio_friend = friend
+	_folio_backdrop.visible = true
+	_folio_modal.visible = true
+	_folio_canvas.queue_redraw()
+	AudioSynth.play_ui_chime(true)
+
+func _close_folio() -> void:
+	_folio_friend = {}
+	if _folio_backdrop != null:
+		_folio_backdrop.visible = false
+	if _folio_modal != null:
+		_folio_modal.visible = false
 
 func _add_friend(nickname: String) -> void:
 	var result := GameData.add_friend_by_nickname(nickname)
@@ -86,6 +131,11 @@ func _remove(nickname: String) -> void:
 
 func _refresh() -> void:
 	_cards = GameData.get_friend_cards()
+	_cards.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var sa := int(a.get("stars", 0))
+		var sb := int(b.get("stars", 0))
+		return sa > sb if sa != sb else str(a.get("nickname", "")) < str(b.get("nickname", ""))
+	)
 	for item in _available.get_children():
 		_available.remove_child(item)
 		item.queue_free()
@@ -115,13 +165,22 @@ func _turn(delta: int) -> void:
 		var friend := _cards[i]
 		var tile := Control.new()
 		tile.custom_minimum_size = Vector2(252, 239)
-		tile.draw.connect(_draw_card.bind(tile, friend))
+		tile.draw.connect(_draw_card.bind(tile, friend, i))
+		var open_btn := Button.new()
+		open_btn.position = Vector2.ZERO
+		open_btn.size = Vector2(252, 239)
+		open_btn.flat = true
+		open_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		for st in ["normal", "hover", "pressed", "focus"]:
+			open_btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		open_btn.pressed.connect(_open_folio.bind(friend))
+		tile.add_child(open_btn)
 		var remove := ConcertUI.action(tile, Rect2(207, 10, 34, 34), "×", _remove.bind(friend["nickname"]), "ghost", 17)
 		remove.tooltip_text = "移除乐友"
 		_grid.add_child(tile)
 	_canvas.queue_redraw()
 
-func _draw_card(c: Control, friend: Dictionary) -> void:
+func _draw_card(c: Control, friend: Dictionary, rank_idx: int) -> void:
 	ConcertUI.draw_glass_panel(c, Rect2(Vector2.ZERO, c.size), 8, false, ConcertUI.DETAIL, 0.89)
 	ConcertUI.draw_conductor(c, friend.skin, friend.aura, friend.back, friend.podium, Vector2(126, 141), 112, 67, ConcertUI.ICE, 0.18, 0.0)
 	var nick: String = friend["nickname"]
@@ -131,8 +190,56 @@ func _draw_card(c: Control, friend: Dictionary) -> void:
 	ConcertUI.draw_centered(c, Vector2(126, 179), nick, ConcertUI.font_bold(), 20, ConcertUI.PAPER)
 	ConcertUI.draw_star(c, Vector2(22, 26), 8, int(friend["stars"]) > 0)
 	c.draw_string(ConcertUI.font_score(), Vector2(37, 32), str(friend["stars"]), HORIZONTAL_ALIGNMENT_LEFT, 61, 18, ConcertUI.GOLD)
+	if rank_idx < 3:
+		var rcol: Color = [ConcertUI.GOLD, Color("d4e2ff"), Color("e8a36c")][rank_idx]
+		var rbox := Rect2(146, 14, 48, 24)
+		c.draw_style_box(ConcertUI.make_glass_stylebox(Color(rcol, 0.18), Color(rcol, 0.85), 6, 1, 0), rbox)
+		ConcertUI.draw_centered(c, rbox.get_center(), "#%d" % (rank_idx + 1), ConcertUI.font_score(), 15, rcol)
 	var stats := "完奏 %d 首    /    通过 %d 声部" % [friend["finished"].size(), friend["cleared_parts"]]
 	ConcertUI.draw_centered(c, Vector2(126, 213), stats, ConcertUI.font_regular(), 15, ConcertUI.DETAIL)
+
+func _draw_folio() -> void:
+	if _folio_friend.is_empty():
+		return
+	var c := _folio_canvas
+	var f := _folio_friend
+	ConcertUI.draw_conductor(c, f.skin, f.aura, f.back, f.podium, Vector2(158, 368), 268, 134, ConcertUI.GOLD, 0.35, 0.0)
+	ConcertUI.draw_centered(c, Vector2(158, 434), str(f.get("nickname", "")), ConcertUI.font_bold(), 24, ConcertUI.GOLD)
+	ConcertUI.draw_centered(c, Vector2(158, 466), "主修乐器：%s" % str(GameData.INSTRUMENT_NAMES.get(str(f.get("avatar", "flute")), "长笛")), ConcertUI.font_regular(), 16, ConcertUI.DETAIL)
+	c.draw_line(Vector2(308, 34), Vector2(308, 478), Color(ConcertUI.LINE, 0.45), 1.0, true)
+	c.draw_string(ConcertUI.font_bold(), Vector2(336, 62), "生涯荣誉档案", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, ConcertUI.PAPER)
+	var career_pairs := [
+		["总星数", "★ %d / %d" % [int(f.get("stars", 0)), int(GameData.get_total_stars().max)]],
+		["通过声部", "%d" % int(f.get("cleared_parts", 0))],
+		["大师通关", "%d" % int(f.get("master_clears", 0))],
+		["FC 全连", "%d" % int(f.get("fc_clears", 0))],
+		["AP 全完美", "%d" % int(f.get("ap_clears", 0))],
+		["收藏装扮", "%d" % int(f.get("owned_customs", 0))],
+	]
+	for i in career_pairs.size():
+		var col := i % 3
+		var row := i / 3
+		var r := Rect2(336 + col * 134, 84 + row * 62, 122, 52)
+		c.draw_style_box(ConcertUI.make_glass_stylebox(Color("#12244a"), Color("#6d91cf55"), 8, 1, 0), r)
+		ConcertUI.draw_centered(c, Vector2(r.get_center().x, r.position.y + 18), career_pairs[i][0], ConcertUI.font_regular(), 13, ConcertUI.DETAIL)
+		ConcertUI.draw_centered(c, Vector2(r.get_center().x, r.position.y + 39), career_pairs[i][1], ConcertUI.font_score(), 17, ConcertUI.GOLD if i == 0 else ConcertUI.PAPER)
+	c.draw_string(ConcertUI.font_bold(), Vector2(336, 240), "已完奏曲目（%d）" % (f.get("finished", []) as Array).size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, ConcertUI.GOLD)
+	var fin_list: Array = f.get("finished", [])
+	var fin_txt := "尚未演完任意曲目全部声部" if fin_list.is_empty() else " · ".join(PackedStringArray(fin_list))
+	c.draw_multiline_string(ConcertUI.font_regular(), Vector2(336, 268), fin_txt, HORIZONTAL_ALIGNMENT_LEFT, 396, 15, 2, ConcertUI.PAPER)
+	c.draw_string(ConcertUI.font_bold(), Vector2(336, 332), "舞台定制（全 6 项）", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, ConcertUI.GOLD)
+	var outfits := [
+		"礼服：%s" % str(f.get("skin_name", "")),
+		"背饰：%s" % str(f.get("back_name", "")),
+		"台座：%s" % str(f.get("podium_name", "")),
+		"特效：%s" % str(f.get("hit_fx_name", "")),
+		"皮肤：%s" % str(f.get("theme_name", "")),
+		"光环：%s" % str(f.get("aura_name", "")),
+	]
+	for i in outfits.size():
+		var ox := 336 + (i % 2) * 204
+		var oy := 360 + (i / 2) * 28
+		c.draw_string(ConcertUI.font_regular(), Vector2(ox, oy), outfits[i], HORIZONTAL_ALIGNMENT_LEFT, 196, 15, ConcertUI.ICE)
 
 func _draw_contents() -> void:
 	var c := _canvas
@@ -146,6 +253,9 @@ func _draw_contents() -> void:
 	elif _page_count() > 1:
 		ConcertUI.draw_centered(c, Vector2(424, 655), "%d / %d" % [_page + 1, _page_count()], ConcertUI.font_score(), 24, ConcertUI.GOLD)
 	c.draw_string(ConcertUI.font_bold(), Vector2(875, 143), "邀请乐友", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, ConcertUI.PAPER)
+	var me := GameData._build_account_card(GameData.get_profile())
+	var my_career := "我的生涯：★%d · 大师%d · FC%d · AP%d" % [int(me.stars), int(me.master_clears), int(me.fc_clears), int(me.ap_clears)]
+	c.draw_string(ConcertUI.font_regular(), Vector2(875, 110), my_career, HORIZONTAL_ALIGNMENT_LEFT, 360, 14, ConcertUI.GOLD)
 	c.draw_string(ConcertUI.font_regular(), Vector2(875, 181), "可以添加同一台设备上的其他乐手", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, ConcertUI.DETAIL)
 	ConcertUI.draw_fade(c, Rect2(875, 392, 338, 1), ConcertUI.LINE, Color(ConcertUI.LINE, 0.05))
 	c.draw_string(ConcertUI.font_bold(), Vector2(875, 435), "本机乐手", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, ConcertUI.PAPER)
@@ -158,4 +268,7 @@ func _input(event: InputEvent) -> void:
 		var vp := get_viewport()
 		if vp:
 			vp.set_input_as_handled()
+		if _folio_modal != null and _folio_modal.visible:
+			_close_folio()
+			return
 		back_requested.emit()

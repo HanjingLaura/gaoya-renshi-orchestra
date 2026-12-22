@@ -564,8 +564,12 @@ export const storage = {
         finishedPieces,
         unlockedParts,
         stars: totalStars,
+        masterClears: Object.keys(acc.partMasterCleared || {}).length,
+        fullComboClears: Number(acc.fullComboClears || 0),
+        allPerfectClears: Number(acc.allPerfectClears || 0),
       });
     }
+    list.sort((a, b) => (b.stars - a.stars) || a.nickname.localeCompare(b.nickname, 'zh-CN'));
     return list;
   },
 

@@ -174,9 +174,10 @@
 .stars-pill { color: var(--gold-main); }
 .showcase-title { font-size: 46px; margin: 3px 0 4px; }
 .showcase-sub { font-size: 19px; color: #d9e7ff; }
-.showcase-preview-controls { display: grid; grid-template-columns: auto auto; justify-items: end; align-items: center; gap: 10px; }
-#btn-levels-demo { grid-column: 2; color: #ffdd94; border-color: #ffdb8d99; }
-.preview-toggle-btn { justify-content: center; min-height: 47px; min-width: 144px; }
+.showcase-preview-controls { display: grid; grid-template-columns: auto auto; justify-items: end; align-items: center; gap: 8px 10px; }
+#btn-levels-demo { grid-column: 1; color: #ffdd94; border-color: #ffdb8d99; }
+#btn-levels-random { grid-column: 2; color: #99f8ff; border-color: #55deff88; }
+.preview-toggle-btn { justify-content: center; min-height: 44px; min-width: 122px; padding: 6px 14px; }
 .mini-eq-bars, .stage-eq-bars { display: flex; gap: 3px; height: 28px; visibility: hidden; }
 .mini-eq-bars.active, .stage-eq-bars.active { visibility: visible; }
 .stage-eq-bars { position: absolute; right: calc(100% + 20px); }

@@ -2,7 +2,9 @@ extends Control
 
 signal part_selected(instrument_id: String)
 signal back_requested()
+signal switch_level_requested(level_idx: int)
 
+const TEMPO_PRESETS := [1.0, 1.15, 0.85]
 var _t := 0.0
 var _level: Dictionary
 var _insts: Array
@@ -11,6 +13,10 @@ var _selected: String
 var _canvas: Control
 var _preview: Button
 var _unmute_all: Button
+var _prev_piece: Button
+var _next_piece: Button
+var _tempo_btn: Button
+var _jukebox_btn: Button
 var _play: Button
 var _parts: Array[Button] = []
 var _modes: Array[Button] = []
@@ -38,6 +44,20 @@ func _ready() -> void:
 	_preview = ConcertUI.action(self, Rect2(981, 16, 198, 44), "", _toggle_preview, "secondary", 18)
 	_unmute_all = ConcertUI.action(self, Rect2(842, 16, 128, 44), "恢复全声部", _reset_mixers, "ghost", 16)
 	_unmute_all.visible = false
+	var unlocked_lvls := _unlocked_level_indices()
+	_prev_piece = ConcertUI.action(self, Rect2(458, 18, 38, 40), "‹", _cycle_level.bind(-1), "ghost", 22)
+	_next_piece = ConcertUI.action(self, Rect2(784, 18, 38, 40), "›", _cycle_level.bind(1), "ghost", 22)
+	_prev_piece.visible = unlocked_lvls.size() >= 2
+	_next_piece.visible = unlocked_lvls.size() >= 2
+	_prev_piece.tooltip_text = "上一首已解锁曲目"
+	_next_piece.tooltip_text = "下一首已解锁曲目"
+	_tempo_btn = ConcertUI.action(self, Rect2(981, 86, 108, 34), "", _cycle_tempo, "ghost", 15)
+	_jukebox_btn = ConcertUI.action(self, Rect2(1098, 86, 128, 34), "", _toggle_jukebox, "ghost", 15)
+	_tempo_btn.visible = not _cleared.is_empty()
+	_jukebox_btn.visible = not _cleared.is_empty()
+	_sync_tempo_and_jukebox()
+	if not AudioSynth.ensemble_cycle_finished.is_connected(_on_ensemble_cycle_finished):
+		AudioSynth.ensemble_cycle_finished.connect(_on_ensemble_cycle_finished)
 	for i in MODES.size():
 		var mbtn := ConcertUI.action(self, Rect2(466 + i * 104, 636, 98, 42), MODE_LABELS[i], _choose_mode.bind(i), "ghost", 15)
 		_modes.append(mbtn)
@@ -108,7 +128,66 @@ func _sync_mixers() -> void:
 		ConcertUI.style_glass_button(solo, 15, "primary" if active == [inst] and _cleared.size() > 1 else "ghost")
 
 func _exit_tree() -> void:
+	if AudioSynth.ensemble_cycle_finished.is_connected(_on_ensemble_cycle_finished):
+		AudioSynth.ensemble_cycle_finished.disconnect(_on_ensemble_cycle_finished)
+	AudioSynth.set_ensemble_tempo_scale(1.0)
 	AudioSynth.clear_ensemble_mute_state()
+
+func _unlocked_level_indices() -> Array[int]:
+	var out: Array[int] = []
+	for i in GameData.LEVELS.size():
+		if GameData.is_level_unlocked(i):
+			out.append(i)
+	return out
+
+func _cycle_level(step: int) -> void:
+	var pool := _unlocked_level_indices()
+	if pool.size() < 2:
+		return
+	var pos := pool.find(GameData.selected_level_index)
+	var next_idx: int = pool[posmod(pos + step, pool.size())]
+	AudioSynth.stop_ensemble_preview()
+	AudioSynth.play_ui_chime(true)
+	switch_level_requested.emit(next_idx)
+
+func _cycle_tempo() -> void:
+	var cur := AudioSynth.get_ensemble_tempo_scale()
+	var idx := 0
+	for i in TEMPO_PRESETS.size():
+		if absf(cur - float(TEMPO_PRESETS[i])) < 0.02:
+			idx = i
+			break
+	var next_scale := float(TEMPO_PRESETS[(idx + 1) % TEMPO_PRESETS.size()])
+	AudioSynth.set_ensemble_tempo_scale(next_scale)
+	AudioSynth.play_ui_chime(true)
+	_sync_tempo_and_jukebox()
+
+func _toggle_jukebox() -> void:
+	GameData.stage_jukebox = not GameData.stage_jukebox
+	AudioSynth.play_ui_chime(GameData.stage_jukebox)
+	_sync_tempo_and_jukebox()
+
+func _sync_tempo_and_jukebox() -> void:
+	if _tempo_btn != null:
+		var s := AudioSynth.get_ensemble_tempo_scale()
+		_tempo_btn.text = "变速 %.2f×" % s if absf(s - 1.0) > 0.02 and absf(s - 1.15) < 0.02 else ("变速 %.2f×" % s if absf(s - 0.85) < 0.02 else "变速 1.0×")
+		ConcertUI.style_glass_button(_tempo_btn, 15, "primary" if absf(s - 1.0) > 0.02 else "ghost")
+	if _jukebox_btn != null:
+		_jukebox_btn.text = "连播：开" if GameData.stage_jukebox else "连播：关"
+		ConcertUI.style_glass_button(_jukebox_btn, 15, "primary" if GameData.stage_jukebox else "ghost")
+
+func _on_ensemble_cycle_finished() -> void:
+	if not GameData.stage_jukebox:
+		return
+	var playable: Array[int] = []
+	for i in GameData.LEVELS.size():
+		if not GameData.get_cleared_parts(str(GameData.LEVELS[i]["id"])).is_empty():
+			playable.append(i)
+	if playable.size() < 2:
+		return
+	var pos := playable.find(GameData.selected_level_index)
+	var next_idx: int = playable[posmod(pos + 1, playable.size())]
+	switch_level_requested.emit(next_idx)
 
 func _leave() -> void:
 	AudioSynth.stop_ensemble_preview()
@@ -245,7 +324,17 @@ func _draw_contents() -> void:
 	var beat := AudioSynth.get_beat_pulse() if AudioSynth.is_ensemble_playing() else 0.0
 	var skin := ConcertUI.skin_tex(GameData.get_equipped_skin().id)
 	var size_px := Vector2(skin.get_size().aspect(), 1) * 78
-	c.draw_texture_rect(skin, Rect2(Vector2(85, 646 - 4 * beat) - size_px * 0.5, size_px), false)
+	var cond_pos := Vector2(85, 646 - 4 * beat)
+	var sway_ang := sin(_t * 4.6) * 0.055 if AudioSynth.is_ensemble_playing() else 0.0
+	c.draw_set_transform(cond_pos, sway_ang, Vector2.ONE)
+	c.draw_texture_rect(skin, Rect2(-size_px * 0.5, size_px), false)
+	if AudioSynth.is_ensemble_playing():
+		var baton_ang := -0.65 + sin(_t * 5.2) * 0.42 - beat * 0.35
+		var hilt := Vector2(20, -6)
+		var tip := hilt + Vector2.from_angle(baton_ang) * 32.0
+		c.draw_line(hilt, tip, ConcertUI.GOLD, 2.2, true)
+		ConcertUI.draw_twinkle(c, tip, 5.5 + beat * 4.5, ConcertUI.PAPER)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	ConcertUI.draw_centered(c, Vector2(85, 699), "首席指挥", ConcertUI.font_bold(), 15, ConcertUI.GOLD)
 	if _hint.is_empty():
 		var label := "已通过   %d / %d   声部" % [_cleared.size(), _insts.size()]

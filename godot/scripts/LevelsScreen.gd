@@ -18,6 +18,9 @@ var _filters: Array[Button] = []
 const MODES := ["normal", "practice", "master"]
 const MODE_HINTS := ["按原速演奏，通关可解锁新声部", "0.75× 慢速练习 · +10 金币 · 不解锁声部", "1.15× 流速 · 严格判定 · 1.5× 金币"]
 var _modes: Array[Button] = []
+var _mod_mirror_btn: Button
+var _mod_hidden_btn: Button
+var _random_btn: Button
 var _part_row: HBoxContainer
 var _play: Button
 var _stage: Button
@@ -195,6 +198,13 @@ func _build_actions() -> void:
 		demo.draw_colored_polygon(PackedVector2Array([Vector2(26, 16), Vector2(37, 23), Vector2(26, 30)]), ConcertUI.ICE)
 	)
 	_preview = ConcertUI.action(self, Rect2(1078, 102, 150, 46), "试听", _toggle_preview, "secondary", 17)
+	_mod_mirror_btn = ConcertUI.action(self, Rect2(578, 194, 78, 32), "镜像", _toggle_mirror, "ghost", 15)
+	_mod_mirror_btn.tooltip_text = "镜像轨道：左右翻转 4 条轨道"
+	_mod_hidden_btn = ConcertUI.action(self, Rect2(664, 194, 78, 32), "渐隐", _toggle_hidden, "ghost", 15)
+	_mod_hidden_btn.tooltip_text = "渐隐挑战：音符临近判定线时渐隐"
+	_random_btn = ConcertUI.action(self, Rect2(1118, 194, 110, 32), "随机安可", _pick_random_encore, "secondary", 15)
+	_random_btn.tooltip_text = "随机选择一首已解锁曲目与声部 (X)"
+	_sync_modifiers()
 	_part_row = HBoxContainer.new()
 	_part_row.position = Vector2(568.0, 482.0)
 	_part_row.size = Vector2(666.0, 48.0)
@@ -224,6 +234,55 @@ func _choose_mode(index: int) -> void:
 	for i in _modes.size():
 		ConcertUI.style_glass_button(_modes[i], 17, "primary" if index == i else "ghost")
 	_focus.queue_redraw()
+
+func _toggle_mirror() -> void:
+	GameData.mod_mirror = not GameData.mod_mirror
+	AudioSynth.play_ui_chime(GameData.mod_mirror)
+	_sync_modifiers()
+
+func _toggle_hidden() -> void:
+	GameData.mod_hidden = not GameData.mod_hidden
+	AudioSynth.play_ui_chime(GameData.mod_hidden)
+	_sync_modifiers()
+
+func _sync_modifiers() -> void:
+	if _mod_mirror_btn != null:
+		ConcertUI.style_glass_button(_mod_mirror_btn, 15, "primary" if GameData.mod_mirror else "ghost")
+	if _mod_hidden_btn != null:
+		ConcertUI.style_glass_button(_mod_hidden_btn, 15, "primary" if GameData.mod_hidden else "ghost")
+
+func _pick_random_encore() -> void:
+	var pool: Array[Dictionary] = []
+	for i in GameData.LEVELS.size():
+		if not GameData.is_level_unlocked(i):
+			continue
+		var lvl := GameData.get_level(i)
+		var lid := str(lvl["id"])
+		for inst_raw in lvl["instruments"]:
+			var inst := str(inst_raw)
+			if GameData.is_part_unlocked(lid, inst):
+				pool.append({"idx": i, "inst": inst})
+	if pool.is_empty():
+		return
+	var candidates: Array[Dictionary] = pool
+	if pool.size() > 1:
+		var filtered: Array[Dictionary] = []
+		for item in pool:
+			if int(item["idx"]) != _selected_idx or str(item["inst"]) != _selected_inst:
+				filtered.append(item)
+		if not filtered.is_empty():
+			candidates = filtered
+	var pick: Dictionary = candidates[randi() % candidates.size()]
+	var target_idx := int(pick["idx"])
+	var target_inst := str(pick["inst"])
+	var target_diff := int(GameData.get_level(target_idx)["difficulty"])
+	AudioSynth.play_ui_chime(true)
+	_selected_idx = target_idx
+	_selected_inst = target_inst
+	if _diff_filter != 0 and _diff_filter != target_diff:
+		_filter(0)
+	else:
+		_select(target_idx)
 
 func _open_stage() -> void:
 	if _stage.disabled:
@@ -317,7 +376,7 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
-	if event.keycode not in [KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_V]:
+	if event.keycode not in [KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_V, KEY_X]:
 		return
 	var vp := get_viewport()
 	if vp:
@@ -339,6 +398,8 @@ func _input(event: InputEvent) -> void:
 			_toggle_preview()
 		KEY_V:
 			_demo_selected()
+		KEY_X:
+			_pick_random_encore()
 		KEY_ENTER, KEY_KP_ENTER:
 			_play_selected()
 
