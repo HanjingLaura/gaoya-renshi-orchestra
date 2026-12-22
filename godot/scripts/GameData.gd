@@ -208,6 +208,54 @@ const LEVELS := [
 		"theme_bg": Color("#38240b"),
 		"instruments": ["violin", "flute", "saxophone", "marimba", "piano"],
 	},
+	{
+		"id": "fate",
+		"index": 17,
+		"name": "命运交响曲",
+		"composer": "贝多芬 · 第五交响曲",
+		"bpm": 112.0,
+		"difficulty": 2,
+		"difficulty_label": "进阶",
+		"theme_primary": Color("#ffbf5e"),
+		"theme_bg": Color("#1d1530"),
+		"instruments": ["violin", "cello", "french_horn", "trombone"],
+	},
+	{
+		"id": "cancan",
+		"index": 18,
+		"name": "康康舞曲",
+		"composer": "奥芬巴赫",
+		"bpm": 134.0,
+		"difficulty": 2,
+		"difficulty_label": "进阶",
+		"theme_primary": Color("#ff7e9d"),
+		"theme_bg": Color("#361224"),
+		"instruments": ["flute", "trumpet", "violin", "drum_kit"],
+	},
+	{
+		"id": "butterfly",
+		"index": 19,
+		"name": "梁祝",
+		"composer": "何占豪 / 陈钢 · 国风协奏",
+		"bpm": 88.0,
+		"difficulty": 2,
+		"difficulty_label": "进阶",
+		"theme_primary": Color("#7be8d0"),
+		"theme_bg": Color("#0f2735"),
+		"instruments": ["violin", "erhu", "guzheng", "flute"],
+	},
+	{
+		"id": "hungarian",
+		"index": 20,
+		"name": "匈牙利舞曲第五号",
+		"composer": "勃拉姆斯",
+		"bpm": 126.0,
+		"difficulty": 3,
+		"difficulty_label": "大师",
+		"theme_primary": Color("#ff9c4d"),
+		"theme_bg": Color("#331412"),
+		"instruments": ["violin", "clarinet", "piano", "cello", "snare_drum"],
+	},
 ]
 
 const INSTRUMENT_NAMES := {
@@ -404,6 +452,44 @@ const TASK_DEFS := [
 	},
 ]
 
+const SHARE_PREFIX := "GAOYA3:"
+
+const CONCERT_TOURS := [
+	{
+		"id": "tour_vienna",
+		"name": "维也纳经典序曲巡演",
+		"subtitle": "从童谣启程，直抵命运穹顶",
+		"difficulty": 1,
+		"difficulty_label": "入门",
+		"reward": 120,
+		"badge": "金厅序曲徽章",
+		"accent": Color("#ffda87"),
+		"pieces": ["twinkle", "ode_to_joy", "fate"],
+	},
+	{
+		"id": "tour_guofeng",
+		"name": "东方国风雅韵巡演",
+		"subtitle": "水墨月夜，筝箫二胡共鸣",
+		"difficulty": 2,
+		"difficulty_label": "进阶",
+		"reward": 180,
+		"badge": "青花国韵徽章",
+		"accent": Color("#7be8d0"),
+		"pieces": ["clouds", "jasmine_flower", "butterfly"],
+	},
+	{
+		"id": "tour_virtuoso",
+		"name": "殿堂大师炫技巡演",
+		"subtitle": "三首疾风名篇，加冕首席荣誉",
+		"difficulty": 3,
+		"difficulty_label": "大师",
+		"reward": 260,
+		"badge": "黄金首席徽章",
+		"accent": Color("#ff9c4d"),
+		"pieces": ["turkish_march", "ambush", "hungarian"],
+	},
+]
+
 var accounts: Dictionary = {}
 var current_user: String = ""
 
@@ -466,7 +552,10 @@ func _make_default_profile(nickname: String, password: String, avatar: String) -
 			"full_combo_clears": 0,
 			"all_perfect_clears": 0,
 			"accent_hits_total": 0,
+			"duet_clears": 0,
 		},
+		"tour_records": {},
+		"remote_friends": [],
 		"friends": [], # Array of real local account nicknames ONLY (no mocks!)
 	}
 
@@ -544,9 +633,20 @@ func load_save() -> void:
 		)
 		stats_dict["customizations_equipped_count"] = migrated_custom
 		stats_dict.erase("costumes_equipped_count")
-		for sk in ["full_combo_clears", "all_perfect_clears", "accent_hits_total"]:
+		for sk in ["full_combo_clears", "all_perfect_clears", "accent_hits_total", "duet_clears"]:
 			stats_dict[sk] = int(stats_dict.get(sk, 0))
 		prof["stats"] = stats_dict
+		if typeof(prof.get("tour_records", {})) != TYPE_DICTIONARY:
+			prof["tour_records"] = {}
+		var clean_remote: Array = []
+		var raw_remote = prof.get("remote_friends", [])
+		if typeof(raw_remote) == TYPE_ARRAY:
+			for entry in raw_remote:
+				if entry is Dictionary:
+					var sanitized := _sanitize_remote_card(entry)
+					if not sanitized.is_empty():
+						clean_remote.append(sanitized)
+		prof["remote_friends"] = clean_remote
 		if typeof(prof.get("part_best_accuracy", {})) != TYPE_DICTIONARY:
 			prof["part_best_accuracy"] = {}
 		var raw_friends = prof.get("friends", [])
@@ -670,7 +770,7 @@ func get_level_by_id(level_id: String) -> Dictionary:
 	return LEVELS[0]
 
 func is_level_unlocked(idx: int) -> bool:
-	if idx == 0 or idx == 11:
+	if idx == 0 or idx == 11 or idx == 16:
 		return true
 	var prev_lvl: Dictionary = LEVELS[idx - 1]
 	var prof := get_profile()
@@ -1013,7 +1113,7 @@ func record_play_result(level_idx: int, inst: String, score: int, accuracy: floa
 		up[lid] = arr
 
 		# Unlock next piece's first instrument once this piece has at least 1 star
-		if level_idx != 10 and level_idx + 1 < LEVELS.size():
+		if level_idx != 10 and level_idx != 15 and level_idx + 1 < LEVELS.size():
 			var next_lvl: Dictionary = LEVELS[level_idx + 1]
 			var next_lid: String = next_lvl["id"]
 			if not up.has(next_lid) or (up[next_lid] as Array).is_empty():
@@ -1108,13 +1208,27 @@ func claim_task(task_id: String) -> bool:
 # Live friend card resolution from REAL registered local accounts ONLY (NO fake guests!).
 func get_friend_cards() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
+	var seen := {}
 	var prof := get_profile()
 	var friend_nicks: Array = prof.get("friends", [])
 	for entry in friend_nicks:
 		var nick := str(entry)
 		if not accounts.has(nick):
 			continue
-		result.append(_build_account_card(accounts[nick]))
+		var card := _build_account_card(accounts[nick])
+		card["imported"] = false
+		result.append(card)
+		seen[nick] = true
+	var remotes: Array = prof.get("remote_friends", [])
+	for entry in remotes:
+		if not (entry is Dictionary):
+			continue
+		var card := _format_remote_card(entry)
+		var rnick := str(card.get("nickname", ""))
+		if rnick.is_empty() or seen.has(rnick):
+			continue
+		result.append(card)
+		seen[rnick] = true
 	return result
 
 func _build_account_card(acc: Dictionary) -> Dictionary:
@@ -1170,6 +1284,14 @@ func remove_friend(nick: String) -> bool:
 		if is_logged_in():
 			save_data()
 		return true
+	var remotes: Array = prof.get("remote_friends", [])
+	for i in range(remotes.size() - 1, -1, -1):
+		if remotes[i] is Dictionary and str(remotes[i].get("nickname", "")) == nick:
+			remotes.remove_at(i)
+			prof["remote_friends"] = remotes
+			if is_logged_in():
+				save_data()
+			return true
 	return false
 
 func add_friend_by_nickname(nick_raw: String) -> Dictionary:
@@ -1201,6 +1323,367 @@ func get_player_finished_pieces() -> Array:
 			fin.append(lvl["name"])
 	return fin
 
+func get_tour_by_id(tour_id: String) -> Dictionary:
+	for t in CONCERT_TOURS:
+		if str(t["id"]) == tour_id:
+			return t
+	return CONCERT_TOURS[0]
+
+func get_tour_record(tour_id: String) -> Dictionary:
+	var prof := get_profile()
+	var recs: Dictionary = prof.get("tour_records", {})
+	var raw = recs.get(tour_id, {})
+	if raw is Dictionary:
+		return raw
+	return {}
+
+func record_tour_result(tour_id: String, total_score: int, avg_acc: float, max_combo: int, passed: bool) -> Dictionary:
+	var tour := get_tour_by_id(tour_id)
+	var prof := get_profile()
+	var recs: Dictionary = prof.get("tour_records", {})
+	var prev: Dictionary = recs.get(tour_id, {}) if recs.get(tour_id, {}) is Dictionary else {}
+	var first_clear: bool = passed and not bool(prev.get("cleared", false))
+	var stars := 3 if avg_acc >= 90.0 else (2 if avg_acc >= 75.0 else (1 if passed else 0))
+	var coins_earned := 0
+	if first_clear:
+		coins_earned = int(tour["reward"])
+	elif passed:
+		coins_earned = maxi(40, int(tour["reward"]) / 3)
+	else:
+		coins_earned = 15
+	prof["coins"] = int(prof.get("coins", 0)) + coins_earned
+	recs[tour_id] = {
+		"cleared": bool(prev.get("cleared", false)) or passed,
+		"best_score": maxi(int(prev.get("best_score", 0)), total_score),
+		"best_acc": maxi(int(prev.get("best_acc", 0)), roundi(avg_acc)),
+		"best_combo": maxi(int(prev.get("best_combo", 0)), max_combo),
+		"stars": maxi(int(prev.get("stars", 0)), stars),
+	}
+	prof["tour_records"] = recs
+	if is_logged_in():
+		save_data()
+	return {
+		"tour_id": tour_id,
+		"tour_name": str(tour["name"]),
+		"badge": str(tour["badge"]),
+		"passed": passed,
+		"first_clear": first_clear,
+		"stars": stars,
+		"total_score": total_score,
+		"avg_acc": roundi(avg_acc),
+		"max_combo": max_combo,
+		"coins_earned": coins_earned,
+	}
+
+func record_duet_result(level_idx: int, p1_inst: String, p2_inst: String, team_score: int, team_acc: float, team_max_combo: int, p1_stats: Dictionary, p2_stats: Dictionary) -> Dictionary:
+	var lvl := get_level(level_idx)
+	var lid: String = str(lvl["id"])
+	var stars := 3 if team_acc >= 90.0 else (2 if team_acc >= 75.0 else (1 if team_acc >= 60.0 else 0))
+	var passed := stars >= 1
+	var coins_earned := (30 + stars * 20) if passed else 10
+	var prof := get_profile()
+	prof["coins"] = int(prof.get("coins", 0)) + coins_earned
+	var stats: Dictionary = prof.get("stats", {})
+	if passed:
+		stats["duet_clears"] = int(stats.get("duet_clears", 0)) + 1
+		var ps: Dictionary = prof.get("part_stars", {})
+		var up: Dictionary = prof.get("unlocked_parts", {})
+		var bs: Dictionary = prof.get("part_best_score", {})
+		var ba: Dictionary = prof.get("part_best_accuracy", {})
+		var unlocked_arr: Array = up.get(lid, [lvl["instruments"][0]])
+		for entry in [[p1_inst, p1_stats], [p2_inst, p2_stats]]:
+			var inst_id: String = str(entry[0])
+			var pstat: Dictionary = entry[1]
+			var key := "%s:%s" % [lid, inst_id]
+			ps[key] = maxi(int(ps.get(key, 0)), stars)
+			bs[key] = maxi(int(bs.get(key, 0)), int(pstat.get("score", 0)))
+			ba[key] = maxi(int(ba.get(key, 0)), roundi(float(pstat.get("accuracy", 0.0))))
+			if not (inst_id in unlocked_arr):
+				unlocked_arr.append(inst_id)
+		up[lid] = unlocked_arr
+		prof["unlocked_parts"] = up
+		prof["part_stars"] = ps
+		prof["part_best_score"] = bs
+		prof["part_best_accuracy"] = ba
+		if level_idx != 10 and level_idx != 15 and level_idx + 1 < LEVELS.size():
+			var next_lvl: Dictionary = LEVELS[level_idx + 1]
+			var next_lid := str(next_lvl["id"])
+			if not up.has(next_lid) or (up[next_lid] as Array).is_empty():
+				up[next_lid] = [next_lvl["instruments"][0]]
+	prof["stats"] = stats
+	if is_logged_in():
+		save_data()
+	return {
+		"level_idx": level_idx,
+		"level_id": lid,
+		"level_name": str(lvl["name"]),
+		"p1_inst": p1_inst,
+		"p2_inst": p2_inst,
+		"team_score": team_score,
+		"team_acc": roundi(team_acc),
+		"team_max_combo": team_max_combo,
+		"stars": stars,
+		"passed": passed,
+		"coins_earned": coins_earned,
+	}
+
+static func _clean_share_text(raw: String, max_len: int) -> String:
+	var out := ""
+	for i in raw.length():
+		var ch := raw.substr(i, 1)
+		var code := ch.unicode_at(0)
+		if code >= 32 and code != 127:
+			out += ch
+	out = out.strip_edges()
+	return out.left(max_len)
+
+static func _b64url_encode(raw_bytes: PackedByteArray) -> String:
+	var s := Marshalls.raw_to_base64(raw_bytes)
+	s = s.replace("+", "-").replace("/", "_")
+	while s.ends_with("="):
+		s = s.left(s.length() - 1)
+	return s
+
+static func _b64url_decode(encoded: String) -> PackedByteArray:
+	var s := encoded.strip_edges().replace("-", "+").replace("_", "/")
+	var rem := s.length() % 4
+	if rem == 1:
+		return PackedByteArray()
+	if rem > 0:
+		s += "=".repeat(4 - rem)
+	return Marshalls.base64_to_raw(s)
+
+static func encode_rle_hit_mask(mask: String) -> String:
+	if mask.is_empty():
+		return ""
+	var out := ""
+	var prev := mask[0]
+	var run := 1
+	for i in range(1, mask.length()):
+		var ch := mask[i]
+		if ch == prev:
+			run += 1
+		else:
+			out += "%d%s" % [run, prev]
+			prev = ch
+			run = 1
+	out += "%d%s" % [run, prev]
+	return out
+
+static func decode_rle_hit_mask(rle: String, max_len: int = 1024) -> String:
+	var out := ""
+	var num_buf := ""
+	for i in rle.length():
+		var ch := rle.substr(i, 1)
+		if ch >= "0" and ch <= "9":
+			num_buf += ch
+		elif ch in ["P", "G", "O", "M"]:
+			var count := int(num_buf) if not num_buf.is_empty() else 1
+			num_buf = ""
+			count = clampi(count, 1, max_len - out.length())
+			if count > 0:
+				out += ch.repeat(count)
+			if out.length() >= max_len:
+				break
+	return out
+
+func _catalog_has_id(catalog: Array, item_id: String) -> bool:
+	for item in catalog:
+		if str(item["id"]) == item_id:
+			return true
+	return false
+
+func _sanitize_remote_card(src: Dictionary) -> Dictionary:
+	var nick := _clean_share_text(str(src.get("nickname", src.get("n", ""))), 14)
+	if nick.is_empty():
+		return {}
+	var av := str(src.get("avatar", src.get("av", "flute"))).replace("-", "_")
+	if not (av in AVATAR_CHOICES):
+		av = "flute"
+	var sk := str(src.get("skin", src.get("sk", "skin_classic")))
+	if not _catalog_has_id(CONDUCTOR_SKINS, sk):
+		sk = "skin_classic"
+	var bk := str(src.get("back", src.get("bk", "back_none")))
+	if not _catalog_has_id(BACK_ORNAMENTS, bk):
+		bk = "back_none"
+	var pd := str(src.get("podium", src.get("pd", "podium_star")))
+	if not _catalog_has_id(STAGE_PODIUMS, pd):
+		pd = "podium_star"
+	var fx := str(src.get("hit_fx", src.get("fx", "fx_prism")))
+	if not _catalog_has_id(HIT_FX, fx):
+		fx = "fx_prism"
+	var th := str(src.get("theme", src.get("th", "theme_classic")))
+	if not _catalog_has_id(THEMES, th):
+		th = "theme_classic"
+	var au := str(src.get("aura", src.get("au", "aura_none")))
+	if not _catalog_has_id(AURAS, au):
+		au = "aura_none"
+	var fin_clean: Array[String] = []
+	var raw_fin = src.get("finished", src.get("fin", []))
+	if typeof(raw_fin) == TYPE_ARRAY:
+		for x in raw_fin:
+			var t := _clean_share_text(str(x), 24)
+			if not t.is_empty() and not (t in fin_clean):
+				fin_clean.append(t)
+			if fin_clean.size() >= LEVELS.size():
+				break
+	return {
+		"nickname": nick,
+		"avatar": av,
+		"skin": sk,
+		"back": bk,
+		"podium": pd,
+		"hit_fx": fx,
+		"theme": th,
+		"aura": au,
+		"stars": clampi(int(src.get("stars", src.get("st", 0))), 0, 999),
+		"cleared_parts": clampi(int(src.get("cleared_parts", src.get("cp", 0))), 0, 200),
+		"master_clears": clampi(int(src.get("master_clears", src.get("mc", 0))), 0, 200),
+		"fc_clears": clampi(int(src.get("fc_clears", src.get("fc", 0))), 0, 999),
+		"ap_clears": clampi(int(src.get("ap_clears", src.get("ap", 0))), 0, 999),
+		"owned_customs": clampi(int(src.get("owned_customs", src.get("oc", 0))), 0, 200),
+		"finished": fin_clean,
+		"imported": true,
+	}
+
+func _format_remote_card(entry: Dictionary) -> Dictionary:
+	var c := _sanitize_remote_card(entry)
+	if c.is_empty():
+		return {}
+	c["skin_name"] = str(_catalog_item(CONDUCTOR_SKINS, str(c["skin"])).get("name", ""))
+	c["back_name"] = str(_catalog_item(BACK_ORNAMENTS, str(c["back"])).get("name", ""))
+	c["podium_name"] = str(_catalog_item(STAGE_PODIUMS, str(c["podium"])).get("name", ""))
+	c["hit_fx_name"] = str(get_hit_fx_by_id(str(c["hit_fx"])).get("name", ""))
+	c["theme_name"] = str(get_theme_by_id(str(c["theme"])).get("name", ""))
+	c["aura_name"] = str(get_aura_by_id(str(c["aura"])).get("name", ""))
+	return c
+
+func build_friend_card_code() -> String:
+	var c := _build_account_card(get_profile())
+	var payload := {
+		"v": 3, "t": "card",
+		"n": str(c["nickname"]),
+		"av": str(c["avatar"]),
+		"sk": str(c["skin"]),
+		"bk": str(c["back"]),
+		"pd": str(c["podium"]),
+		"fx": str(c["hit_fx"]),
+		"th": str(c["theme"]),
+		"au": str(c["aura"]),
+		"st": int(c["stars"]),
+		"cp": int(c["cleared_parts"]),
+		"mc": int(c["master_clears"]),
+		"fc": int(c["fc_clears"]),
+		"ap": int(c["ap_clears"]),
+		"oc": int(c["owned_customs"]),
+		"fin": c["finished"],
+	}
+	return SHARE_PREFIX + _b64url_encode(JSON.stringify(payload).to_utf8_buffer())
+
+func build_relay_code(res: Dictionary, hit_mask_str: String = "") -> String:
+	var prof := get_profile()
+	var pid := str(res.get("level_id", "twinkle"))
+	var inst := str(res.get("instrument", "flute")).replace("-", "_")
+	var mask := hit_mask_str
+	if mask.is_empty():
+		var ts: Array = res.get("timings", [])
+		for ev in ts:
+			var g := str(ev.get("grade", "miss"))
+			mask += "P" if g == "perfect" else ("G" if g == "good" else ("O" if g == "offset" else "M"))
+	var acc := clampi(roundi(float(res.get("accuracy", 0.0))), 0, 100)
+	var grade_txt := "SSS" if bool(res.get("all_perfect", false)) else ("SS" if acc >= 95 else ("S" if acc >= 90 else ("A" if acc >= 80 else ("B" if acc >= 75 else "C"))))
+	var payload := {
+		"v": 3, "t": "relay",
+		"n": str(prof.get("nickname", "乐手")),
+		"av": str(prof.get("avatar", "flute")),
+		"sk": str(prof.get("equipped_skin", "skin_classic")),
+		"bk": str(prof.get("equipped_back", "back_none")),
+		"pd": str(prof.get("equipped_podium", "podium_star")),
+		"fx": str(prof.get("equipped_hit_fx", "fx_prism")),
+		"th": str(prof.get("equipped_theme", "theme_classic")),
+		"au": str(prof.get("equipped_aura", "aura_none")),
+		"pid": pid,
+		"inst": inst,
+		"acc": acc,
+		"sc": clampi(int(res.get("score", 0)), 0, 9999999),
+		"stars": clampi(int(res.get("stars", 0)), 0, 3),
+		"g": grade_txt,
+		"hm": encode_rle_hit_mask(mask),
+	}
+	return SHARE_PREFIX + _b64url_encode(JSON.stringify(payload).to_utf8_buffer())
+
+func decode_share_code(raw: String) -> Dictionary:
+	var txt := raw.strip_edges().replace("\n", "").replace("\r", "").replace(" ", "")
+	if not txt.begins_with(SHARE_PREFIX):
+		return {"ok": false, "msg": "分享码格式不正确（应以 GAOYA3: 开头）"}
+	var bytes := _b64url_decode(txt.substr(SHARE_PREFIX.length()))
+	if bytes.is_empty():
+		return {"ok": false, "msg": "分享码内容损坏，无法解码"}
+	var parser := JSON.new()
+	if parser.parse(bytes.get_string_from_utf8()) != OK or not (parser.data is Dictionary):
+		return {"ok": false, "msg": "分享码数据结构无效"}
+	var d: Dictionary = parser.data
+	if int(d.get("v", 0)) != 3:
+		return {"ok": false, "msg": "不支持的分享码版本"}
+	var typ := str(d.get("t", ""))
+	var card := _sanitize_remote_card(d)
+	if card.is_empty():
+		return {"ok": false, "msg": "分享码缺少有效乐手昵称"}
+	if typ == "card":
+		return {"ok": true, "type": "card", "card": card}
+	if typ == "relay":
+		var pid := str(d.get("pid", ""))
+		var inst := str(d.get("inst", "")).replace("-", "_")
+		var valid_lvl := false
+		for lvl in LEVELS:
+			if str(lvl["id"]) == pid and (inst in lvl["instruments"]):
+				valid_lvl = true
+				break
+		if not valid_lvl:
+			return {"ok": false, "msg": "合奏接力码中的曲目或声部不存在"}
+		var rle := str(d.get("hm", ""))
+		var decoded_mask := decode_rle_hit_mask(rle, 1024)
+		var relay := {
+			"nickname": str(card["nickname"]),
+			"avatar": str(card["avatar"]),
+			"skin": str(card["skin"]),
+			"back": str(card["back"]),
+			"podium": str(card["podium"]),
+			"aura": str(card["aura"]),
+			"pid": pid,
+			"inst": inst,
+			"acc": clampi(int(d.get("acc", 0)), 0, 100),
+			"sc": clampi(int(d.get("sc", 0)), 0, 9999999),
+			"stars": clampi(int(d.get("stars", 0)), 0, 3),
+			"grade": _clean_share_text(str(d.get("g", "A")), 4),
+			"hm": rle,
+			"mask": decoded_mask,
+		}
+		return {"ok": true, "type": "relay", "card": card, "relay": relay}
+	return {"ok": false, "msg": "未知的分享码类型"}
+
+func import_remote_friend(card: Dictionary) -> Dictionary:
+	var clean := _sanitize_remote_card(card)
+	if clean.is_empty():
+		return {"ok": false, "msg": "乐友名片信息无效"}
+	var prof := get_profile()
+	var nick := str(clean["nickname"])
+	if nick == str(prof.get("nickname", "")):
+		return {"ok": false, "msg": "这是你自己的名片码"}
+	var remotes: Array = prof.get("remote_friends", [])
+	var updated := false
+	for i in remotes.size():
+		if remotes[i] is Dictionary and str(remotes[i].get("nickname", "")) == nick:
+			remotes[i] = clean
+			updated = true
+			break
+	if not updated:
+		remotes.append(clean)
+	prof["remote_friends"] = remotes
+	if is_logged_in():
+		save_data()
+	return {"ok": true, "msg": ("已更新跨设备乐友「%s」" if updated else "已添加跨设备乐友「%s」") % nick, "friend": _format_remote_card(clean)}
+
 # Build rich, authentic, recognizable public-domain multi-instrument scores for ALL 11 pieces!
 # Every part of a piece shares the exact same tempo, key, start beat (2.0), and total length!
 # Each note: {"beat": float, "midi": int, "dur": float, "lane": int}
@@ -1224,6 +1707,22 @@ func _build_piece_scores() -> void:
 	piece_scores["carmen"] = _build_carmen()
 	piece_scores["ambush"] = _build_ambush()
 	piece_scores["bumblebee"] = _build_bumblebee()
+	piece_scores["fate"] = _build_fate()
+	piece_scores["cancan"] = _build_cancan()
+	piece_scores["butterfly"] = _build_butterfly()
+	piece_scores["hungarian"] = _build_hungarian()
+
+func _nt(beat: float, midi: int, dur: float, lane: int, trill_hits: int = 3) -> Dictionary:
+	var note := _n(beat, midi, dur, lane)
+	note["special"] = "trill"
+	note["trill_hits"] = maxi(2, trill_hits)
+	return note
+
+func _ng(beat: float, midi: int, dur: float, lane: int, gliss_to: int) -> Dictionary:
+	var note := _n(beat, midi, dur, lane)
+	note["special"] = "gliss"
+	note["gliss_to"] = clampi(gliss_to, 0, 3)
+	return note
 
 func _na(beat: float, midi: int, dur: float, lane: int) -> Dictionary:
 	var note := _n(beat, midi, dur, lane)
@@ -2017,6 +2516,253 @@ func _build_bumblebee() -> Dictionary:
 			_na(26, 57, 1, 0), _n(27, 64, 1, 0), _n(28, 57, 1, 0), _n(29, 64, 1, 0),
 			_na(30, 57, 1, 0), _n(30, 69, 1, 2), _n(31, 64, 1, 0), _n(32, 57, 1, 0),
 			_n(33, 64, 1, 0),
+		],
+	}
+
+# 17. 命运交响曲 (Beethoven Symphony No. 5, C minor -> C major, end_beat = 36.0)
+func _build_fate() -> Dictionary:
+	return {
+		"violin": [
+			_na(2, 67, 0.5, 2), _n(2.5, 67, 0.5, 2), _n(3, 67, 0.5, 2), _na(3.5, 63, 2.5, 0),
+			_na(6, 65, 0.5, 1), _n(6.5, 65, 0.5, 1), _n(7, 65, 0.5, 1), _na(7.5, 62, 2.5, 0),
+			_n(10, 67, 0.5, 2), _n(10.5, 67, 0.5, 2), _n(11, 67, 0.5, 2), _n(11.5, 63, 0.5, 0),
+			_n(12, 68, 0.5, 3), _n(12.5, 68, 0.5, 3), _n(13, 68, 0.5, 3), _n(13.5, 67, 0.5, 2),
+			_n(14, 72, 1, 3), _n(14, 67, 1, 1), _n(15, 70, 0.5, 2), _n(15.5, 68, 0.5, 1),
+			_na(16, 67, 1, 2), _n(17, 65, 1, 1), _nt(18, 67, 2.0, 2, 4),
+			_na(20, 72, 0.5, 3), _n(20.5, 72, 0.5, 3), _n(21, 72, 0.5, 3), _n(21.5, 67, 1.5, 1),
+			_n(23, 68, 0.5, 2), _n(23.5, 68, 0.5, 2), _n(24, 68, 0.5, 2), _n(24.5, 65, 1.5, 0),
+			_ng(26, 67, 1.0, 0, 3), _n(27, 72, 1, 3), _n(28, 74, 1, 2), _n(29, 75, 1, 3),
+			_na(30, 76, 1, 3), _n(30, 67, 1, 1), _n(31, 74, 1, 2), _n(32, 72, 1, 0), _n(33, 71, 1, 1),
+			_na(34, 72, 2.0, 2), _n(34, 64, 2.0, 0),
+		],
+		"cello": [
+			_na(2, 55, 0.5, 1), _n(2.5, 55, 0.5, 1), _n(3, 55, 0.5, 1), _n(3.5, 51, 2.5, 0),
+			_na(6, 53, 0.5, 1), _n(6.5, 53, 0.5, 1), _n(7, 53, 0.5, 1), _n(7.5, 50, 2.5, 0),
+			_n(10, 48, 2.0, 0), _n(12, 51, 2.0, 2),
+			_n(14, 53, 2.0, 1), _n(16, 55, 2.0, 2),
+			_nt(18, 55, 2.0, 1, 3),
+			_na(20, 48, 2.0, 0), _n(22, 51, 2.0, 2),
+			_n(24, 53, 2.0, 1), _n(26, 55, 2.0, 2),
+			_n(28, 53, 1.0, 1), _n(29, 55, 1.0, 2),
+			_na(30, 48, 2.0, 0), _n(30, 55, 2.0, 2), _n(32, 55, 2.0, 1),
+			_na(34, 48, 2.0, 0), _n(34, 60, 2.0, 3),
+		],
+		"french_horn": [
+			_na(2, 67, 0.5, 2), _n(2.5, 67, 0.5, 2), _n(3, 67, 0.5, 2), _n(3.5, 63, 2.5, 0),
+			_na(6, 65, 0.5, 1), _n(6.5, 65, 0.5, 1), _n(7, 65, 0.5, 1), _n(7.5, 62, 2.5, 0),
+			_n(10, 60, 2.0, 0), _n(12, 63, 2.0, 1),
+			_n(14, 65, 2.0, 2), _n(16, 67, 2.0, 3),
+			_na(18, 67, 2.0, 2),
+			_n(20, 67, 0.5, 2), _n(20.5, 67, 0.5, 2), _n(21, 67, 0.5, 2), _n(21.5, 63, 2.5, 0),
+			_n(24, 65, 0.5, 1), _n(24.5, 65, 0.5, 1), _n(25, 65, 0.5, 1), _n(25.5, 62, 2.5, 0),
+			_n(28, 60, 2.0, 0), _na(30, 64, 2.0, 2), _n(32, 67, 2.0, 3),
+			_na(34, 72, 2.0, 3), _n(34, 60, 2.0, 1),
+		],
+		"trombone": [
+			_na(2, 43, 0.5, 0), _n(2.5, 43, 0.5, 0), _n(3, 43, 0.5, 0), _n(3.5, 39, 2.5, 1),
+			_na(6, 41, 0.5, 0), _n(6.5, 41, 0.5, 0), _n(7, 41, 0.5, 0), _n(7.5, 38, 2.5, 1),
+			_n(10, 48, 2.0, 2), _n(12, 43, 2.0, 0),
+			_n(14, 41, 2.0, 1), _n(16, 43, 2.0, 2),
+			_n(18, 43, 2.0, 0), _n(20, 48, 2.0, 2),
+			_n(22, 43, 2.0, 1), _n(24, 41, 2.0, 0),
+			_n(26, 43, 2.0, 2), _n(28, 48, 2.0, 1),
+			_na(30, 48, 2.0, 0), _n(32, 43, 2.0, 2),
+			_na(34, 48, 2.0, 0), _n(34, 55, 2.0, 3),
+		],
+	}
+
+# 18. 康康舞曲 (Offenbach, D major, end_beat = 34.0)
+func _build_cancan() -> Dictionary:
+	return {
+		"flute": [
+			_na(2, 74, 0.5, 0), _n(2.5, 74, 0.5, 1), _n(3, 76, 0.5, 2), _n(3.5, 78, 0.5, 3),
+			_n(4, 79, 0.5, 2), _n(4.5, 78, 0.5, 1), _n(5, 76, 0.5, 0), _n(5.5, 74, 0.5, 1),
+			_na(6, 74, 1.0, 0), _n(7, 78, 0.5, 2), _n(7.5, 79, 0.5, 3),
+			_n(8, 81, 0.5, 3), _n(8.5, 81, 0.5, 3), _n(9, 79, 0.5, 2), _n(9.5, 78, 0.5, 1),
+			_na(10, 76, 1.0, 0), _nt(11, 76, 1.5, 2, 4), _n(12.5, 74, 0.5, 1),
+			_n(13, 76, 0.5, 2), _n(13.5, 78, 0.5, 3),
+			_na(14, 79, 0.5, 2), _n(14.5, 78, 0.5, 1), _n(15, 76, 0.5, 0), _n(15.5, 73, 0.5, 1),
+			_n(16, 74, 1.0, 0), _ng(17, 74, 1.0, 0, 3),
+			_na(18, 74, 0.5, 0), _n(18, 81, 0.5, 2), _n(18.5, 74, 0.5, 0), _n(19, 76, 0.5, 1), _n(19.5, 78, 0.5, 2),
+			_n(20, 79, 0.5, 3), _n(20.5, 78, 0.5, 2), _n(21, 76, 0.5, 1), _n(21.5, 74, 0.5, 0),
+			_na(22, 81, 0.5, 3), _n(22.5, 81, 0.5, 3), _n(23, 83, 0.5, 2), _n(23.5, 81, 0.5, 1),
+			_n(24, 79, 0.5, 0), _n(24.5, 78, 0.5, 1), _n(25, 76, 0.5, 2), _n(25.5, 74, 0.5, 3),
+			_nt(26, 79, 1.5, 2, 3), _n(27.5, 78, 0.5, 1),
+			_n(28, 76, 0.5, 0), _n(28.5, 78, 0.5, 1), _n(29, 79, 0.5, 2), _n(29.5, 81, 0.5, 3),
+			_na(30, 81, 0.5, 3), _n(30, 74, 0.5, 1), _n(30.5, 79, 0.5, 2), _n(31, 78, 0.5, 1), _n(31.5, 76, 0.5, 0),
+			_na(32, 74, 2.0, 0), _n(32, 86, 2.0, 3),
+		],
+		"trumpet": [
+			_na(2, 62, 1.0, 0), _n(3, 66, 1.0, 2), _n(4, 67, 1.0, 3), _n(5, 69, 1.0, 2),
+			_na(6, 62, 1.0, 0), _n(7, 66, 1.0, 2), _n(8, 69, 1.0, 3), _n(9, 66, 1.0, 1),
+			_n(10, 64, 1.0, 0), _nt(11, 69, 1.5, 2, 3), _n(12.5, 67, 0.5, 1),
+			_n(13, 66, 1.0, 2), _n(14, 67, 1.0, 3), _n(15, 69, 1.0, 2),
+			_na(16, 62, 1.0, 0), _n(17, 69, 1.0, 3),
+			_na(18, 62, 1.0, 0), _n(18, 74, 1.0, 2), _n(19, 66, 1.0, 1), _n(20, 67, 1.0, 2), _n(21, 69, 1.0, 3),
+			_n(22, 69, 0.5, 3), _n(22.5, 69, 0.5, 3), _n(23, 71, 0.5, 2), _n(23.5, 69, 0.5, 1),
+			_n(24, 67, 1.0, 0), _n(25, 66, 1.0, 1),
+			_na(26, 67, 1.0, 2), _n(27, 69, 1.0, 3), _n(28, 64, 1.0, 0), _n(29, 69, 1.0, 2),
+			_na(30, 66, 1.0, 1), _n(31, 64, 1.0, 0),
+			_na(32, 62, 2.0, 0), _n(32, 74, 2.0, 3),
+		],
+		"violin": [
+			_na(2, 62, 0.5, 0), _n(2.5, 69, 0.5, 2), _n(3, 66, 0.5, 1), _n(3.5, 69, 0.5, 2),
+			_n(4, 67, 0.5, 3), _n(4.5, 69, 0.5, 2), _n(5, 64, 0.5, 0), _n(5.5, 69, 0.5, 2),
+			_na(6, 62, 0.5, 0), _n(6.5, 69, 0.5, 2), _n(7, 66, 0.5, 1), _n(7.5, 69, 0.5, 2),
+			_n(8, 69, 0.5, 3), _n(8.5, 66, 0.5, 1), _n(9, 67, 0.5, 2), _n(9.5, 69, 0.5, 3),
+			_na(10, 64, 0.5, 0), _n(10.5, 69, 0.5, 2), _n(11, 64, 0.5, 0), _n(11.5, 69, 0.5, 2),
+			_n(12, 64, 0.5, 0), _n(12.5, 69, 0.5, 2), _n(13, 66, 0.5, 1), _n(13.5, 69, 0.5, 2),
+			_n(14, 67, 0.5, 3), _n(14.5, 66, 0.5, 1), _n(15, 64, 0.5, 0), _n(15.5, 61, 0.5, 1),
+			_ng(16, 62, 1.0, 0, 3), _n(17, 74, 1.0, 3),
+			_na(18, 74, 0.5, 0), _n(18, 66, 0.5, 2), _n(18.5, 74, 0.5, 0), _n(19, 76, 0.5, 1), _n(19.5, 78, 0.5, 2),
+			_n(20, 79, 0.5, 3), _n(20.5, 78, 0.5, 2), _n(21, 76, 0.5, 1), _n(21.5, 74, 0.5, 0),
+			_na(22, 69, 0.5, 3), _n(22.5, 69, 0.5, 3), _n(23, 71, 0.5, 2), _n(23.5, 69, 0.5, 1),
+			_n(24, 67, 0.5, 0), _n(24.5, 66, 0.5, 1), _n(25, 64, 0.5, 2), _n(25.5, 62, 0.5, 3),
+			_ng(26, 79, 1.0, 3, 0), _n(27, 67, 1.0, 0),
+			_n(28, 64, 0.5, 0), _n(28.5, 66, 0.5, 1), _n(29, 67, 0.5, 2), _n(29.5, 69, 0.5, 3),
+			_na(30, 74, 1.0, 2), _n(31, 69, 1.0, 1),
+			_na(32, 62, 2.0, 0), _n(32, 74, 2.0, 3),
+		],
+		"drum_kit": [
+			_na(2, 36, 0.5, 0), _n(2.5, 42, 0.5, 2), _n(3, 38, 0.5, 1), _n(3.5, 42, 0.5, 2),
+			_n(4, 36, 0.5, 0), _n(4.5, 42, 0.5, 2), _n(5, 38, 0.5, 1), _n(5.5, 42, 0.5, 2),
+			_na(6, 36, 0.5, 0), _n(6.5, 42, 0.5, 2), _n(7, 38, 0.5, 1), _n(7.5, 42, 0.5, 2),
+			_n(8, 36, 0.5, 0), _n(8.5, 42, 0.5, 2), _n(9, 38, 0.5, 1), _n(9.5, 49, 0.5, 3),
+			_n(10, 36, 0.5, 0), _n(10.5, 42, 0.5, 2), _n(11, 38, 0.5, 1), _n(11.5, 38, 0.5, 1),
+			_n(12, 36, 0.5, 0), _n(12.5, 42, 0.5, 2), _n(13, 38, 0.5, 1), _n(13.5, 42, 0.5, 2),
+			_n(14, 36, 0.5, 0), _n(14.5, 42, 0.5, 2), _n(15, 38, 0.5, 1), _n(15.5, 42, 0.5, 2),
+			_na(16, 49, 1.0, 3), _n(17, 38, 1.0, 1),
+			_na(18, 36, 0.5, 0), _n(18.5, 42, 0.5, 2), _n(19, 38, 0.5, 1), _n(19.5, 42, 0.5, 2),
+			_n(20, 36, 0.5, 0), _n(20.5, 42, 0.5, 2), _n(21, 38, 0.5, 1), _n(21.5, 42, 0.5, 2),
+			_na(22, 36, 0.5, 0), _n(22.5, 42, 0.5, 2), _n(23, 38, 0.5, 1), _n(23.5, 42, 0.5, 2),
+			_n(24, 36, 0.5, 0), _n(24.5, 42, 0.5, 2), _n(25, 38, 0.5, 1), _n(25.5, 49, 0.5, 3),
+			_n(26, 36, 0.5, 0), _n(26.5, 42, 0.5, 2), _n(27, 38, 0.5, 1), _n(27.5, 42, 0.5, 2),
+			_n(28, 36, 0.5, 0), _n(28.5, 42, 0.5, 2), _n(29, 38, 0.5, 1), _n(29.5, 38, 0.5, 1),
+			_na(30, 36, 0.5, 0), _n(30.5, 38, 0.5, 1), _n(31, 38, 0.5, 1), _n(31.5, 49, 0.5, 3),
+			_na(32, 36, 2.0, 0), _n(32, 49, 2.0, 3),
+		],
+	}
+
+# 19. 梁祝 (Butterfly Lovers, G major pentatonic, end_beat = 34.0)
+func _build_butterfly() -> Dictionary:
+	return {
+		"violin": [
+			_na(2, 67, 2.0, 0), _n(4, 71, 1.0, 1), _n(5, 74, 1.0, 2),
+			_na(6, 76, 1.5, 3), _n(7.5, 79, 0.5, 3), _n(8, 74, 2.0, 2),
+			_n(10, 71, 1.0, 1), _n(11, 74, 1.0, 2), _n(12, 67, 1.0, 0), _n(13, 69, 1.0, 1),
+			_na(14, 71, 2.0, 2), _nt(16, 69, 2.0, 1, 3),
+			_na(18, 74, 1.0, 2), _n(18, 67, 1.0, 0), _n(19, 76, 1.0, 3), _ng(20, 79, 1.0, 3, 0), _n(21, 74, 1.0, 2),
+			_n(22, 71, 1.0, 1), _n(23, 69, 1.0, 0), _n(24, 67, 2.0, 1),
+			_na(26, 69, 1.0, 1), _n(27, 71, 1.0, 2), _n(28, 74, 1.0, 3), _n(29, 71, 1.0, 2),
+			_n(30, 69, 1.0, 1), _n(31, 67, 1.0, 0),
+			_na(32, 67, 2.0, 0), _n(32, 79, 2.0, 3),
+		],
+		"erhu": [
+			_na(2, 67, 2.0, 0), _n(4, 69, 1.0, 1), _n(5, 71, 1.0, 2),
+			_n(6, 74, 2.0, 3), _n(8, 71, 2.0, 2),
+			_n(10, 67, 2.0, 0), _n(12, 64, 2.0, 1),
+			_na(14, 67, 2.0, 0), _n(16, 62, 2.0, 2),
+			_na(18, 71, 2.0, 2), _n(18, 64, 2.0, 0), _n(20, 74, 2.0, 3),
+			_n(22, 69, 2.0, 1), _n(24, 67, 2.0, 0),
+			_nt(26, 69, 2.0, 1, 3), _n(28, 71, 2.0, 2),
+			_n(30, 69, 1.0, 1), _n(31, 64, 1.0, 0),
+			_na(32, 67, 2.0, 0), _n(32, 74, 2.0, 2),
+		],
+		"guzheng": [
+			_ng(2, 55, 1.0, 0, 3), _n(3, 62, 1.0, 1), _n(4, 67, 1.0, 2), _n(5, 71, 1.0, 3),
+			_na(6, 60, 1.0, 0), _n(7, 67, 1.0, 2), _n(8, 62, 1.0, 1), _n(9, 67, 1.0, 2),
+			_n(10, 55, 1.0, 0), _n(11, 62, 1.0, 1), _n(12, 57, 1.0, 2), _n(13, 64, 1.0, 3),
+			_ng(14, 59, 1.0, 3, 0), _n(15, 67, 1.0, 1), _n(16, 62, 1.0, 2), _n(17, 69, 1.0, 3),
+			_na(18, 55, 1.0, 0), _n(18, 67, 1.0, 2), _n(19, 62, 1.0, 1), _ng(20, 60, 1.0, 0, 3), _n(21, 67, 1.0, 2),
+			_n(22, 59, 1.0, 1), _n(23, 62, 1.0, 2), _n(24, 55, 2.0, 0),
+			_na(26, 57, 1.0, 0), _n(27, 64, 1.0, 1), _n(28, 67, 1.0, 2), _n(29, 71, 1.0, 3),
+			_n(30, 62, 1.0, 1), _n(31, 67, 1.0, 2),
+			_na(32, 55, 2.0, 0), _n(32, 67, 2.0, 3),
+		],
+		"flute": [
+			_n(2, 74, 2.0, 2), _n(4, 71, 2.0, 1),
+			_n(6, 76, 2.0, 3), _n(8, 74, 2.0, 2),
+			_n(10, 71, 2.0, 1), _n(12, 69, 2.0, 0),
+			_na(14, 71, 2.0, 2), _n(16, 69, 2.0, 1),
+			_nt(18, 74, 2.0, 2, 3), _n(20, 79, 2.0, 3),
+			_n(22, 76, 2.0, 2), _n(24, 74, 2.0, 1),
+			_n(26, 71, 2.0, 0), _n(28, 74, 2.0, 2),
+			_n(30, 71, 1.0, 1), _n(31, 69, 1.0, 0),
+			_na(32, 67, 2.0, 0), _n(32, 79, 2.0, 3),
+		],
+	}
+
+# 20. 匈牙利舞曲第五号 (Brahms, G minor, end_beat = 34.0)
+func _build_hungarian() -> Dictionary:
+	return {
+		"violin": [
+			_na(2, 62, 1.0, 0), _n(3, 67, 0.5, 2), _n(3.5, 70, 0.5, 3),
+			_n(4, 74, 1.5, 3), _n(5.5, 72, 0.5, 2),
+			_na(6, 70, 0.5, 1), _n(6.5, 69, 0.5, 0), _n(7, 67, 1.0, 1),
+			_n(8, 69, 0.5, 2), _n(8.5, 67, 0.5, 1), _n(9, 66, 1.0, 0),
+			_nt(10, 70, 1.5, 3, 4), _n(11.5, 69, 0.5, 2),
+			_n(12, 67, 1.0, 1), _n(13, 62, 1.0, 0),
+			_na(14, 74, 0.5, 3), _n(14.5, 72, 0.5, 2), _n(15, 70, 0.5, 1), _n(15.5, 69, 0.5, 0),
+			_ng(16, 67, 1.0, 0, 3), _n(17, 79, 1.0, 3),
+			_na(18, 79, 0.5, 3), _n(18, 70, 0.5, 1), _n(18.5, 79, 0.5, 3), _n(19, 77, 0.5, 2), _n(19.5, 75, 0.5, 1),
+			_n(20, 74, 0.5, 0), _n(20.5, 75, 0.5, 1), _n(21, 74, 0.5, 0), _n(21.5, 72, 0.5, 2),
+			_na(22, 70, 0.5, 1), _n(22.5, 74, 0.5, 3), _n(23, 72, 0.5, 2), _n(23.5, 70, 0.5, 1),
+			_n(24, 69, 1.0, 0), _nt(25, 74, 1.5, 3, 4), _n(26.5, 72, 0.5, 2),
+			_n(27, 70, 0.5, 1), _n(27.5, 69, 0.5, 0),
+			_ng(28, 67, 1.0, 0, 3), _n(29, 74, 1.0, 3),
+			_na(30, 79, 0.5, 3), _n(30, 67, 0.5, 1), _n(30.5, 77, 0.5, 2), _n(31, 74, 0.5, 1), _n(31.5, 70, 0.5, 0),
+			_na(32, 67, 2.0, 0), _n(32, 79, 2.0, 3),
+		],
+		"clarinet": [
+			_na(2, 62, 1.0, 0), _n(3, 67, 1.0, 2), _n(4, 70, 1.0, 3), _n(5, 69, 1.0, 2),
+			_n(6, 67, 1.0, 1), _n(7, 62, 1.0, 0), _n(8, 66, 1.0, 1), _n(9, 69, 1.0, 2),
+			_na(10, 70, 1.0, 3), _n(11, 67, 1.0, 1), _n(12, 62, 1.0, 0), _n(13, 66, 1.0, 1),
+			_n(14, 67, 1.0, 2), _n(15, 70, 1.0, 3), _nt(16, 69, 2.0, 2, 3),
+			_na(18, 70, 1.0, 3), _n(18, 62, 1.0, 1), _n(19, 69, 1.0, 2), _n(20, 67, 1.0, 1), _n(21, 66, 1.0, 0),
+			_n(22, 67, 1.0, 1), _n(23, 70, 1.0, 3), _n(24, 69, 1.0, 2), _n(25, 66, 1.0, 0),
+			_n(26, 67, 1.0, 1), _n(27, 70, 1.0, 3), _n(28, 74, 1.0, 3), _n(29, 69, 1.0, 2),
+			_na(30, 67, 1.0, 1), _n(31, 66, 1.0, 0),
+			_na(32, 67, 2.0, 1), _n(32, 74, 2.0, 3),
+		],
+		"piano": [
+			_na(2, 55, 1.0, 0), _n(2, 67, 1.0, 2), _n(3, 62, 1.0, 1), _n(4, 55, 1.0, 0), _n(5, 62, 1.0, 1),
+			_n(6, 55, 1.0, 0), _n(7, 62, 1.0, 1), _n(8, 50, 1.0, 0), _n(9, 57, 1.0, 2),
+			_na(10, 55, 1.0, 0), _n(11, 62, 1.0, 1), _n(12, 50, 1.0, 0), _n(13, 57, 1.0, 2),
+			_ng(14, 55, 1.0, 0, 3), _n(15, 67, 1.0, 3), _n(16, 50, 1.0, 0), _n(17, 57, 1.0, 2),
+			_na(18, 55, 1.0, 0), _n(18, 67, 1.0, 2), _n(19, 62, 1.0, 1), _n(20, 58, 1.0, 2), _n(21, 62, 1.0, 1),
+			_n(22, 55, 1.0, 0), _n(23, 62, 1.0, 1), _n(24, 50, 1.0, 0), _n(25, 57, 1.0, 2),
+			_ng(26, 55, 1.0, 0, 3), _n(27, 67, 1.0, 3), _n(28, 50, 1.0, 0), _n(29, 57, 1.0, 2),
+			_na(30, 55, 1.0, 0), _n(31, 62, 1.0, 1),
+			_na(32, 55, 2.0, 0), _n(32, 67, 2.0, 3),
+		],
+		"cello": [
+			_na(2, 43, 2.0, 0), _n(4, 46, 2.0, 1),
+			_n(6, 50, 2.0, 2), _n(8, 45, 2.0, 1),
+			_na(10, 43, 2.0, 0), _n(12, 42, 2.0, 0),
+			_n(14, 43, 2.0, 1), _n(16, 50, 2.0, 2),
+			_na(18, 43, 2.0, 0), _n(18, 50, 2.0, 2), _n(20, 46, 2.0, 1),
+			_n(22, 43, 2.0, 0), _n(24, 50, 2.0, 2),
+			_n(26, 43, 2.0, 1), _n(28, 50, 2.0, 2),
+			_na(30, 43, 2.0, 0),
+			_na(32, 43, 2.0, 0), _n(32, 55, 2.0, 3),
+		],
+		"snare_drum": [
+			_na(2, 38, 0.5, 0), _n(2.5, 39, 0.5, 1), _n(3, 38, 0.5, 2), _n(3.5, 38, 0.5, 3),
+			_n(4, 40, 1.0, 1), _n(5, 38, 1.0, 0),
+			_n(6, 38, 0.5, 0), _n(6.5, 39, 0.5, 1), _n(7, 38, 0.5, 2), _n(7.5, 38, 0.5, 3),
+			_n(8, 41, 2.0, 2),
+			_na(10, 40, 1.0, 0), _n(11, 38, 0.5, 1), _n(11.5, 38, 0.5, 2),
+			_n(12, 40, 1.0, 3), _n(13, 38, 1.0, 1),
+			_n(14, 38, 0.5, 0), _n(14.5, 38, 0.5, 1), _n(15, 39, 0.5, 2), _n(15.5, 39, 0.5, 3),
+			_n(16, 41, 2.0, 0),
+			_na(18, 40, 0.5, 0), _n(18.5, 38, 0.5, 1), _n(19, 39, 0.5, 2), _n(19.5, 38, 0.5, 3),
+			_n(20, 40, 1.0, 1), _n(21, 38, 1.0, 2),
+			_n(22, 38, 0.5, 0), _n(22.5, 39, 0.5, 1), _n(23, 38, 0.5, 2), _n(23.5, 38, 0.5, 3),
+			_n(24, 41, 2.0, 2),
+			_na(26, 40, 1.0, 0), _n(27, 38, 0.5, 1), _n(27.5, 38, 0.5, 2),
+			_n(28, 40, 1.0, 3), _n(29, 38, 1.0, 1),
+			_na(30, 38, 0.5, 0), _n(30.5, 38, 0.5, 1), _n(31, 40, 0.5, 2), _n(31.5, 40, 0.5, 3),
+			_na(32, 41, 2.0, 1),
 		],
 	}
 

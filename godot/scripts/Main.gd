@@ -9,6 +9,7 @@ var _qa_queue: Array[String] = []
 var _qa_wait_frames: int = 0
 var _qa_current_name: String = ""
 var _closing := false
+var _tour_state: Dictionary = {}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -111,6 +112,8 @@ func show_start() -> void:
 	s.open_costumes.connect(show_costumes)
 	s.open_friends.connect(show_friends)
 	s.open_login.connect(show_login)
+	s.open_tour.connect(show_tour)
+	s.open_studio.connect(show_studio)
 
 func show_levels(index: int = -1, inst: String = "", difficulty: int = 0) -> void:
 	var s := _mount("res://scripts/LevelsScreen.gd", [index, inst, difficulty])
@@ -141,7 +144,99 @@ func show_stage() -> void:
 		GameData.selected_level_index = idx
 		show_stage()
 	)
+	s.duet_requested.connect(show_duet)
+	s.relay_requested.connect(show_play_relay)
 	s.back_requested.connect(show_levels)
+
+func show_play_relay(level_idx: int, inst_id: String, relay: Dictionary) -> void:
+	GameData.selected_level_index = level_idx
+	GameData.selected_instrument = inst_id
+	var s := _mount("res://scripts/PlayScreen.gd", [level_idx, inst_id, false, GameData.selected_play_mode, GameData.mod_mirror, GameData.mod_hidden, relay, {}])
+	s.finish_requested.connect(show_result)
+	s.back_requested.connect(show_stage)
+
+func show_duet(level_idx: int, p1_inst: String, p2_inst: String) -> void:
+	var s := _mount("res://scripts/DuetPlayScreen.gd", [level_idx, p1_inst, p2_inst])
+	s.back_requested.connect(show_stage)
+
+func show_studio() -> void:
+	var s := _mount("res://scripts/StudioScreen.gd")
+	s.back_requested.connect(show_start)
+
+func show_tour() -> void:
+	_tour_state = {}
+	var s := _mount("res://scripts/TourScreen.gd")
+	s.tour_started.connect(_start_tour)
+	s.back_requested.connect(show_start)
+
+func _start_tour(tour_id: String, picks: Array) -> void:
+	var tour := GameData.get_tour_by_id(tour_id)
+	_tour_state = {
+		"tour_id": tour_id,
+		"tour_name": str(tour.name),
+		"pieces": (tour.pieces as Array).duplicate(),
+		"picks": picks.duplicate(),
+		"stage": 0,
+		"total_score": 0,
+		"acc_sum": 0.0,
+		"max_combo": 0,
+		"carry_combo": 0,
+		"passed_all": true,
+	}
+	_run_tour_leg()
+
+func _run_tour_leg() -> void:
+	var idx := int(_tour_state.get("stage", 0))
+	var piece_ids: Array = _tour_state.get("pieces", [])
+	if idx >= piece_ids.size():
+		show_tour()
+		return
+	var lvl := GameData.get_level_by_id(str(piece_ids[idx]))
+	var lvl_idx := int(lvl.index) - 1
+	var inst_id := str(_tour_state.picks[idx])
+	var ctx := {
+		"tour_id": str(_tour_state.tour_id),
+		"stage": idx + 1,
+		"total": piece_ids.size(),
+		"initial_combo": int(_tour_state.carry_combo),
+	}
+	GameData.selected_level_index = lvl_idx
+	GameData.selected_instrument = inst_id
+	var s := _mount("res://scripts/PlayScreen.gd", [lvl_idx, inst_id, false, "normal", false, false, {}, ctx])
+	s.finish_requested.connect(_on_tour_leg_finished)
+	s.back_requested.connect(show_tour)
+
+func _on_tour_leg_finished() -> void:
+	var res := GameData.last_result
+	var passed := bool(res.get("passed", false))
+	_tour_state.total_score = int(_tour_state.total_score) + int(res.get("score", 0))
+	_tour_state.acc_sum = float(_tour_state.acc_sum) + float(res.get("accuracy", 0.0))
+	_tour_state.max_combo = maxi(int(_tour_state.max_combo), int(res.get("max_combo", 0)))
+	_tour_state.carry_combo = int(res.get("max_combo", 0)) if passed else 0
+	_tour_state.passed_all = bool(_tour_state.passed_all) and passed
+	var next_stage := int(_tour_state.stage) + 1
+	var piece_ids: Array = _tour_state.pieces
+	if next_stage < piece_ids.size():
+		_tour_state.stage = next_stage
+		var next_lvl := GameData.get_level_by_id(str(piece_ids[next_stage]))
+		var next_inst := str(_tour_state.picks[next_stage])
+		var scr := _mount("res://scripts/TourScreen.gd", ["intermission", {
+			"completed_stage": next_stage,
+			"last_piece": str(res.get("level_name", "")),
+			"last_score": int(res.get("score", 0)),
+			"last_acc": roundi(float(res.get("accuracy", 0.0))),
+			"total_score": int(_tour_state.total_score),
+			"carry_combo": int(_tour_state.carry_combo),
+			"next_piece": str(next_lvl.name),
+			"next_inst_name": str(GameData.INSTRUMENT_NAMES.get(next_inst, next_inst)),
+		}])
+		scr.next_leg_requested.connect(_run_tour_leg)
+		scr.back_requested.connect(show_tour)
+	else:
+		var avg_acc := float(_tour_state.acc_sum) / float(maxi(1, piece_ids.size()))
+		var fin := GameData.record_tour_result(str(_tour_state.tour_id), int(_tour_state.total_score), avg_acc, int(_tour_state.max_combo), bool(_tour_state.passed_all))
+		var scr := _mount("res://scripts/TourScreen.gd", ["finale", fin])
+		scr.back_requested.connect(show_tour)
 
 func show_play() -> void:
 	var lvl := GameData.get_level(GameData.selected_level_index)
@@ -182,6 +277,7 @@ func show_tasks() -> void:
 
 func show_friends() -> void:
 	var s := _mount("res://scripts/FriendsScreen.gd")
+	s.relay_duet_requested.connect(show_play_relay)
 	s.back_requested.connect(show_start)
 
 # ---- Listening Samples Exporter (single part + full ensemble of the same piece) ----
@@ -205,9 +301,10 @@ func _export_listening_samples() -> void:
 # ---- Automated Systems & Persistence Verification (--self-test) ----
 func _run_self_test() -> void:
 	print("=== SELF-TEST START ===")
-	assert(GameData.LEVELS.size() == 16)
+	assert(GameData.LEVELS.size() == 20)
 	assert(GameData.AVATAR_CHOICES.size() == 16)
 	assert(GameData.TASK_DEFS.size() == 12)
+	assert(GameData.CONCERT_TOURS.size() == 3)
 	var parts := 0
 	for lvl in GameData.LEVELS:
 		var lid: String = str(lvl["id"])
@@ -227,8 +324,8 @@ func _run_self_test() -> void:
 			assert(absf(eb - ref_end) < 0.01, "Misaligned part end beat in %s: %s" % [lid, str(end_beats)])
 		print("  OK Piece %d %s (%s) end_beat=%.1f" % [int(lvl["index"]), lvl["name"], ",".join(insts), ref_end])
 
-	assert(parts == 59)
-	print("  OK 16 pieces / 59 aligned parts")
+	assert(parts == 76)
+	print("  OK 20 pieces / 76 aligned parts")
 
 	# 2. Isolate self-test onto temporary save path so user's real SAVE_PATH is never touched!
 	var test_save_path := "user://penguin_orchestra_selftest.json"
@@ -337,7 +434,33 @@ func _run_self_test() -> void:
 	assert(AudioSynth.is_ensemble_playing() == was_ens)
 	AudioSynth.stop_motif()
 	AudioSynth.stop_all_voices()
-	print("  OK workshop, migration, practice, master rewards, 12 tasks and v2.2 helpers")
+	# v3.0: share code codec, cross-device remote friends, duet & tour records
+	assert(GameData.is_level_unlocked(16), "v3 chapter #17 fate must start unlocked")
+	var my_card_code := GameData.build_friend_card_code()
+	assert(my_card_code.begins_with(GameData.SHARE_PREFIX))
+	var dec_card := GameData.decode_share_code(my_card_code)
+	assert(bool(dec_card.ok) and str(dec_card.type) == "card")
+	assert(not bool(GameData.decode_share_code("INVALID").ok))
+	var remote_card: Dictionary = (dec_card.card as Dictionary).duplicate(true)
+	remote_card["nickname"] = "远方钢琴师"
+	assert(bool(GameData.import_remote_friend(remote_card).ok))
+	GameData.load_save()
+	assert(GameData.resume_or_create_guest())
+	var fcards := GameData.get_friend_cards()
+	var found_remote := false
+	for fc in fcards:
+		if str(fc.nickname) == "远方钢琴师" and bool(fc.get("imported", false)):
+			found_remote = true
+	assert(found_remote, "Remote friend must persist across reload")
+	var rcode := GameData.build_relay_code({"level_id": "fate", "instrument": "violin", "accuracy": 95, "score": 21000, "stars": 3}, "PPPGMMP")
+	var dec_relay := GameData.decode_share_code(rcode)
+	assert(bool(dec_relay.ok) and str(dec_relay.type) == "relay" and str(dec_relay.relay.mask) == "PPPGMMP")
+	assert(GameData.remove_friend("远方钢琴师"))
+	var d_res := GameData.record_duet_result(16, "violin", "cello", 24000, 92.0, 28, {"score": 12000, "accuracy": 91.0}, {"score": 12000, "accuracy": 93.0})
+	assert(bool(d_res.passed) and int(d_res.stars) == 3 and GameData.get_part_stars("fate", "violin") == 3 and GameData.get_part_stars("fate", "cello") == 3)
+	var t_res := GameData.record_tour_result("tour_vienna", 48000, 94.0, 40, true)
+	assert(bool(t_res.passed) and bool(t_res.first_clear) and bool(GameData.get_tour_record("tour_vienna").get("cleared", false)))
+	print("  OK workshop, migration, practice, master rewards, 12 tasks and v3.0 systems")
 
 	# Clean up temporary self-test file and restore user's real save!
 	if FileAccess.file_exists(test_save_path):
@@ -640,6 +763,84 @@ func _run_next_qa_screen() -> void:
 				if i < 7:
 					GameData.get_profile()["friends"].append(nick)
 			show_friends()
+		"start_v3":
+			_prepare_fresh_qa_account()
+			GameData.selected_level_index = 16
+			GameData.selected_instrument = "violin"
+			show_start()
+		"stage_v3":
+			_prepare_fresh_qa_account()
+			GameData.selected_level_index = 18 # 梁祝 (4 parts)
+			GameData.selected_instrument = "guzheng"
+			show_stage()
+		"play_trill_gliss":
+			_prepare_fresh_qa_account()
+			GameData.selected_level_index = 18 # 梁祝 guzheng starts with glissando!
+			GameData.selected_instrument = "guzheng"
+			var ps := _mount("res://scripts/PlayScreen.gd", [18, "guzheng", false, "normal", false, false])
+			ps.finish_requested.connect(show_result)
+			ps.back_requested.connect(show_stage)
+			ps._qa_seek(0, -0.35, false)
+		"play_trill":
+			_prepare_fresh_qa_account()
+			GameData.selected_level_index = 16 # 命运交响曲 violin includes trill!
+			GameData.selected_instrument = "violin"
+			show_play()
+			var t_idx := 0
+			for i in _current_screen.notes.size():
+				if _current_screen.notes[i].kind == "trill":
+					t_idx = i
+					break
+			_current_screen._qa_seek(t_idx, -0.35, false)
+		"play_relay":
+			_prepare_fresh_qa_account()
+			show_play_relay(18, "guzheng", {"nickname": "杭州二胡手", "inst": "erhu", "skin": "skin_guofeng", "back": "back_ink_fan", "podium": "podium_celadon", "mask": "20P"})
+			_current_screen._qa_seek(1, -0.25, true)
+		"duet_coop":
+			_prepare_fresh_qa_account()
+			show_duet(16, "violin", "cello")
+			_current_screen.setup_qa_duet_frame()
+		"tour_hub":
+			_prepare_fresh_qa_account()
+			GameData.get_profile()["tour_records"] = {"tour_vienna": {"cleared": true, "best_score": 52400, "best_acc": 96, "stars": 3}}
+			show_tour()
+		"studio_jam":
+			_prepare_fresh_qa_account()
+			show_studio()
+			_current_screen._select_inst("guzheng")
+			_current_screen._note_on(4, "D")
+		"friends_share":
+			_prepare_fresh_qa_account()
+			var rcode_qa := GameData.build_relay_code({"level_id": "butterfly", "instrument": "erhu", "accuracy": 96, "score": 18240, "stars": 3}, "12P2G")
+			var dec_qa := GameData.decode_share_code(rcode_qa)
+			if bool(dec_qa.ok):
+				var card_qa: Dictionary = (dec_qa.card as Dictionary).duplicate(true)
+				card_qa["nickname"] = "杭州古筝手"
+				card_qa["skin"] = "skin_guofeng"
+				card_qa["back"] = "back_ink_fan"
+				card_qa["podium"] = "podium_celadon"
+				card_qa["stars"] = 48
+				GameData.import_remote_friend(card_qa)
+			show_friends()
+		"result_relay":
+			_prepare_fresh_qa_account()
+			var prof := GameData.get_profile()
+			GameData.selected_level_index = 18
+			GameData.selected_instrument = "guzheng"
+			GameData.last_result = {
+				"level_idx": 18, "level_id": "butterfly", "level_name": "梁祝",
+				"instrument": "guzheng", "instrument_name": "古筝",
+				"play_mode": "normal", "accent_hits": 4, "accent_total": 4,
+				"score": 28450, "accuracy": 96.0, "max_combo": 26, "stars": 3,
+				"passed": true, "coins_earned": 70, "relay_bonus": 25,
+				"relay_partner": {"nickname": "杭州二胡手", "inst": "erhu"},
+				"hit_mask": "26P",
+				"counts": {"perfect": 26, "good": 2, "offset": 0, "miss": 0},
+				"timings": [],
+			}
+			show_result()
+			if _current_screen.has_method("setup_qa_result_frame"):
+				_current_screen.setup_qa_result_frame()
 		_:
 			_run_next_qa_screen()
 			return

@@ -18,6 +18,7 @@ func _ready() -> void:
 	await _test_claims()
 	await _test_mixer()
 	await _test_accounts()
+	await _test_v30_screens()
 	_main.queue_free()
 	await get_tree().process_frame
 	_test_legacy_profile()
@@ -87,7 +88,7 @@ func _test_performance() -> void:
 	_check(AudioSynth.is_ensemble_playing(), "Selecting an available song should preview it")
 	await _key(KEY_SPACE)
 	_check(not AudioSynth.is_ensemble_playing(), "Stopping preview should silence it")
-	_check(levels._cards.size() == 16 and levels._stars.max == 177, "Expected 16 songs and 59 three-star parts")
+	_check(levels._cards.size() == 20 and levels._stars.max == 228, "Expected 20 songs and 76 three-star parts")
 	await _click(900, 560)
 	_check(GameData.selected_play_mode == "practice", "Practice selection")
 	await _click(1100, 560)
@@ -116,7 +117,7 @@ func _test_performance() -> void:
 	_check(GameData.selected_level_index == 0 and GameData.selected_instrument == "flute", "Demo became the default song")
 	await _click(438, 39)
 	await get_tree().process_frame
-	levels._select(15)
+	levels._select(19)
 	await get_tree().process_frame
 	_check(levels._part_row.get_child_count() == 5 and levels._part_row.get_global_rect().end.x <= 1280, "Five-part layout")
 	var card: Button = levels._cards.back()
@@ -314,6 +315,49 @@ func _test_accounts() -> void:
 	_check(friends._folio_modal.visible and not friends._folio_friend.is_empty(), "Friend folio modal opens")
 	await _key(KEY_ESCAPE)
 	_check(not friends._folio_modal.visible, "Esc closes friend folio before leaving screen")
+
+func _test_v30_screens() -> void:
+	_main.show_start()
+	await get_tree().process_frame
+	await _key(KEY_T)
+	if not _screen("Tour"):
+		return
+	await _key(KEY_ESCAPE)
+	if not _screen("Start"):
+		return
+	await _key(KEY_J)
+	if not _screen("Studio"):
+		return
+	var studio = _main._current_screen
+	studio._select_inst("guzheng")
+	studio._note_on(0, "A")
+	studio._note_off(0)
+	await _key(KEY_ESCAPE)
+	if not _screen("Start"):
+		return
+	_main.show_duet(16, "violin", "cello")
+	await get_tree().process_frame
+	if not _screen("DuetPlay"):
+		return
+	var duet = _main._current_screen
+	_check(duet.insts == ["violin", "cello"], "Duet binds both parts")
+	await _key(KEY_ESCAPE)
+	_screen("Stage")
+	_main.show_friends()
+	await get_tree().process_frame
+	var fr = _main._current_screen
+	var code := GameData.build_relay_code({"level_id": "butterfly", "instrument": "erhu", "accuracy": 95, "score": 19000, "stars": 3}, "10P")
+	# Simulate a code sent by a remote friend (not the current account itself)
+	var b64 := code.substr(GameData.SHARE_PREFIX.length()).replace("-", "+").replace("_", "/")
+	while b64.length() % 4 != 0:
+		b64 += "="
+	var payload: Dictionary = JSON.parse_string(Marshalls.base64_to_raw(b64).get_string_from_utf8())
+	payload["n"] = "远方二胡手"
+	var friend_b64 := Marshalls.raw_to_base64(JSON.stringify(payload).to_utf8_buffer()).replace("+", "-").replace("/", "_").trim_suffix("=").trim_suffix("=")
+	fr._add_friend(GameData.SHARE_PREFIX + friend_b64)
+	_check(fr._relay_modal.visible, "Importing relay code opens invite modal")
+	await _key(KEY_ESCAPE)
+	_check(not fr._relay_modal.visible, "Esc closes relay invite modal")
 
 func _test_legacy_profile() -> void:
 	GameData.accounts = {"旧档": {

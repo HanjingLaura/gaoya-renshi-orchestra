@@ -309,10 +309,10 @@ test('songs 12–16 accept both simultaneous chord heads by keyboard and by touc
   }
 });
 
-test('all 16 pieces and 59 parts reach ALL PERFECT with solo live inputs and solo demo', t => {
+test('all 20 pieces and 76 parts reach ALL PERFECT with solo live inputs and solo demo', t => {
   const e = testEngine(t);
   let parts = 0;
-  assert.equal(PIECES.length, 16);
+  assert.equal(PIECES.length, 20);
   const voices = [];
   t.mock.method(e.sound, '_voice', id => { voices.push(id); });
   for (const piece of PIECES) {
@@ -338,7 +338,8 @@ test('all 16 pieces and 59 parts reach ALL PERFECT with solo live inputs and sol
             if (down) e.pressLane(n.lane, n.id, time);
             else e.releaseLane(n.lane, n.id, time);
           }
-          assert.equal(voices.length, e.notes.length, name);
+          const expectedVoices = e.notes.length + e.notes.filter(n => n.special === 'gliss').length * 3;
+          assert.equal(voices.length, expectedVoices, name);
           assert.ok(voices.every(id => id === instrumentId), name);
         }
         const result = e.run.result(e.notes);
@@ -348,7 +349,41 @@ test('all 16 pieces and 59 parts reach ALL PERFECT with solo live inputs and sol
       }
     }
   }
-  assert.equal(parts, 59);
+  assert.equal(parts, 76);
+});
+
+test('v3.0 trill, glissando mirror, relay partner duet and tour combo carry work cleanly', t => {
+  const e = testEngine(t);
+  const butterfly = PIECES[18];
+  e.start({ piece: butterfly, instrumentId: 'guzheng' });
+  assert.equal(e.notes[0].special, 'gliss');
+  assert.equal(e.notes[0].glissTo, 3);
+  e.pressLane(0, 'g0', e.notes[0].hitTime);
+  e.releaseLane(0, 'g0', e.notes[0].hitTime + 0.02);
+  const preGliss = e.score;
+  e.pressLane(3, 'g3', e.notes[0].hitTime + 0.12);
+  assert.equal(e.score, preGliss + 180);
+  e.start({ piece: butterfly, instrumentId: 'guzheng', modifiers: { mirror: true } });
+  assert.equal(e.notes[0].lane, 3);
+  assert.equal(e.notes[0].glissTo, 0);
+
+  const fate = PIECES[16];
+  e.start({ piece: fate, instrumentId: 'violin' });
+  const trill = e.notes.find(n => n.special === 'trill');
+  assert.ok(trill);
+  e.pressLane(trill.lane, 't0', trill.hitTime);
+  e.releaseLane(trill.lane, 't0', trill.hitTime + 0.02);
+  const preTrill = e.score;
+  e.pressLane(trill.lane, 't1', trill.hitTime + 0.08);
+  assert.ok(e.score >= preTrill + 120);
+
+  e.start({ piece: fate, instrumentId: 'violin', relayPartner: { nickname: '远方乐友', instrumentId: 'cello', mask: 'PPM' } });
+  assert.ok(e.sound.events.some(ev => ev.instrument === 'cello'));
+  assert.equal(e.sound.events.filter(ev => ev.instrument === 'cello').length, fate.tracks.cello.length - 1);
+
+  e.start({ piece: fate, instrumentId: 'violin', tourCtx: { tourId: 'tour_vienna', stage: 3, total: 3, initialCombo: 15 } });
+  assert.equal(e.combo, 15);
+  assert.equal(e.sound.events.filter(ev => ev.note).length, 0);
 });
 
 test('chord resonance burst, live AP/FC status, pause-R restart and signed meanMs work', t => {

@@ -33,6 +33,7 @@ func _ready() -> void:
 	_test_v22_modifiers_and_cal()
 	_test_tracks()
 	await _test_results()
+	_test_v30_trill_gliss_and_relay()
 	await _test_demo()
 	await _test_themes()
 
@@ -304,8 +305,8 @@ func _test_tracks() -> void:
 			for i in range(play.notes.size()):
 				var n: Dictionary = play.notes[i]
 				seen_notations[str(n.get("notation", ""))] = true
-				events.append({"time": n.hit_time, "lane": n.lane, "down": true})
-				events.append({"time": n.end_time if n.kind == "half" else n.hit_time + 0.01, "lane": n.lane, "down": false})
+				events.append({"time": n.hit_time, "lane": n.lane, "down": true, "idx": i})
+				events.append({"time": n.end_time if n.kind == "half" else n.hit_time + 0.01, "lane": n.lane, "down": false, "idx": i})
 				var base := 300 + mini((i + 1) * 12, 180)
 				if n.accent:
 					accents += 1
@@ -313,8 +314,14 @@ func _test_tracks() -> void:
 				expected += int(base * 1.5) if i + 1 + accents >= 12 else base
 				if n.kind == "half":
 					expected += 180
-			# Release joined tails before pressing the next head at the same instant.
-			events.sort_custom(func(a, b): return not a.down and b.down if is_equal_approx(a.time, b.time) else a.time < b.time)
+			# Release joined tails before pressing the next head; tie-break chord heads by chart index.
+			events.sort_custom(func(a, b):
+				if is_equal_approx(a.time, b.time):
+					if a.down != b.down:
+						return not a.down and b.down
+					return int(a.idx) < int(b.idx)
+				return a.time < b.time
+			)
 			for event in events:
 				play.song_time = event.time
 				play._advance_chart()
@@ -324,15 +331,61 @@ func _test_tracks() -> void:
 					play._remove_lane_source(event.lane, "finger")
 			play._complete_song()
 			var label := "%s / %s" % [lvl.id, inst]
+			var expected_total: int = expected + int(play._gliss_bonus_total) + int(play._trill_bonus_total)
 			check(play.counts.perfect == play.notes.size(), "all notes playable in " + label)
-			check(play.max_combo == play.notes.size() and play.score == expected, "score in " + label)
+			check(play.max_combo == play.notes.size() and play.score == expected_total, "score in %s (got=%d exp=%d gliss=%d trill=%d)" % [label, play.score, expected_total, play._gliss_bonus_total, play._trill_bonus_total])
 			check(play._get_accuracy() == 100.0, "accuracy in " + label)
 			check(GameData.last_result.all_perfect and GameData.last_result.accent_hits == accents and GameData.last_result.accent_total == accents, "ALL PERFECT and accents in " + label)
 			tested += 1
-	check(tested == 59 and GameData.LEVELS.size() == 16, "16 songs with 59 parts")
+	check(tested == 76 and GameData.LEVELS.size() == 20, "20 songs with 76 parts")
 	for expected_notation in ["eighth", "quarter", "dotted_quarter", "half"]:
 		check(seen_notations.has(expected_notation), "chart uses notation " + expected_notation)
 	print("Verified %d instrument charts" % tested)
+
+func _test_v30_trill_gliss_and_relay() -> void:
+	# #19 Butterfly guzheng starts with a Glissando (lane 0 -> 3)
+	play.setup(18, "guzheng", false, "normal", false, false)
+	play._restart_song()
+	check(play.notes[0].kind == "gliss" and int(play.notes[0].gliss_to) == 3, "butterfly guzheng opens with gliss 0->3")
+	play.song_time = float(play.notes[0].hit_time)
+	play._add_lane_source(0, "g0")
+	play._remove_lane_source(0, "g0")
+	var pre_gliss: int = int(play.score)
+	play.song_time = float(play.notes[0].hit_time) + 0.12
+	play._add_lane_source(3, "g3")
+	play._remove_lane_source(3, "g3")
+	check(play.score == pre_gliss + 180 and play._gliss_bonus_total == 180, "glissando sweep awards +180 bonus")
+	# Mirror flips gliss_to
+	play.setup(18, "guzheng", false, "normal", true, false)
+	play._restart_song()
+	check(int(play.notes[0].lane) == 3 and int(play.notes[0].gliss_to) == 0, "mirror flips glissando lanes")
+	# #17 Fate violin has a Trill note
+	play.setup(16, "violin", false, "normal", false, false)
+	play._restart_song()
+	var t_idx := -1
+	for i in play.notes.size():
+		if play.notes[i].kind == "trill":
+			t_idx = i
+			break
+	check(t_idx >= 0, "fate violin includes trill note")
+	if t_idx >= 0:
+		var tn: Dictionary = play.notes[t_idx]
+		play.song_time = float(tn.hit_time)
+		play._add_lane_source(int(tn.lane), "tr")
+		play._remove_lane_source(int(tn.lane), "tr")
+		var before_tr: int = int(play.score)
+		play.song_time = float(tn.hit_time) + 0.08
+		play._add_lane_source(int(tn.lane), "tr")
+		play._remove_lane_source(int(tn.lane), "tr")
+		check(play.score > before_tr and play._trill_bonus_total >= 120, "trill rapid tap awards bonus points")
+	# Cross-device relay partner loads partner track without affecting solo mode
+	play.setup(16, "violin", false, "normal", false, false, {"nickname": "远方乐友", "inst": "cello", "mask": "PPM"})
+	play._restart_song()
+	check(play._relay_notes.size() == GameData.get_score("fate", "cello").size() and not bool(play._relay_notes[2].play), "relay partner restores hit mask accurately")
+	play.setup(16, "violin", false, "normal", false, false, {}, {"tour_id": "tour_vienna", "stage": 3, "total": 3, "initial_combo": 15})
+	play._restart_song()
+	check(play.combo == 15 and play._relay_notes.is_empty(), "tour carries combo and solo mode has empty relay notes")
+	play.setup(0, "flute", false, "normal", false, false)
 
 func _test_results() -> void:
 	play._complete_song()

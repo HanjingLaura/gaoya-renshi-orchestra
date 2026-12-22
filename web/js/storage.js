@@ -15,7 +15,9 @@ import {
   getHitFxById,
   getThemeById,
   getAuraById,
+  getTourById,
 } from './data.js';
+import { buildFriendCardCode, decodeShareCode, sanitizeRemoteCard } from './share-code.js';
 
 const ACCOUNTS_KEY = 'penguin_orchestra_accounts_v2';
 const LEGACY_ACCOUNTS_KEY = 'penguin_orchestra_accounts_v1';
@@ -84,7 +86,10 @@ function createFreshProfile(username, password, nickname, avatar = 'flute') {
     fullComboClears: 0,
     allPerfectClears: 0,
     accentHitsTotal: 0,
+    duetClears: 0,
     partMasterCleared: {},
+    tourRecords: {},
+    remoteFriends: [],
     claimedTasks: {},
     settings: { ...DEFAULT_SETTINGS },
     progress: ensureProgressSchema({}),
@@ -212,6 +217,13 @@ function normalizeUser(user, accounts) {
   if (!Number.isFinite(Number(user.fullComboClears))) user.fullComboClears = 0;
   if (!Number.isFinite(Number(user.allPerfectClears))) user.allPerfectClears = 0;
   if (!Number.isFinite(Number(user.accentHitsTotal))) user.accentHitsTotal = 0;
+  if (!Number.isFinite(Number(user.duetClears))) user.duetClears = 0;
+  if (!user.tourRecords || typeof user.tourRecords !== 'object' || Array.isArray(user.tourRecords)) {
+    user.tourRecords = {};
+  }
+  user.remoteFriends = Array.isArray(user.remoteFriends)
+    ? user.remoteFriends.map(sanitizeRemoteCard).filter(Boolean)
+    : [];
   user.settings = sanitizeSettings(user.settings);
   if (!user.claimedTasks || typeof user.claimedTasks !== 'object') user.claimedTasks = {};
   if (!Array.isArray(user.friendUsernames)) user.friendUsernames = [];
@@ -570,7 +582,109 @@ export const storage = {
       });
     }
     list.sort((a, b) => (b.stars - a.stars) || a.nickname.localeCompare(b.nickname, 'zh-CN'));
+    const seen = new Set(list.map((f) => f.nickname));
+    for (const raw of user.remoteFriends || []) {
+      const card = sanitizeRemoteCard(raw);
+      if (!card || seen.has(card.nickname)) continue;
+      list.push(card);
+      seen.add(card.nickname);
+    }
+    list.sort((a, b) => (b.stars - a.stars) || a.nickname.localeCompare(b.nickname, 'zh-CN'));
     return list;
+  },
+
+  getProfileSummary(user) {
+    if (!user) return { stars: 0, clearedParts: 0, masterClears: 0, fcClears: 0, apClears: 0, ownedCustoms: 0, finishedTitles: [] };
+    const prog = ensureProgressSchema(user.progress);
+    const finishedTitles = [];
+    let clearedParts = 0;
+    let stars = 0;
+    for (const piece of PIECES) {
+      const parts = prog[piece.id]?.parts || {};
+      const doneCount = piece.instruments.filter((inst) => parts[inst]?.unlocked).length;
+      clearedParts += doneCount;
+      if (doneCount === piece.instruments.length) finishedTitles.push(piece.title);
+      for (const inst of piece.instruments) stars += parts[inst]?.stars || 0;
+    }
+    let ownedCustoms = 0;
+    for (const k of ['ownedSkins', 'ownedBacks', 'ownedPodiums', 'ownedHitFx', 'ownedThemes', 'ownedAuras']) {
+      if (Array.isArray(user[k])) ownedCustoms += Math.max(0, user[k].length - 1);
+    }
+    return {
+      stars,
+      clearedParts,
+      masterClears: Object.keys(user.partMasterCleared || {}).length,
+      fcClears: Number(user.fullComboClears || 0),
+      apClears: Number(user.allPerfectClears || 0),
+      ownedCustoms,
+      finishedTitles,
+    };
+  },
+
+  exportFriendCardCode(user) {
+    return buildFriendCardCode(user, this.getProfileSummary(user));
+  },
+
+  importRemoteFriend(user, cardRaw) {
+    const card = sanitizeRemoteCard(cardRaw);
+    if (!card) return { ok: false, error: '乐友名片信息无效' };
+    if (card.nickname === user.nickname || card.nickname === user.username) {
+      return { ok: false, error: '这是您自己的名片码' };
+    }
+    if (!Array.isArray(user.remoteFriends)) user.remoteFriends = [];
+    const idx = user.remoteFriends.findIndex((r) => r?.nickname === card.nickname);
+    const updated = idx >= 0;
+    if (updated) user.remoteFriends[idx] = card;
+    else user.remoteFriends.push(card);
+    this.saveUser(user);
+    return { ok: true, updated, friend: card };
+  },
+
+  decodeShareCode(raw) {
+    return decodeShareCode(raw);
+  },
+
+  recordDuetResult(user, pieceId, p1Inst, p2Inst, teamScore, teamAcc, teamMaxCombo, p1Stats = {}, p2Stats = {}) {
+    if (!user) return { passed: false, stars: 0, coinsEarned: 0 };
+    user.progress = ensureProgressSchema(user.progress);
+    const stars = teamAcc >= 90 ? 3 : teamAcc >= 75 ? 2 : teamAcc >= 60 ? 1 : 0;
+    const passed = stars >= 1;
+    const coinsEarned = passed ? 30 + stars * 20 : 10;
+    user.coins = (user.coins || 0) + coinsEarned;
+    if (passed) {
+      user.duetClears = (user.duetClears || 0) + 1;
+      for (const [instId, st] of [[p1Inst, p1Stats], [p2Inst, p2Stats]]) {
+        const part = user.progress[pieceId]?.parts?.[instId];
+        if (!part) continue;
+        part.unlocked = true;
+        part.stars = Math.max(part.stars || 0, stars);
+        part.bestScore = Math.max(part.bestScore || 0, Number(st.score || 0));
+        part.bestAccuracy = Math.max(part.bestAccuracy || 0, Math.round(Number(st.accuracy || 0)));
+      }
+      user.bestCombo = Math.max(user.bestCombo || 0, teamMaxCombo);
+    }
+    this.saveUser(user);
+    return { passed, stars, coinsEarned, teamScore, teamAcc: Math.round(teamAcc), teamMaxCombo };
+  },
+
+  recordTourResult(user, tourId, totalScore, avgAcc, maxCombo, passed) {
+    if (!user) return { passed: false, stars: 0, coinsEarned: 0 };
+    const tour = getTourById(tourId);
+    if (!user.tourRecords || typeof user.tourRecords !== 'object') user.tourRecords = {};
+    const prev = user.tourRecords[tourId] || {};
+    const firstClear = Boolean(passed && !prev.cleared);
+    const stars = avgAcc >= 90 ? 3 : avgAcc >= 75 ? 2 : passed ? 1 : 0;
+    const coinsEarned = firstClear ? tour.reward : passed ? Math.max(40, Math.floor(tour.reward / 3)) : 15;
+    user.coins = (user.coins || 0) + coinsEarned;
+    user.tourRecords[tourId] = {
+      cleared: Boolean(prev.cleared || passed),
+      bestScore: Math.max(Number(prev.bestScore || 0), totalScore),
+      bestAcc: Math.max(Number(prev.bestAcc || 0), Math.round(avgAcc)),
+      bestCombo: Math.max(Number(prev.bestCombo || 0), maxCombo),
+      stars: Math.max(Number(prev.stars || 0), stars),
+    };
+    this.saveUser(user);
+    return { tourId, tourName: tour.name, badge: tour.badge, passed, firstClear, stars, coinsEarned, totalScore, avgAcc: Math.round(avgAcc), maxCombo };
   },
 
   addFriendByNickname(user, nickname) {
@@ -605,8 +719,13 @@ export const storage = {
   },
 
   removeFriend(user, friendUsername) {
-    if (!user || !Array.isArray(user.friendUsernames)) return;
-    user.friendUsernames = user.friendUsernames.filter((u) => u !== friendUsername);
+    if (!user) return;
+    if (String(friendUsername || '').startsWith('remote:')) {
+      const nick = String(friendUsername).slice(7);
+      user.remoteFriends = (user.remoteFriends || []).filter((r) => r?.nickname !== nick);
+    } else if (Array.isArray(user.friendUsernames)) {
+      user.friendUsernames = user.friendUsernames.filter((u) => u !== friendUsername);
+    }
     this.saveUser(user);
   },
 };

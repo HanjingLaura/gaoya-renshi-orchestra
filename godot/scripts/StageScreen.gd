@@ -3,6 +3,8 @@ extends Control
 signal part_selected(instrument_id: String)
 signal back_requested()
 signal switch_level_requested(level_idx: int)
+signal duet_requested(level_idx: int, p1_inst: String, p2_inst: String)
+signal relay_requested(level_idx: int, inst: String, relay: Dictionary)
 
 const TEMPO_PRESETS := [1.0, 1.15, 0.85]
 var _t := 0.0
@@ -22,6 +24,16 @@ var _parts: Array[Button] = []
 var _modes: Array[Button] = []
 var _hint := ""
 var _mixers := {}
+var _duet_backdrop: ColorRect
+var _duet_panel: Panel
+var _duet_p1 := ""
+var _duet_p2 := ""
+var _duet_btns_p1: Array[Button] = []
+var _duet_btns_p2: Array[Button] = []
+var _relay_backdrop: ColorRect
+var _relay_panel: Panel
+var _relay_input: LineEdit
+var _relay_notice: Label
 const MODES := ["normal", "practice", "master"]
 const MODE_LABELS := ["标准", "排练 0.75×", "大师"]
 
@@ -63,6 +75,11 @@ func _ready() -> void:
 		_modes.append(mbtn)
 	_sync_mode_buttons()
 	_play = ConcertUI.action(self, Rect2(789, 626, 335, 62), "", _start.bind(""), "primary", 22)
+	if _insts.size() >= 2:
+		ConcertUI.action(self, Rect2(28, 86, 136, 36), "双人同屏合奏", _open_duet_modal, "secondary", 15)
+	ConcertUI.action(self, Rect2(174, 86, 118, 36), "导入合奏码", _open_relay_modal, "ghost", 15)
+	_build_duet_modal()
+	_build_relay_modal()
 	_layout_parts()
 	_update_selected()
 	if not _cleared.is_empty():
@@ -248,6 +265,14 @@ func _input(event: InputEvent) -> void:
 		vp.set_input_as_handled()
 	match event.keycode:
 		KEY_ESCAPE:
+			if _duet_panel != null and _duet_panel.visible:
+				_duet_backdrop.visible = false
+				_duet_panel.visible = false
+				return
+			if _relay_panel != null and _relay_panel.visible:
+				_relay_backdrop.visible = false
+				_relay_panel.visible = false
+				return
 			_leave()
 		KEY_LEFT, KEY_RIGHT:
 			var unlocked := GameData.get_unlocked_parts(_level["id"])
@@ -308,6 +333,165 @@ func _draw_performer(button: Button, inst: String, idx: int) -> void:
 		ConcertUI.draw_centered(button, center + Vector2(0, 15), "未解锁", ConcertUI.font_regular(), 15, ConcertUI.DETAIL)
 	if hovering or selected:
 		ConcertUI.draw_twinkle(button, Vector2(center.x, bounds.position.y), 6.0, colour)
+
+func _build_duet_modal() -> void:
+	_duet_p1 = str(_insts[0])
+	_duet_p2 = str(_insts[1]) if _insts.size() > 1 else str(_insts[0])
+	_duet_backdrop = ColorRect.new()
+	_duet_backdrop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_duet_backdrop.color = Color("040821cc")
+	_duet_backdrop.mouse_filter = MOUSE_FILTER_STOP
+	_duet_backdrop.visible = false
+	add_child(_duet_backdrop)
+	_duet_panel = Panel.new()
+	_duet_panel.position = Vector2(280, 152)
+	_duet_panel.size = Vector2(720, 416)
+	_duet_panel.visible = false
+	_duet_panel.add_theme_stylebox_override("panel", ConcertUI.make_glass_stylebox(Color("0b1838fa"), Color(ConcertUI.GOLD, 0.85), 14, 1, 24))
+	add_child(_duet_panel)
+	var title := Label.new()
+	title.position = Vector2(32, 26)
+	title.size = Vector2(656, 38)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.text = "同屏双人实时合奏  ·  《%s》" % str(_level.name)
+	title.add_theme_font_override("font", ConcertUI.font_bold())
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", ConcertUI.GOLD)
+	_duet_panel.add_child(title)
+	for side in 2:
+		var lbl := Label.new()
+		lbl.position = Vector2(40, 96 + side * 108)
+		lbl.size = Vector2(640, 28)
+		lbl.text = "P1 声部（左侧 A S D F）：" if side == 0 else "P2 声部（右侧 J K L ; 或方向键）："
+		lbl.add_theme_font_override("font", ConcertUI.font_bold())
+		lbl.add_theme_font_size_override("font_size", 17)
+		lbl.add_theme_color_override("font_color", ConcertUI.ICE if side == 0 else ConcertUI.ROSE)
+		_duet_panel.add_child(lbl)
+		for i in _insts.size():
+			var iid := str(_insts[i])
+			var bw := minf(138.0, 620.0 / float(_insts.size()))
+			var btn := ConcertUI.action(_duet_panel, Rect2(40 + i * (bw + 10), 130 + side * 108, bw, 46), str(GameData.INSTRUMENT_NAMES.get(iid, iid)), _pick_duet_part.bind(side, iid), "ghost", 16)
+			if side == 0:
+				_duet_btns_p1.append(btn)
+			else:
+				_duet_btns_p2.append(btn)
+	ConcertUI.action(_duet_panel, Rect2(170, 338, 170, 48), "取消", func(): _duet_backdrop.visible = false; _duet_panel.visible = false, "secondary", 18)
+	ConcertUI.action(_duet_panel, Rect2(376, 338, 184, 48), "开启双人合奏", func():
+		AudioSynth.stop_ensemble_preview()
+		duet_requested.emit(GameData.selected_level_index, _duet_p1, _duet_p2)
+	, "primary", 19)
+	_sync_duet_btns()
+
+func _open_duet_modal() -> void:
+	_duet_backdrop.visible = true
+	_duet_panel.visible = true
+	_sync_duet_btns()
+	AudioSynth.play_ui_chime(true)
+
+func _pick_duet_part(side: int, iid: String) -> void:
+	if side == 0:
+		if iid == _duet_p2:
+			_duet_p2 = _duet_p1
+		_duet_p1 = iid
+	else:
+		if iid == _duet_p1:
+			_duet_p1 = _duet_p2
+		_duet_p2 = iid
+	AudioSynth.play_ui_chime(true)
+	_sync_duet_btns()
+
+func _sync_duet_btns() -> void:
+	for i in _insts.size():
+		var iid := str(_insts[i])
+		if i < _duet_btns_p1.size():
+			ConcertUI.style_glass_button(_duet_btns_p1[i], 16, "primary" if iid == _duet_p1 else "ghost")
+		if i < _duet_btns_p2.size():
+			ConcertUI.style_glass_button(_duet_btns_p2[i], 16, "primary" if iid == _duet_p2 else "ghost")
+
+func _build_relay_modal() -> void:
+	_relay_backdrop = ColorRect.new()
+	_relay_backdrop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_relay_backdrop.color = Color("040821cc")
+	_relay_backdrop.mouse_filter = MOUSE_FILTER_STOP
+	_relay_backdrop.visible = false
+	add_child(_relay_backdrop)
+	_relay_panel = Panel.new()
+	_relay_panel.position = Vector2(310, 198)
+	_relay_panel.size = Vector2(660, 324)
+	_relay_panel.visible = false
+	_relay_panel.add_theme_stylebox_override("panel", ConcertUI.make_glass_stylebox(Color("0b1838fa"), Color(ConcertUI.ICE, 0.82), 14, 1, 24))
+	add_child(_relay_panel)
+	var title := Label.new()
+	title.position = Vector2(32, 24)
+	title.size = Vector2(596, 34)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.text = "导入跨设备合奏接力码"
+	title.add_theme_font_override("font", ConcertUI.font_bold())
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", ConcertUI.GOLD)
+	_relay_panel.add_child(title)
+	var desc := Label.new()
+	desc.position = Vector2(32, 68)
+	desc.size = Vector2(596, 26)
+	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	desc.text = "粘贴好友的 GAOYA3: 合奏码，与好友企鹅同台演奏互补声部"
+	desc.add_theme_font_override("font", ConcertUI.font_regular())
+	desc.add_theme_font_size_override("font_size", 15)
+	desc.add_theme_color_override("font_color", ConcertUI.DETAIL)
+	_relay_panel.add_child(desc)
+	_relay_input = LineEdit.new()
+	_relay_input.position = Vector2(40, 110)
+	_relay_input.size = Vector2(580, 48)
+	_relay_input.placeholder_text = "粘贴 GAOYA3:... 分享码"
+	ConcertUI.style_glass_input(_relay_input, 15)
+	_relay_panel.add_child(_relay_input)
+	_relay_notice = Label.new()
+	_relay_notice.position = Vector2(40, 170)
+	_relay_notice.size = Vector2(580, 42)
+	_relay_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_relay_notice.add_theme_font_override("font", ConcertUI.font_bold())
+	_relay_notice.add_theme_font_size_override("font_size", 15)
+	_relay_notice.add_theme_color_override("font_color", ConcertUI.ROSE)
+	_relay_panel.add_child(_relay_notice)
+	ConcertUI.action(_relay_panel, Rect2(140, 238, 170, 48), "取消", func(): _relay_backdrop.visible = false; _relay_panel.visible = false, "secondary", 18)
+	ConcertUI.action(_relay_panel, Rect2(342, 238, 180, 48), "解析并合奏", _submit_relay_code, "primary", 18)
+
+func _open_relay_modal() -> void:
+	_relay_notice.text = ""
+	_relay_input.clear()
+	_relay_backdrop.visible = true
+	_relay_panel.visible = true
+	AudioSynth.play_ui_chime(true)
+
+func _submit_relay_code() -> void:
+	var parsed := GameData.decode_share_code(_relay_input.text)
+	if not bool(parsed.get("ok", false)):
+		_relay_notice.text = str(parsed.get("msg", "分享码无效"))
+		AudioSynth.play_ui_chime(false)
+		return
+	if str(parsed.get("type", "")) != "relay":
+		_relay_notice.text = "这是名片码，请前往「乐友」页导入；此处需使用合奏接力码"
+		AudioSynth.play_ui_chime(false)
+		return
+	var relay: Dictionary = parsed.relay
+	GameData.import_remote_friend(parsed.card)
+	var lvl_idx := 0
+	for i in GameData.LEVELS.size():
+		if str(GameData.LEVELS[i].id) == str(relay.pid):
+			lvl_idx = i
+			break
+	var lvl := GameData.get_level(lvl_idx)
+	var partner_inst := str(relay.inst)
+	var my_inst := str(_selected) if (_selected in lvl.instruments and _selected != partner_inst) else ""
+	if my_inst.is_empty():
+		for cand in lvl.instruments:
+			if str(cand) != partner_inst:
+				my_inst = str(cand)
+				break
+	if my_inst.is_empty():
+		my_inst = partner_inst
+	AudioSynth.stop_ensemble_preview()
+	relay_requested.emit(lvl_idx, my_inst, relay)
 
 func _draw_contents() -> void:
 	var c := _canvas

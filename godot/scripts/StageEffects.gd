@@ -206,6 +206,88 @@ static func draw_chord_burst(c: CanvasItem, p1: Vector2, p2: Vector2, progress: 
 		var sp := Vector2(lerpf(p1.x, p2.x, u), p1.y - sin(u * PI) * 14.0 - k * (42.0 + float(i % 3) * 18.0))
 		ConcertUI.draw_twinkle(c, sp, 7.5 * fade, Color(PEARL if i % 2 == 0 else col, fade))
 
+static func draw_trill_span(c: CanvasItem, p_head: Vector2, p_tail: Vector2, sc_head: float, sc_tail: float, alpha: float, sway: float, remaining_hits: int, active: bool) -> void:
+	if alpha <= 0.01:
+		return
+	var jade := Color("62ffd4")
+	var gold := Color("ffd96a")
+	var steps := 18
+	if p_head.y - p_tail.y > 4.0:
+		var left_wave := PackedVector2Array()
+		var right_wave := PackedVector2Array()
+		var center_wave := PackedVector2Array()
+		for i in range(steps + 1):
+			var u := float(i) / float(steps)
+			var base := p_head.lerp(p_tail, u)
+			var sc := lerpf(sc_head, sc_tail, u)
+			var amp := (13.0 if active else 9.0) * sc
+			var wave := sin(u * 14.0 - sway * 16.0) * amp
+			var half_w := 30.0 * sc
+			left_wave.append(base + Vector2(-half_w + wave * 0.4, 0.0))
+			right_wave.append(base + Vector2(half_w + wave * 0.4, 0.0))
+			center_wave.append(base + Vector2(wave, 0.0))
+		var poly := PackedVector2Array()
+		poly.append_array(left_wave)
+		for i in range(steps, -1, -1):
+			poly.append(right_wave[i])
+		c.draw_colored_polygon(poly, Color(jade, alpha * (0.34 if active else 0.22)))
+		c.draw_polyline(left_wave, Color(gold, alpha * 0.90), maxf(1.2, 2.4 * sc_head), true)
+		c.draw_polyline(right_wave, Color(gold, alpha * 0.90), maxf(1.2, 2.4 * sc_head), true)
+		c.draw_polyline(center_wave, Color(PEARL, alpha * 0.92), maxf(1.2, 2.8 * sc_head), true)
+	if remaining_hits > 0:
+		var badge_pos := p_head + Vector2(0.0, -56.0 * sc_head)
+		var r := Vector2(46.0 * sc_head, 22.0 * sc_head)
+		c.draw_style_box(ConcertUI.make_glass_stylebox(Color("#0c3638f0"), Color(gold, alpha), 8, 1, 0), Rect2(badge_pos - r * 0.5, r))
+		ConcertUI.draw_centered(c, badge_pos, "连打×%d" % remaining_hits, ConcertUI.font_bold(), maxi(10, int(round(14.0 * sc_head))), Color(gold, alpha))
+
+static func draw_gliss_ribbon(c: CanvasItem, p_head: Vector2, p_tail: Vector2, sc_head: float, sc_tail: float, alpha: float, sway: float, active: bool) -> void:
+	if alpha <= 0.01:
+		return
+	var steps := 20
+	var colors := [Color("59ecff"), Color("a98cff"), Color("ff7ad6"), Color("ffe27a")]
+	var left_pts := PackedVector2Array()
+	var right_pts := PackedVector2Array()
+	var mid_pts := PackedVector2Array()
+	for i in range(steps + 1):
+		var u := float(i) / float(steps)
+		var smooth_u := u * u * (3.0 - 2.0 * u)
+		var x := lerpf(p_head.x, p_tail.x, smooth_u)
+		var y := lerpf(p_head.y, p_tail.y, u)
+		var sc := lerpf(sc_head, sc_tail, u)
+		var hw := (26.0 if active else 20.0) * sc
+		left_pts.append(Vector2(x - hw, y))
+		right_pts.append(Vector2(x + hw, y))
+		mid_pts.append(Vector2(x, y))
+	var poly := PackedVector2Array()
+	poly.append_array(left_pts)
+	for i in range(steps, -1, -1):
+		poly.append(right_pts[i])
+	c.draw_colored_polygon(poly, Color(colors[1], alpha * (0.40 if active else 0.28)))
+	for i in range(steps):
+		var seg_col: Color = colors[i % colors.size()]
+		c.draw_line(mid_pts[i], mid_pts[i + 1], Color(seg_col, alpha * 0.90), maxf(2.0, 9.0 * lerpf(sc_head, sc_tail, float(i) / float(steps))), true)
+	c.draw_polyline(mid_pts, Color(PEARL, alpha * 0.95), maxf(1.2, 2.4 * sc_head), true)
+	c.draw_polyline(left_pts, Color(colors[3], alpha * 0.85), maxf(1.0, 1.8 * sc_head), true)
+	c.draw_polyline(right_pts, Color(colors[0], alpha * 0.85), maxf(1.0, 1.8 * sc_head), true)
+	var dir_sign := 1.0 if p_tail.x >= p_head.x else -1.0
+	for k in range(3):
+		var ph := fposmod(float(k) / 3.0 + sway * 1.4, 1.0)
+		var idx := clampi(int(ph * float(steps)), 0, steps)
+		var ap := mid_pts[idx]
+		var sc := lerpf(sc_head, sc_tail, ph)
+		c.draw_colored_polygon(PackedVector2Array([
+			ap + Vector2(-8.0 * dir_sign * sc, -9.0 * sc),
+			ap + Vector2(10.0 * dir_sign * sc, 0.0),
+			ap + Vector2(-8.0 * dir_sign * sc, 9.0 * sc),
+		]), Color(PEARL, alpha * 0.92))
+	ConcertUI.draw_smooth_glow(c, p_tail, 44.0 * sc_tail, 20.0 * sc_tail, Color(colors[3], alpha * 0.72))
+	c.draw_colored_polygon(_diamond_poly(p_tail, 15.0 * sc_tail, 10.0 * sc_tail), Color(PEARL, alpha))
+	c.draw_colored_polygon(_diamond_poly(p_tail, 9.0 * sc_tail, 6.0 * sc_tail), Color(colors[0], alpha))
+	var tag_pos := p_head + Vector2(0.0, -56.0 * sc_head)
+	var tbox := Vector2(54.0 * sc_head, 22.0 * sc_head)
+	c.draw_style_box(ConcertUI.make_glass_stylebox(Color("#2a1746f0"), Color(colors[3], alpha), 8, 1, 0), Rect2(tag_pos - tbox * 0.5, tbox))
+	ConcertUI.draw_centered(c, tag_pos, "滑扫→" if dir_sign > 0.0 else "←滑扫", ConcertUI.font_bold(), maxi(10, int(round(13.0 * sc_head))), Color(colors[3], alpha))
+
 static func draw_musical_note(c: CanvasItem, center: Vector2, sc: float, tint: Color, notation: String, alpha: float, held: bool = false, shimmer_t: float = 0.0, approach_bloom: float = 0.0, accent: bool = false) -> void:
 	if alpha <= 0.01:
 		return

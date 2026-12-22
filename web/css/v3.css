@@ -1,0 +1,300 @@
+/* v3.0.0: Lobby secondary pills, Duet Co-op, Concert Tour, Free Jam Studio, and Share Code modals */
+.lobby-v3-pills {
+  position: absolute;
+  left: 28px;
+  bottom: 28px;
+  display: flex;
+  gap: 12px;
+  z-index: 6;
+}
+.lobby-v3-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 226, 152, 0.56);
+  background: rgba(8, 23, 54, 0.88);
+  color: #fff9ef;
+  font: 700 16px "LXGW WenKai", sans-serif;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.lobby-v3-pill:hover {
+  transform: translateY(-2px);
+  border-color: #ffe298;
+  color: #ffe298;
+}
+.lobby-v3-pill small {
+  color: #8af2ff;
+  font: 700 13px Rajdhani, sans-serif;
+}
+
+.stage-v3-actions {
+  display: flex;
+  gap: 8px;
+  margin-right: 10px;
+}
+.res-relay-btn {
+  margin-left: 10px;
+  padding: 4px 12px;
+  font-size: 13px;
+}
+.relay-clear-badge {
+  margin-top: 8px;
+  color: #83ebff;
+  font-size: 14px;
+  font-weight: 700;
+}
+.friend-remote-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(18, 57, 78, 0.92);
+  border: 1px solid rgba(138, 242, 255, 0.8);
+  color: #8af2ff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.friends-share-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Duet Co-op Screen */
+#duet-canvas {
+  width: 1280px;
+  height: 720px;
+  display: block;
+}
+.duet-picker-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+.duet-result-card {
+  width: 640px;
+  padding: 28px;
+  text-align: center;
+}
+.duet-result-players {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 18px 0;
+}
+.duet-p-box {
+  padding: 14px;
+  border-radius: 10px;
+  background: rgba(18, 36, 74, 0.8);
+  border: 1px solid rgba(138, 242, 255, 0.35);
+}
+
+/* Tour Medley Screen */
+.tour-workspace {
+  position: absolute;
+  inset: 90px 36px 28px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+.tour-card {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tour-card h3 {
+  margin: 0;
+  font-size: 21px;
+}
+.tour-card-sub {
+  color: #c4d5f4;
+  font-size: 14px;
+}
+.tour-badges {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+}
+.tour-badge-pill {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 226, 152, 0.65);
+  color: #ffe298;
+}
+.tour-leg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+.tour-leg-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tour-leg-row img {
+  width: 54px;
+  height: 54px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.tour-leg-info {
+  flex: 1;
+  font-size: 14px;
+}
+.tour-leg-info small {
+  display: block;
+  color: #c4d5f4;
+}
+.tour-modal-card {
+  width: 680px;
+  padding: 32px;
+  text-align: center;
+}
+
+/* Free Jam Studio Screen */
+.studio-workspace {
+  position: absolute;
+  inset: 82px 48px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.studio-stage {
+  position: relative;
+  height: 248px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+#studio-penguin-mount {
+  width: 220px;
+  height: 210px;
+  transition: transform 0.12s ease;
+}
+#studio-penguin-mount.bounce {
+  transform: translateY(-10px) scale(1.03);
+}
+#studio-last-note {
+  margin-top: 6px;
+  color: #ffe298;
+  font-size: 18px;
+  font-weight: 700;
+}
+.studio-inst-strip {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 8px;
+  width: 1020px;
+}
+.studio-inst-btn {
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid rgba(138, 184, 246, 0.35);
+  background: rgba(7, 21, 53, 0.72);
+  color: #c4d5f4;
+  font: 700 13px "LXGW WenKai", sans-serif;
+  cursor: pointer;
+}
+.studio-inst-btn.active {
+  background: #ffda88;
+  color: #2a1931;
+  border-color: #fff3c4;
+}
+.studio-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.studio-ctrl-pill {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(138, 184, 246, 0.45);
+  background: rgba(14, 32, 68, 0.85);
+  color: #fff9ef;
+  font: 700 14px "LXGW WenKai", sans-serif;
+  cursor: pointer;
+}
+.studio-ctrl-pill.active {
+  background: #ffda88;
+  color: #2a1931;
+}
+#studio-metro-lamp {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #3d4f73;
+  transition: transform 0.08s, background 0.08s;
+}
+#studio-metro-lamp.pulse {
+  background: #ffe298;
+  transform: scale(1.4);
+}
+.studio-keyboard {
+  position: relative;
+  display: flex;
+  width: 900px;
+  height: 176px;
+  gap: 4px;
+}
+.studio-key.white {
+  flex: 1;
+  border-radius: 0 0 8px 8px;
+  border: 1px solid #8ca2c8;
+  background: #f7f4eb;
+  color: #1a2648;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding-bottom: 12px;
+  gap: 4px;
+  cursor: pointer;
+  font-family: Rajdhani, sans-serif;
+}
+.studio-key.white.pressed {
+  background: #ffdf88;
+  transform: translateY(2px);
+}
+.studio-key.white strong { font-size: 20px; }
+.studio-key.white span { font-size: 13px; color: #566c96; }
+.studio-key.black {
+  position: absolute;
+  top: 0;
+  width: 56px;
+  height: 106px;
+  border-radius: 0 0 6px 6px;
+  border: 1px solid #5674b0;
+  background: #101b36;
+  color: #ffe298;
+  font: 700 13px Rajdhani, sans-serif;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 10px;
+  cursor: pointer;
+  z-index: 3;
+}
+.studio-key.black.pressed {
+  background: #ffbb5e;
+  color: #101b36;
+}
+.relay-invite-card {
+  width: 680px;
+  padding: 28px;
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 24px;
+  align-items: center;
+}

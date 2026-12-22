@@ -81,6 +81,11 @@ export class PlayEngine {
       this.pointers.set(e.pointerId, lane);
       this.pressLane(lane, 'p:' + e.pointerId, this._inputTime(e));
     }, options);
+    this.canvas.addEventListener('pointermove', e => {
+      if (!this.running || this.paused || this.previewMode || this.demo || !this.pointers.has(e.pointerId)) return;
+      const lane = this._hitTestLane(e.clientX, e.clientY);
+      if (lane >= 0) this._checkGlissSweep(lane, this._inputTime(e));
+    }, options);
     const focusLost = () => {
       if (!this.running || this.paused || this.previewMode) return;
       this.pause();
@@ -142,7 +147,7 @@ export class PlayEngine {
   }
 
   start({ piece, instrumentId, theme, aura, hitFx, skinId, backId, podiumId,
-    playMode = 'normal', settings, demo = false, modifiers = {} }) {
+    playMode = 'normal', settings, demo = false, modifiers = {}, relayPartner = null, tourCtx = null }) {
     this.stop();
     this.piece = piece;
     this.instrumentId = instrumentId;
@@ -154,6 +159,8 @@ export class PlayEngine {
     this.backId = backId;
     this.podiumId = podiumId;
     this.playMode = playMode;
+    this.relayPartner = demo ? null : (relayPartner || null);
+    this.tourCtx = tourCtx || null;
     this.modifiers = {
       mirror: Boolean(modifiers?.mirror && !demo),
       hidden: Boolean(modifiers?.hidden && !demo),
@@ -164,12 +171,21 @@ export class PlayEngine {
     this.notes = (piece.tracks[instrumentId] || []).map(note => ({
       ...note,
       lane: this.modifiers.mirror ? 3 - note.lane : note.lane,
+      glissTo: note.special === 'gliss'
+        ? (this.modifiers.mirror ? 3 - note.glissTo : note.glissTo)
+        : undefined,
+      trillDone: 0,
       hitTime: LEAD_IN_SEC + note.beat * this.secPerBeat,
       endTime: LEAD_IN_SEC + (note.beat + note.dur) * this.secPerBeat,
       durSec: note.dur * this.secPerBeat,
       state: 'pending',
       voiceHandle: null,
     }));
+    this.activeTrills = [];
+    this.activeGliss = [];
+    this.glissArps = [];
+    this.trillBonusTotal = 0;
+    this.glissBonusTotal = 0;
     this.chordBridges = [];
     // Tracks are in beat order. Keep pair references on the run copies only.
     for (let i = 1; i < this.notes.length; i++) {
@@ -186,6 +202,10 @@ export class PlayEngine {
     this.songDuration = last + 1.4;
     this.songTime = 0;
     this.run = new RunScore();
+    if (this.tourCtx?.initialCombo) {
+      this.run.combo = Number(this.tourCtx.initialCombo) || 0;
+      this.run.maxCombo = this.run.combo;
+    }
     this.running = true;
     this.paused = false;
     this.previewMode = false;
@@ -198,7 +218,7 @@ export class PlayEngine {
     ]).sort((a, b) => a.time - b.time || Number(a.down) - Number(b.down));
     this.resumeLeft = 0;
     this.stage.start(this);
-    this.sound.prepare(piece, instrumentId, this.firstTime, LEAD_IN_SEC, this.demo, tempoScale);
+    this.sound.prepare(piece, instrumentId, this.firstTime, LEAD_IN_SEC, this.demo, tempoScale, this.relayPartner);
     this._notifyHUD();
     this.startPerfMs = performance.now();
     this._requestFrame();
@@ -294,6 +314,7 @@ export class PlayEngine {
 
     const judgeTime = this._judgeTime(time);
     this._advanceDue(judgeTime, time);
+    this._checkGlissSweep(lane, time);
     let best = null;
     let distance = Infinity;
     for (const n of this.notes) {
@@ -305,11 +326,54 @@ export class PlayEngine {
       }
     }
     if (!best) {
+      const tr = this.activeTrills?.find(item => item.lane === lane && judgeTime <= item.endTime + 0.08);
+      if (tr) {
+        tr.hitsDone++;
+        tr.note.trillDone = tr.hitsDone;
+        const pts = (!this.demo && !tr.bonusAwarded && tr.hitsDone >= tr.targetHits) ? 270 : (!this.demo ? 120 : 0);
+        if (!tr.bonusAwarded && tr.hitsDone >= tr.targetHits) tr.bonusAwarded = true;
+        this.run.score += pts;
+        this.trillBonusTotal += pts;
+        if (!this.previewMode && !this.demo) {
+          this.sound.lead({ ...tr.note, freq: (tr.note.freq || 440) * (tr.hitsDone % 2 === 0 ? Math.pow(2, 2 / 12) : 1) }, 0.14);
+        }
+        this._notifyHUD();
+        this.stage.hit({
+          rating: 'perfect', time, points: pts, delta: 0, ignite: false, tail: false,
+          accent: true, fever: this.run.fever, lane, hold: false, combo: this.combo,
+          customLabel: tr.bonusAwarded ? 'TRILL ★' : 'TRILL +120',
+        });
+        return;
+      }
       this.stage.press(lane, time);
       return;
     }
     const delta = judgeTime - best.hitTime;
     this._head(best, rateHead(delta, this.windows), time);
+  }
+
+  _checkGlissSweep(lane, time) {
+    if (!this.activeGliss?.length) return false;
+    const judgeTime = this._judgeTime(time);
+    for (let i = this.activeGliss.length - 1; i >= 0; i--) {
+      const g = this.activeGliss[i];
+      if (!g.done && g.glissTo === lane && judgeTime <= g.endTime + 0.16) {
+        g.done = true;
+        const pts = this.demo ? 0 : 180;
+        this.run.score += pts;
+        this.glissBonusTotal += pts;
+        this.stage.chordBurst?.(g.fromLane, lane, time, true);
+        this.stage.hit({
+          rating: 'perfect', time, points: pts, delta: 0, ignite: false, tail: false,
+          accent: true, fever: this.run.fever, lane, hold: false, combo: this.combo,
+          customLabel: 'GLISS ★',
+        });
+        this._notifyHUD();
+        this.activeGliss.splice(i, 1);
+        return true;
+      }
+    }
+    return false;
   }
 
   releaseLane(lane, inputId = 'default', time = this.songTime) {
@@ -334,6 +398,19 @@ export class PlayEngine {
     for (const held of this.activeHolds) {
       if (held && judgeTime - held.endTime > TAIL_LATE + 1e-7) this._tail(held, time);
     }
+    for (let i = (this.glissArps?.length || 0) - 1; i >= 0; i--) {
+      const a = this.glissArps[i];
+      if (judgeTime >= a.time) {
+        this.sound.lead({ ...a.note, freq: a.freq }, 0.15);
+        this.glissArps.splice(i, 1);
+      }
+    }
+    if (this.activeTrills?.length) {
+      this.activeTrills = this.activeTrills.filter(tr => judgeTime <= tr.endTime + 0.08);
+    }
+    if (this.activeGliss?.length) {
+      this.activeGliss = this.activeGliss.filter(g => judgeTime <= g.endTime + 0.16);
+    }
     for (const note of this.notes) {
       if (note.state === 'pending' && judgeTime - note.hitTime > this.windows.off + 1e-7) {
         this._head(note, 'miss', time);
@@ -354,6 +431,27 @@ export class PlayEngine {
         note.voiceHandle = this.sound.lead(note, note.isHold ? note.durSec - delta : note.durSec);
       }
       if (note.isHold) this.activeHolds[note.lane] = note;
+      if (note.special === 'trill') {
+        note.trillDone = 1;
+        this.activeTrills?.push({
+          note, lane: note.lane, endTime: note.endTime, hitsDone: 1,
+          targetHits: note.trillHits || 3, bonusAwarded: false,
+        });
+      } else if (note.special === 'gliss') {
+        const dir = note.glissTo >= note.lane ? 2 : -2;
+        if (!this.previewMode && !this.demo) {
+          for (let k = 1; k <= 3; k++) {
+            this.glissArps?.push({
+              time: note.hitTime + k * 0.048,
+              note,
+              freq: (note.freq || 440) * Math.pow(2, (dir * k) / 12),
+            });
+          }
+        }
+        this.activeGliss?.push({
+          note, fromLane: note.lane, glissTo: note.glissTo, endTime: note.endTime, done: false,
+        });
+      }
       if ((rating === 'perfect' || rating === 'good') && note.chordPair &&
           (note.chordPair.state === 'hit' || note.chordPair.state === 'holding')) {
         this.stage.chordBurst?.(note.lane, note.chordPair.lane, time, Boolean(note.accent || note.chordPair.accent));
@@ -417,6 +515,10 @@ export class PlayEngine {
       demo: this.demo,
       playMode: this.playMode,
       modifiers: { ...this.modifiers },
+      relayPartner: this.relayPartner,
+      tourCtx: this.tourCtx,
+      trillBonus: this.trillBonusTotal || 0,
+      glissBonus: this.glissBonusTotal || 0,
       ...this.run.result(this.notes),
     });
   }

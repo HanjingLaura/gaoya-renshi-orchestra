@@ -1,6 +1,7 @@
 extends Control
 
 signal back_requested()
+signal relay_duet_requested(level_idx: int, inst: String, relay: Dictionary)
 
 const PAGE_SIZE := 6
 
@@ -18,6 +19,12 @@ var _folio_backdrop: ColorRect
 var _folio_modal: Panel
 var _folio_friend: Dictionary = {}
 var _folio_canvas: Control
+var _relay_backdrop: ColorRect
+var _relay_modal: Panel
+var _relay_canvas: Control
+var _pending_relay: Dictionary = {}
+var _relay_my_inst := ""
+var _relay_part_btns: Array[Button] = []
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -43,18 +50,20 @@ func _ready() -> void:
 	_nickname = LineEdit.new()
 	_nickname.position = Vector2(875, 210)
 	_nickname.size = Vector2(338, 48)
-	_nickname.max_length = 14
-	_nickname.placeholder_text = "输入乐手昵称"
+	_nickname.max_length = 1024
+	_nickname.placeholder_text = "输入昵称或粘贴 GAOYA3: 码"
 	_nickname.text_submitted.connect(_add_friend)
-	ConcertUI.style_glass_input(_nickname, 18)
+	ConcertUI.style_glass_input(_nickname, 16)
 	add_child(_nickname)
-	ConcertUI.action(self, Rect2(875, 276, 338, 52), "添加乐友", func(): _add_friend(_nickname.text), "primary", 21)
+	ConcertUI.action(self, Rect2(875, 268, 338, 46), "添加乐友 / 导入分享码", func(): _add_friend(_nickname.text), "primary", 18)
+	ConcertUI.action(self, Rect2(875, 322, 164, 36), "复制我的名片码", _copy_my_card, "secondary", 14)
+	ConcertUI.action(self, Rect2(1049, 322, 164, 36), "从剪贴板导入", _import_clipboard_code, "ghost", 14)
 	_notice = Label.new()
-	_notice.position = Vector2(875, 341)
-	_notice.size = Vector2(338, 57)
+	_notice.position = Vector2(875, 364)
+	_notice.size = Vector2(338, 38)
 	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_notice.add_theme_font_override("font", ConcertUI.font_bold())
-	_notice.add_theme_font_size_override("font_size", 16)
+	_notice.add_theme_font_size_override("font_size", 14)
 	add_child(_notice)
 	_suggestions = ScrollContainer.new()
 	_suggestions.position = Vector2(875, 458)
@@ -67,6 +76,7 @@ func _ready() -> void:
 	_available.add_theme_constant_override("separation", 10)
 	_suggestions.add_child(_available)
 	_build_folio_modal()
+	_build_relay_invite_modal()
 	_refresh()
 
 func _build_folio_modal() -> void:
@@ -109,8 +119,121 @@ func _close_folio() -> void:
 	if _folio_modal != null:
 		_folio_modal.visible = false
 
+func _copy_my_card() -> void:
+	var code := GameData.build_friend_card_code()
+	DisplayServer.clipboard_set(code)
+	_notice.text = "已复制我的名片码（可发给好友）"
+	_notice.add_theme_color_override("font_color", ConcertUI.GOLD)
+	AudioSynth.play_coin_chime()
+
+func _import_clipboard_code() -> void:
+	_add_friend(DisplayServer.clipboard_get())
+
+func _build_relay_invite_modal() -> void:
+	_relay_backdrop = ColorRect.new()
+	_relay_backdrop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_relay_backdrop.color = Color("040821cc")
+	_relay_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_relay_backdrop.visible = false
+	add_child(_relay_backdrop)
+	_relay_modal = Panel.new()
+	_relay_modal.position = Vector2(270, 128)
+	_relay_modal.size = Vector2(740, 464)
+	_relay_modal.visible = false
+	_relay_modal.add_theme_stylebox_override("panel", ConcertUI.make_glass_stylebox(Color("0b1838fa"), Color(ConcertUI.ROSE, 0.85), 14, 1, 24))
+	add_child(_relay_modal)
+	_relay_canvas = Control.new()
+	_relay_canvas.position = Vector2.ZERO
+	_relay_canvas.size = Vector2(740, 464)
+	_relay_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_relay_canvas.draw.connect(_draw_relay_invite)
+	_relay_modal.add_child(_relay_canvas)
+	ConcertUI.action(_relay_modal, Rect2(330, 392, 160, 46), "稍后", func(): _relay_backdrop.visible = false; _relay_modal.visible = false, "secondary", 17)
+	ConcertUI.action(_relay_modal, Rect2(506, 392, 200, 46), "立即接力合奏", _start_relay_duet, "primary", 18)
+
+func _open_relay_invite(relay: Dictionary) -> void:
+	_pending_relay = relay
+	var lvl := GameData.get_level_by_id(str(relay.pid))
+	var p_inst := str(relay.inst)
+	_relay_my_inst = ""
+	for b in _relay_part_btns:
+		_relay_modal.remove_child(b)
+		b.queue_free()
+	_relay_part_btns.clear()
+	var choices: Array = []
+	for cand in lvl.instruments:
+		if str(cand) != p_inst:
+			choices.append(str(cand))
+	if choices.is_empty():
+		choices.append(p_inst)
+	_relay_my_inst = str(choices[0])
+	for i in choices.size():
+		var cid := str(choices[i])
+		var bw := minf(120.0, 380.0 / float(choices.size()))
+		var btn := ConcertUI.action(_relay_modal, Rect2(330 + i * (bw + 8), 312, bw, 40), str(GameData.INSTRUMENT_NAMES.get(cid, cid)), _select_relay_inst.bind(cid), "primary" if i == 0 else "ghost", 15)
+		_relay_part_btns.append(btn)
+	_relay_backdrop.visible = true
+	_relay_modal.visible = true
+	_relay_canvas.queue_redraw()
+
+func _select_relay_inst(cid: String) -> void:
+	_relay_my_inst = cid
+	var lvl := GameData.get_level_by_id(str(_pending_relay.pid))
+	var p_inst := str(_pending_relay.inst)
+	var choices: Array = []
+	for cand in lvl.instruments:
+		if str(cand) != p_inst:
+			choices.append(str(cand))
+	if choices.is_empty():
+		choices.append(p_inst)
+	for i in _relay_part_btns.size():
+		ConcertUI.style_glass_button(_relay_part_btns[i], 15, "primary" if str(choices[i]) == _relay_my_inst else "ghost")
+
+func _start_relay_duet() -> void:
+	if _pending_relay.is_empty():
+		return
+	var lvl_idx := 0
+	for i in GameData.LEVELS.size():
+		if str(GameData.LEVELS[i].id) == str(_pending_relay.pid):
+			lvl_idx = i
+			break
+	relay_duet_requested.emit(lvl_idx, _relay_my_inst, _pending_relay.duplicate(true))
+
+func _draw_relay_invite() -> void:
+	if _pending_relay.is_empty():
+		return
+	var c := _relay_canvas
+	var r := _pending_relay
+	var lvl := GameData.get_level_by_id(str(r.pid))
+	var p_inst := str(r.inst)
+	ConcertUI.draw_soloist(c, p_inst, str(r.get("aura", "aura_none")), Vector2(164, 346), 216, 108, ConcertUI.ROSE, 0.35, 0.0, Color.WHITE, str(r.get("back", "back_none")), str(r.get("podium", "podium_star")))
+	ConcertUI.draw_centered(c, Vector2(164, 416), str(r.get("nickname", "")), ConcertUI.font_bold(), 22, ConcertUI.GOLD)
+	c.draw_string(ConcertUI.font_bold(), Vector2(330, 74), "跨设备合奏接力邀请", HORIZONTAL_ALIGNMENT_LEFT, 380, 26, ConcertUI.GOLD)
+	c.draw_string(ConcertUI.font_bold(), Vector2(330, 126), "曲目：《%s》" % str(lvl.name), HORIZONTAL_ALIGNMENT_LEFT, 380, 21, ConcertUI.PAPER)
+	c.draw_string(ConcertUI.font_regular(), Vector2(330, 166), "好友已演奏：%s  ·  评级 %s（%d%%）" % [str(GameData.INSTRUMENT_NAMES.get(p_inst, p_inst)), str(r.grade), int(r.acc)], HORIZONTAL_ALIGNMENT_LEFT, 380, 17, ConcertUI.ROSE)
+	c.draw_string(ConcertUI.font_regular(), Vector2(330, 200), "得分：%d  ·  ★%d" % [int(r.sc), int(r.stars)], HORIZONTAL_ALIGNMENT_LEFT, 380, 17, ConcertUI.ICE)
+	c.draw_string(ConcertUI.font_bold(), Vector2(330, 286), "选择你要合奏的互补声部：", HORIZONTAL_ALIGNMENT_LEFT, 380, 17, ConcertUI.PAPER)
+
 func _add_friend(nickname: String) -> void:
-	var result := GameData.add_friend_by_nickname(nickname)
+	var trimmed := nickname.strip_edges()
+	if trimmed.begins_with(GameData.SHARE_PREFIX):
+		var parsed := GameData.decode_share_code(trimmed)
+		if not bool(parsed.get("ok", false)):
+			_notice.text = str(parsed.get("msg", "分享码无效"))
+			_notice.add_theme_color_override("font_color", ConcertUI.ROSE)
+			AudioSynth.play_ui_chime(false)
+			return
+		var imp := GameData.import_remote_friend(parsed.card)
+		_notice.text = str(imp.get("msg", ""))
+		_notice.add_theme_color_override("font_color", ConcertUI.ICE if bool(imp.get("ok", false)) else ConcertUI.ROSE)
+		if bool(imp.get("ok", false)):
+			_nickname.clear()
+			AudioSynth.play_coin_chime()
+			_refresh()
+			if str(parsed.get("type", "")) == "relay":
+				_open_relay_invite(parsed.relay)
+		return
+	var result := GameData.add_friend_by_nickname(trimmed)
 	_notice.text = result["msg"]
 	if result["ok"]:
 		_notice.add_theme_color_override("font_color", ConcertUI.ICE)
@@ -195,6 +318,10 @@ func _draw_card(c: Control, friend: Dictionary, rank_idx: int) -> void:
 		var rbox := Rect2(146, 14, 48, 24)
 		c.draw_style_box(ConcertUI.make_glass_stylebox(Color(rcol, 0.18), Color(rcol, 0.85), 6, 1, 0), rbox)
 		ConcertUI.draw_centered(c, rbox.get_center(), "#%d" % (rank_idx + 1), ConcertUI.font_score(), 15, rcol)
+	if bool(friend.get("imported", false)):
+		var ibox := Rect2(14, 46, 56, 20)
+		c.draw_style_box(ConcertUI.make_glass_stylebox(Color("#12394ef0"), Color(ConcertUI.ICE, 0.8), 6, 1, 0), ibox)
+		ConcertUI.draw_centered(c, ibox.get_center(), "跨设备", ConcertUI.font_bold(), 12, ConcertUI.ICE)
 	var stats := "完奏 %d 首    /    通过 %d 声部" % [friend["finished"].size(), friend["cleared_parts"]]
 	ConcertUI.draw_centered(c, Vector2(126, 213), stats, ConcertUI.font_regular(), 15, ConcertUI.DETAIL)
 
@@ -249,14 +376,14 @@ func _draw_contents() -> void:
 		ConcertUI.draw_podium(c, Vector2(424, 439), 164.0, ConcertUI.ICE, 0.17, 0.0)
 		c.draw_texture_rect(ConcertUI.get_tex("res://assets/art/friends.webp"), Rect2(291, 194, 266, 266), false)
 		ConcertUI.draw_centered(c, Vector2(424, 526), "还没有乐友", ConcertUI.font_bold(), 26, ConcertUI.PAPER)
-		ConcertUI.draw_centered(c, Vector2(424, 568), "添加后可以查看对方的演奏记录和舞台风格", ConcertUI.font_regular(), 18, ConcertUI.DETAIL)
+		ConcertUI.draw_centered(c, Vector2(424, 568), "输入本机昵称，或粘贴 GAOYA3: 名片/合奏码", ConcertUI.font_regular(), 18, ConcertUI.DETAIL)
 	elif _page_count() > 1:
 		ConcertUI.draw_centered(c, Vector2(424, 655), "%d / %d" % [_page + 1, _page_count()], ConcertUI.font_score(), 24, ConcertUI.GOLD)
 	c.draw_string(ConcertUI.font_bold(), Vector2(875, 143), "邀请乐友", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, ConcertUI.PAPER)
 	var me := GameData._build_account_card(GameData.get_profile())
 	var my_career := "我的生涯：★%d · 大师%d · FC%d · AP%d" % [int(me.stars), int(me.master_clears), int(me.fc_clears), int(me.ap_clears)]
 	c.draw_string(ConcertUI.font_regular(), Vector2(875, 110), my_career, HORIZONTAL_ALIGNMENT_LEFT, 360, 14, ConcertUI.GOLD)
-	c.draw_string(ConcertUI.font_regular(), Vector2(875, 181), "可以添加同一台设备上的其他乐手", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, ConcertUI.DETAIL)
+	c.draw_string(ConcertUI.font_regular(), Vector2(875, 181), "本机昵称或跨设备 GAOYA3: 分享码", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ConcertUI.DETAIL)
 	ConcertUI.draw_fade(c, Rect2(875, 392, 338, 1), ConcertUI.LINE, Color(ConcertUI.LINE, 0.05))
 	c.draw_string(ConcertUI.font_bold(), Vector2(875, 435), "本机乐手", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, ConcertUI.PAPER)
 	if _available.get_child_count() == 0:
@@ -268,6 +395,10 @@ func _input(event: InputEvent) -> void:
 		var vp := get_viewport()
 		if vp:
 			vp.set_input_as_handled()
+		if _relay_modal != null and _relay_modal.visible:
+			_relay_backdrop.visible = false
+			_relay_modal.visible = false
+			return
 		if _folio_modal != null and _folio_modal.visible:
 			_close_folio()
 			return

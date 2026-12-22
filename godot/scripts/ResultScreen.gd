@@ -30,6 +30,7 @@ var _mean_error := 0
 var _signed_mean_ms := 0
 var _count_played := 0
 var _calibrate_btn: Button
+var _relay_btn: Button
 var _suggested_offset := 0
 var _feedback := ""
 var _next_label := ""
@@ -133,8 +134,22 @@ func _build_controls() -> void:
 		ConcertUI.action(self, Rect2(x, 618, RIGHT - x, 58), _next_label, _leave.bind(next_requested), "primary" if _passed else "secondary", 20)
 	var cur_off := int(GameData.get_settings().audio_offset_ms)
 	_suggested_offset = clampi(cur_off + roundi(float(_signed_mean_ms) / 5.0) * 5, -120, 120)
+	var has_relay := _passed and str(_res.get("play_mode", "normal")) != "practice" and not bool(_res.get("demo", false))
 	if abs(_signed_mean_ms) >= 15 and _count_played >= 8 and str(_res.get("play_mode", "normal")) != "practice" and _suggested_offset != cur_off:
-		_calibrate_btn = ConcertUI.action(self, Rect2(968, 437, 252, 34), "一键校准延迟 (%+d ms)" % _suggested_offset, _apply_calibration, "ghost", 14)
+		var cal_x := 802.0 if has_relay else 968.0
+		var cal_w := 204.0 if has_relay else 252.0
+		var cal_txt := ("一键校准 (%+d ms)" if has_relay else "一键校准延迟 (%+d ms)") % _suggested_offset
+		_calibrate_btn = ConcertUI.action(self, Rect2(cal_x, 434, cal_w, 34), cal_txt, _apply_calibration, "ghost", 14)
+	if has_relay:
+		_relay_btn = ConcertUI.action(self, Rect2(1016, 434, 204, 34), "复制合奏接力码", _copy_relay_code, "secondary", 14)
+
+func _copy_relay_code() -> void:
+	var code := GameData.build_relay_code(_res, str(_res.get("hit_mask", "")))
+	DisplayServer.clipboard_set(code)
+	AudioSynth.play_coin_chime()
+	if _relay_btn != null:
+		_relay_btn.text = "已复制接力码 ✓"
+		ConcertUI.style_glass_button(_relay_btn, 14, "primary")
 
 func _apply_calibration() -> void:
 	GameData.update_settings({"audio_offset_ms": _suggested_offset})
@@ -279,6 +294,10 @@ func _draw_title(c: CanvasItem) -> void:
 		ConcertUI.draw_centered(c, Vector2(HERO_X, 32), "MASTER" if mode == "master" else "排练 0.75×", bold, 18, GOLD if mode == "master" else BLUE)
 	if int(_res.get("accent_total", 0)) > 0:
 		ConcertUI.draw_centered(c, Vector2(HERO_X, 688), "重音 ★ %d / %d" % [_res.accent_hits, _res.accent_total], bold, 16, GOLD)
+	if _res.has("relay_partner") and not (_res.get("relay_partner", {}) as Dictionary).is_empty():
+		var rp: Dictionary = _res.get("relay_partner", {})
+		var rb := int(_res.get("relay_bonus", 0))
+		ConcertUI.draw_centered(c, Vector2(HERO_X, 58), "跨设备合奏通关 · 搭档 %s%s" % [str(rp.get("nickname", "")), (" (+%d♪)" % rb) if rb > 0 else ""], bold, 15, MINT)
 	ConcertUI.draw_coin_pill(c, Rect2(1055, 21, 138, 40), int(GameData.get_profile().get("coins", 0)))
 	var progress := 1.0 - pow(1.0 - clampf(_t / 0.86, 0.0, 1.0), 3.0)
 	var display := roundi(float(_res.get("score", 0)) * progress)
@@ -357,9 +376,9 @@ func _draw_accuracy(c: CanvasItem) -> void:
 	c.draw_string(font, Vector2(LEFT, 459), "击打偏差", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, BLUE)
 	if _count_played > 0:
 		var bias := "节奏精准" if abs(_signed_mean_ms) < 8 else (("偏早 %d ms" % absi(_signed_mean_ms)) if _signed_mean_ms < 0 else ("偏晚 %d ms" % _signed_mean_ms))
-		var caption := "平均 ±%d ms · %s" % [_mean_error, bias]
-		var right_edge := 954.0 - LEFT if _calibrate_btn != null else RIGHT - LEFT
-		c.draw_string(font, Vector2(LEFT, 459), caption, HORIZONTAL_ALIGNMENT_RIGHT, right_edge, 16, BLUE)
+		var caption := ("±%d ms · %s" % [_mean_error, bias]) if (_calibrate_btn != null and _relay_btn != null) else ("平均 ±%d ms · %s" % [_mean_error, bias])
+		var right_edge := (790.0 if _calibrate_btn != null and _relay_btn != null else (954.0 if _calibrate_btn != null else (1002.0 if _relay_btn != null else RIGHT))) - LEFT
+		c.draw_string(font, Vector2(LEFT, 459), caption, HORIZONTAL_ALIGNMENT_RIGHT, right_edge, 14 if (_calibrate_btn != null and _relay_btn != null) else 16, BLUE)
 	var start := LEFT + 36
 	var mid := 505.0
 	c.draw_string(font, Vector2(LEFT, 490), "早", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, BLUE)

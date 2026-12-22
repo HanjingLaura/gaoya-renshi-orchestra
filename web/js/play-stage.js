@@ -110,6 +110,17 @@ export class PlayStage {
     const back = backURL(engine.backId);
     this.back = back && this._image(back);
     this.performerImg = this._image((INSTRUMENTS[engine.instrumentId] || INSTRUMENTS.flute).sprite);
+    if (engine.relayPartner) {
+      const pInst = INSTRUMENTS[engine.relayPartner.instrumentId] || INSTRUMENTS.flute;
+      this.partnerImg = this._image(pInst.sprite);
+      this.partnerPodium = this._image(podiumURL(engine.relayPartner.podiumId));
+      const pBack = backURL(engine.relayPartner.backId);
+      this.partnerBack = pBack && this._image(pBack);
+    } else {
+      this.partnerImg = null;
+      this.partnerPodium = null;
+      this.partnerBack = null;
+    }
     this._resize(engine.theme);
     this.draw(engine);
   }
@@ -205,6 +216,7 @@ export class PlayStage {
     if (shakeX || shakeY) ctx.translate(shakeX, shakeY);
     this._lights(ctx);
     this._performer(ctx, e);
+    if (e.relayPartner) this._relayPartner(ctx, e);
     this._feverMeter(ctx, e);
     this._lanes(ctx, e);
     this._chain(ctx);
@@ -402,6 +414,43 @@ export class PlayStage {
     }
   }
 
+  _relayPartner(ctx, e) {
+    const p = e.relayPartner;
+    const x = 1148;
+    const y = 516;
+    const h = 192;
+    const moving = !this.reduced;
+    const beat = moving ? this.pulse : 0;
+    glow(ctx, this.textures.halos[1], x, y + 18, 130, 36, 0.42);
+    if (this.partnerPodium?.naturalWidth) {
+      ctx.drawImage(this.partnerPodium, x - 92, y - 24, 184, 184 * this.partnerPodium.naturalHeight / this.partnerPodium.naturalWidth);
+    }
+    if (this.partnerBack?.naturalWidth) {
+      ctx.save();
+      ctx.translate(x, y - h * 0.5);
+      const w = 224 + 3 * beat;
+      const bh = w * this.partnerBack.naturalHeight / this.partnerBack.naturalWidth;
+      ctx.drawImage(this.partnerBack, -w / 2, -bh / 2, w, bh);
+      ctx.restore();
+    }
+    if (this.partnerImg?.naturalWidth) {
+      const asp = this.partnerImg.naturalWidth / this.partnerImg.naturalHeight;
+      let dh = h;
+      let dw = dh * asp;
+      if (dw > 192) { dw = 192; dh = dw / asp; }
+      ctx.drawImage(this.partnerImg, x - dw / 2, y + 2 - dh * 0.97, dw, dh);
+    }
+    ctx.fillStyle = '#12234ae8';
+    ctx.fillRect(x - 86, y + 36, 172, 42);
+    ctx.strokeStyle = '#ff70becc';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(x - 86, y + 36, 172, 42);
+    const pName = (p.nickname || '乐友').slice(0, 7);
+    type(ctx, `搭档 · ${pName}`, x, y + 51, 14, WHITE, 'center', ZH_FONT);
+    const pInstName = (INSTRUMENTS[p.instrumentId] || INSTRUMENTS.flute).name;
+    type(ctx, `${pInstName} 接力中`, x, y + 68, 12, '#ff9bd0', 'center', ZH_FONT);
+  }
+
   _feverMeter(ctx, e) {
     const progress = Math.min(FEVER_COMBO, e.run.feverProgress);
     if (!this.meter || progress !== this.meterValue) {
@@ -411,8 +460,10 @@ export class PlayStage {
         this._paintMeter(c, e);
       });
     }
+    const compact = Boolean(e.relayPartner);
     ctx.save();
-    ctx.translate(W - 158, 323);
+    ctx.translate(compact ? 1148 : W - 158, compact ? 224 : 323);
+    if (compact) ctx.scale(0.72, 0.72);
     ctx.drawImage(this.meter, -140, -140, 280, 280);
     if (e.combo) {
       const a = (this.fever ? this.time * 0.45 : progress / FEVER_COMBO) * TAU - Math.PI / 2;
@@ -648,6 +699,97 @@ export class PlayStage {
       ctx.save();
       ctx.globalAlpha = held ? (this.engine?.modifiers?.hidden ? 0.28 : 1) : this._noteAlpha(remaining);
       this._ribbon(ctx, n, y, held, joined);
+      ctx.restore();
+    }
+    // Draw Trill crystal waves and Glissando diagonal ribbons behind sculpted noteheads.
+    for (const n of e.notes) {
+      if (n.special !== 'trill' && n.special !== 'gliss') continue;
+      const isDone = n.state === 'done' || n.state === 'hit';
+      const active = (n.special === 'trill' && e.activeTrills?.some(t => t.note === n)) ||
+        (n.special === 'gliss' && e.activeGliss?.some(g => g.note === n));
+      if (n.state !== 'pending' && !active) continue;
+      const remHead = Math.max(0, n.hitTime - this.judge);
+      const remEnd = n.endTime - this.judge;
+      if (remHead > this.approach || remEnd < -0.1) continue;
+      const hy = projectY(remHead, this.approach);
+      const ty = projectY(Math.min(this.approach, Math.max(0, remEnd)), this.approach);
+      const hx = rail(n.lane + 0.5, hy);
+      const scH = widthAt(hy) / widthAt(LINE_Y);
+      const scT = widthAt(ty) / widthAt(LINE_Y);
+      const alpha = isDone ? 0.95 : this._noteAlpha(remHead);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (n.special === 'trill') {
+        const steps = 16;
+        const leftW = [];
+        const rightW = [];
+        const midW = [];
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const y = hy + (ty - hy) * u;
+          const sc = scH + (scT - scH) * u;
+          const wave = Math.sin(u * 14 - this.time * 16) * (active ? 13 : 9) * sc;
+          const hw = 30 * sc;
+          leftW.push([hx - hw + wave * 0.4, y]);
+          rightW.push([hx + hw + wave * 0.4, y]);
+          midW.push([hx + wave, y]);
+        }
+        ctx.beginPath();
+        ctx.moveTo(leftW[0][0], leftW[0][1]);
+        for (const pt of leftW) ctx.lineTo(pt[0], pt[1]);
+        for (let i = rightW.length - 1; i >= 0; i--) ctx.lineTo(rightW[i][0], rightW[i][1]);
+        ctx.closePath();
+        ctx.fillStyle = active ? 'rgba(98,255,212,0.34)' : 'rgba(98,255,212,0.22)';
+        ctx.fill();
+        ctx.strokeStyle = '#ffd96a';
+        ctx.lineWidth = Math.max(1.2, 2.2 * scH);
+        ctx.stroke();
+        ctx.beginPath();
+        midW.forEach((pt, idx) => idx ? ctx.lineTo(pt[0], pt[1]) : ctx.moveTo(pt[0], pt[1]));
+        ctx.strokeStyle = WHITE;
+        ctx.lineWidth = Math.max(1.2, 2.6 * scH);
+        ctx.stroke();
+        const remHits = Math.max(0, (n.trillHits || 3) - (n.trillDone || 0));
+        if (remHits > 0) {
+          ctx.fillStyle = '#0c3638f0';
+          ctx.fillRect(hx - 24 * scH, hy - 68 * scH, 48 * scH, 22 * scH);
+          ctx.strokeStyle = '#ffd96a';
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(hx - 24 * scH, hy - 68 * scH, 48 * scH, 22 * scH);
+          type(ctx, `连打×${remHits}`, hx, hy - 57 * scH, Math.max(10, Math.round(13 * scH)), '#ffd96a', 'center', ZH_FONT);
+        }
+      } else {
+        const tx = rail((n.glissTo ?? 3) + 0.5, ty);
+        const dir = tx >= hx ? 1 : -1;
+        const grad = ctx.createLinearGradient(hx, hy, tx, ty);
+        grad.addColorStop(0, '#59ecff');
+        grad.addColorStop(0.35, '#a98cff');
+        grad.addColorStop(0.7, '#ff7ad6');
+        grad.addColorStop(1, '#ffe27a');
+        ctx.beginPath();
+        ctx.moveTo(hx - 20 * scH, hy);
+        ctx.bezierCurveTo(hx - 20 * scH, (hy + ty) * 0.5, tx - 20 * scT, (hy + ty) * 0.5, tx - 20 * scT, ty);
+        ctx.lineTo(tx + 20 * scT, ty);
+        ctx.bezierCurveTo(tx + 20 * scT, (hy + ty) * 0.5, hx + 20 * scH, (hy + ty) * 0.5, hx + 20 * scH, hy);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.globalAlpha *= active ? 0.52 : 0.36;
+        ctx.fill();
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.bezierCurveTo(hx, (hy + ty) * 0.5, tx, (hy + ty) * 0.5, tx, ty);
+        ctx.strokeStyle = WHITE;
+        ctx.lineWidth = Math.max(1.5, 3.0 * scH);
+        ctx.stroke();
+        diamond(ctx, tx, ty, 15 * scT, 10 * scT, WHITE, '#59ecff', 2);
+        ctx.fillStyle = '#2a1746f0';
+        ctx.fillRect(hx - 26 * scH, hy - 68 * scH, 52 * scH, 22 * scH);
+        ctx.strokeStyle = '#ffe27a';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(hx - 26 * scH, hy - 68 * scH, 52 * scH, 22 * scH);
+        type(ctx, dir > 0 ? '滑扫→' : '←滑扫', hx, hy - 57 * scH, Math.max(10, Math.round(13 * scH)), '#ffe27a', 'center', ZH_FONT);
+      }
       ctx.restore();
     }
     for (const [a, b] of e.chordBridges) {
@@ -971,6 +1113,14 @@ export class PlayStage {
       type(ctx, '演奏示范', x1+22, 116, 21, ICE_INK, 'left', ZH_FONT, 3);
     }
 
+    if (e.tourCtx) {
+      ctx.fillStyle = '#192a54ee';
+      ctx.fillRect(442, 24, 108, 30);
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(442, 24, 108, 30);
+      type(ctx, `巡演 ${e.tourCtx.stage || 1}/${e.tourCtx.total || 3}`, 496, 39, 15, GOLD, 'center', ZH_FONT);
+    }
     if (e.playMode !== 'normal') {
       const practice = e.playMode === 'practice';
       const y = e.demo ? 149 : 116;
@@ -1089,10 +1239,10 @@ export class PlayStage {
     const kind = event.rating;
     const perfect = kind === 'perfect';
     const miss = kind === 'miss' || kind === 'break';
-    const text = event.accent ? (perfect ? 'PERFECT ★' : 'BRILLIANT') : {
+    const text = event.customLabel || (event.accent ? (perfect ? 'PERFECT ★' : 'BRILLIANT') : {
       perfect: 'PERFECT', good: 'GOOD', off: 'OFF', miss: 'MISS',
       break: '提前松手', auto: '长按完成',
-    }[kind];
+    }[kind]);
     const color = perfect || event.accent ? GOLD : miss ? '#ff7384' : kind === 'off' ? '#ffad69' : ICE_INK;
     const y = (miss ? 164 : 151) - (this.reduced ? 0 : this.age * 9);
     const amp = this.reduced ? 1 : 1 + clamp(1 - this.age / 0.145) * 0.13;

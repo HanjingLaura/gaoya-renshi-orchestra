@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { storage } from '../js/storage.js';
 import { audio } from '../js/audio.js';
 import {
-  AVATAR_OPTIONS, BACK_ORNAMENTS, CONDUCTOR_SKINS, INSTRUMENTS, STAGE_PODIUMS,
+  AVATAR_OPTIONS, BACK_ORNAMENTS, CONCERT_TOURS, CONDUCTOR_SKINS, INSTRUMENTS, STAGE_PODIUMS,
   getBackById, getPodiumById, getSkinById, noteNotation, countOwnedCustomItems,
   HIT_EFFECTS, PERFORMANCE_THEMES, STAGE_AURAS, isPartPlayable, isPieceUnlocked, PIECES, TASKS,
 } from '../js/data.js';
+import { buildRelayCode, decodeShareCode } from '../js/share-code.js';
 
 const key = 'penguin_orchestra_accounts_v2';
 let files;
@@ -145,11 +146,12 @@ test('stage customization buys hit FX, themes, and auras and migrates legacy cos
   assert.ok(loaded.ownedAuras.includes('aura_none'));
 });
 
-test('both concert paths start independently, with 16 pieces and 59 aligned parts', () => {
+test('three concert paths start independently, with 20 pieces and 76 aligned parts', () => {
   const user = storage.enterGuest();
-  assert.equal(PIECES.length, 16);
-  assert.equal(PIECES.reduce((sum, p) => sum + p.instruments.length, 0), 59);
-  assert.deepEqual(PIECES.filter(p => isPieceUnlocked(user, p)).map(p => p.id), ['twinkle', 'clouds']);
+  assert.equal(PIECES.length, 20);
+  assert.equal(CONCERT_TOURS.length, 3);
+  assert.equal(PIECES.reduce((sum, p) => sum + p.instruments.length, 0), 76);
+  assert.deepEqual(PIECES.filter(p => isPieceUnlocked(user, p)).map(p => p.id), ['twinkle', 'clouds', 'fate']);
   assert.equal(Object.keys(INSTRUMENTS).length, 16);
   assert.deepEqual(AVATAR_OPTIONS.map(a => a.id).sort(), Object.keys(INSTRUMENTS).sort());
   for (const piece of PIECES) {
@@ -341,4 +343,43 @@ test('v2.2 tempo scaling, instrument motif isolation and ranked friend career st
   assert.equal(ranked[0].masterClears, 1);
   assert.equal(ranked[0].fullComboClears, 2);
   assert.equal(ranked[0].allPerfectClears, 1);
+});
+
+test('v3.0 share codes round-trip safely, remote friends persist, duet & tour records save', () => {
+  const guest = storage.enterGuest();
+  const cardCode = storage.exportFriendCardCode(guest);
+  assert.ok(cardCode.startsWith('GAOYA3:'));
+  const parsedCard = decodeShareCode(cardCode);
+  assert.equal(parsedCard.ok, true);
+  assert.equal(parsedCard.type, 'card');
+  assert.equal(decodeShareCode('BAD').ok, false);
+  const remoteCard = { ...parsedCard.card, nickname: '跨端二胡手', stars: 42 };
+  assert.equal(storage.importRemoteFriend(guest, remoteCard).ok, true);
+  const loaded = storage.getCurrentUser();
+  assert.ok(storage.getResolvedFriends(loaded).some(f => f.nickname === '跨端二胡手' && f.imported));
+
+  const relayCode = buildRelayCode(guest, {
+    piece: PIECES[18],
+    instrumentId: 'erhu',
+    accuracy: 96,
+    score: 18500,
+    stars: 3,
+    allPerfect: false,
+    timing: { events: [{ rating: 'perfect' }, { rating: 'perfect' }, { rating: 'miss' }, { rating: 'good' }] },
+  });
+  const parsedRelay = decodeShareCode(relayCode);
+  assert.equal(parsedRelay.ok, true);
+  assert.equal(parsedRelay.type, 'relay');
+  assert.equal(parsedRelay.relay.mask, 'PPMG');
+
+  const duetRes = storage.recordDuetResult(loaded, 'fate', 'violin', 'cello', 25000, 93, 30, { score: 12500, accuracy: 92 }, { score: 12500, accuracy: 94 });
+  assert.equal(duetRes.passed, true);
+  assert.equal(duetRes.stars, 3);
+  assert.equal(loaded.progress.fate.parts.violin.unlocked, true);
+  assert.equal(loaded.progress.fate.parts.cello.unlocked, true);
+
+  const tourRes = storage.recordTourResult(loaded, 'tour_vienna', 48000, 95, 42, true);
+  assert.equal(tourRes.passed, true);
+  assert.equal(tourRes.firstClear, true);
+  assert.equal(loaded.tourRecords.tour_vienna.cleared, true);
 });

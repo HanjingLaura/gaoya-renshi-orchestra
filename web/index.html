@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/program.css" />
   <link rel="stylesheet" href="css/recital.css" />
+  <link rel="stylesheet" href="css/v3.css" />
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -129,6 +130,10 @@
             <button type="button" id="hotspot-tasks" data-nav="tasks"><img src="assets/art/tasks.webp" alt="">任务<span class="claim-dot hidden" id="start-task-dot" aria-label="有可领取奖励"></span></button>
             <button type="button" id="hotspot-friends" data-nav="friends"><img src="assets/art/friends.webp" alt="">乐友</button>
           </nav>
+          <div class="lobby-v3-pills">
+            <button type="button" class="lobby-v3-pill" id="btn-lobby-tour" data-nav="tour">✦ 巡演连演 <small>T</small></button>
+            <button type="button" class="lobby-v3-pill" id="btn-lobby-studio" data-nav="studio">♪ 自由琴房 <small>J</small></button>
+          </div>
         </div>
 
         <!-- Profile Switch Popover -->
@@ -159,7 +164,7 @@
           </div>
           <div class="top-bar-right">
             <span class="glass-pill stat-pill" id="levels-total-stars">★ 0 / 0</span>
-            <span class="glass-pill stat-pill" id="levels-total-parts">0 / 59 声部</span>
+            <span class="glass-pill stat-pill" id="levels-total-parts">0 / 76 声部</span>
             <div class="coin-pill glass-pill">
               <span class="coin-glyph">♪</span>
               <span class="coin-val" data-coin-value>0</span>
@@ -272,6 +277,10 @@
         <div class="piece-orchestra-floor" id="stage-penguins"></div>
 
         <div class="conductor-dock">
+          <div class="stage-v3-actions">
+            <button type="button" class="glass-pill stage-util-pill" id="btn-stage-duet">双人同屏</button>
+            <button type="button" class="glass-pill stage-util-pill" id="btn-stage-import-relay">导入合奏码</button>
+          </div>
           <div class="segmented-tabs play-modes stage-play-modes" id="stage-play-modes" aria-label="演奏模式">
             <button type="button" class="seg-tab active" data-mode="normal">标准</button>
             <button type="button" class="seg-tab" data-mode="practice">排练 0.75×</button>
@@ -295,6 +304,22 @@
         </div>
 
         <div class="stage-toast hidden" id="stage-toast"></div>
+
+        <!-- Duet Part Picker Modal -->
+        <div class="modal-backdrop hidden" id="modal-duet-picker">
+          <div class="add-friend-card glass-panel" style="width:580px;">
+            <button type="button" class="folio-close" id="btn-close-duet-picker" aria-label="关闭">×</button>
+            <h3 class="add-friend-heading">同屏双人实时合奏</h3>
+            <p class="add-friend-sub">P1 使用左侧 A S D F，P2 使用右侧 J K L ; 或方向键。</p>
+            <div style="color:#55deff;font-weight:700;font-size:15px;">P1 声部：</div>
+            <div class="duet-picker-parts" id="duet-p1-parts"></div>
+            <div style="color:#ff70be;font-weight:700;font-size:15px;">P2 声部：</div>
+            <div class="duet-picker-parts" id="duet-p2-parts"></div>
+            <div class="add-friend-actions">
+              <button type="button" class="game-btn primary wide" id="btn-start-duet-confirm">开启双人合奏</button>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- ================================================================
@@ -445,7 +470,9 @@
             <div class="res-timing-head">
               <div id="res-timing"></div>
               <button type="button" class="glass-pill res-calibrate-btn hidden" id="btn-res-calibrate"></button>
+              <button type="button" class="glass-pill res-relay-btn hidden" id="btn-res-relay">复制合奏接力码</button>
             </div>
+            <div class="relay-clear-badge hidden" id="res-relay-badge"></div>
             <div class="timing-chart"><div class="timing-axis" aria-hidden="true">早<br>晚</div><div id="res-timing-plot" role="img" aria-label="各音符的击打时间，上方偏早，下方偏晚，红线为漏击"></div></div>
             <div class="result-unlock-banner hidden" id="result-unlock-banner"></div>
             <div class="result-actions-row">
@@ -556,8 +583,9 @@
             <button type="button" class="glass-pill back-pill" data-nav="start">‹ 返回大厅</button>
             <span class="top-title">本地乐友</span>
           </div>
-          <div class="top-bar-right">
-            <button type="button" class="game-btn primary compact" id="btn-open-add-friend">+ 添加乐友</button>
+          <div class="top-bar-right friends-share-bar">
+            <button type="button" class="glass-pill stage-util-pill" id="btn-copy-card-code">复制名片码</button>
+            <button type="button" class="game-btn primary compact" id="btn-open-add-friend">+ 添加 / 导入码</button>
           </div>
         </header>
 
@@ -593,16 +621,124 @@
         <div class="modal-backdrop hidden" id="add-friend-modal">
           <div class="add-friend-card glass-panel">
             <button type="button" class="folio-close" id="btn-close-add-friend" aria-label="关闭">×</button>
-            <h3 class="add-friend-heading">邀约本地乐友</h3>
-            <p class="add-friend-sub">输入本机已有乐手的昵称或账号。</p>
+            <h3 class="add-friend-heading">邀约乐友 / 导入分享码</h3>
+            <p class="add-friend-sub">输入本机昵称，或粘贴好友的 GAOYA3: 名片/合奏接力码。</p>
             <form id="add-friend-form" autocomplete="off">
-              <input id="input-friend-nick" class="glass-input" type="text" maxlength="18" placeholder="输入已注册乐手昵称" required />
+              <input id="input-friend-nick" class="glass-input" type="text" maxlength="1024" placeholder="输入昵称或粘贴 GAOYA3: 分享码" required />
               <div class="form-error" id="add-friend-error"></div>
               <div class="add-friend-actions">
-                <button type="submit" class="game-btn primary wide">添加乐友</button>
+                <button type="submit" class="game-btn primary wide">添加 / 导入</button>
               </div>
             </form>
           </div>
+        </div>
+
+        <!-- Relay Duet Invite Modal -->
+        <div class="modal-backdrop hidden" id="relay-invite-modal">
+          <div class="relay-invite-card glass-panel">
+            <div id="relay-invite-portrait"></div>
+            <div>
+              <h3 class="add-friend-heading" style="margin-top:0;">跨设备合奏接力邀请</h3>
+              <p id="relay-invite-desc" class="add-friend-sub"></p>
+              <div style="font-size:14px;font-weight:700;margin-bottom:6px;color:#ffe298;">选择你要演奏的互补声部：</div>
+              <div class="duet-picker-parts" id="relay-invite-parts"></div>
+              <div style="display:flex;gap:10px;">
+                <button type="button" class="game-btn subtle" id="btn-relay-cancel">稍后</button>
+                <button type="button" class="game-btn primary" id="btn-relay-launch">立即接力合奏</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           10. DUET CO-OP SCREEN
+           ================================================================ -->
+      <section id="screen-duet" class="screen" data-screen="duet">
+        <canvas id="duet-canvas" width="1280" height="720"></canvas>
+        <header class="top-bar">
+          <div class="top-bar-left">
+            <button type="button" class="glass-pill back-pill" id="btn-duet-exit">‹ 返回舞台</button>
+            <span class="top-title" id="duet-title">双人同屏合奏</span>
+          </div>
+          <div class="top-bar-right">
+            <button type="button" class="icon-pill glass-pill btn-mute-global" title="切换静音" aria-label="切换静音">♫</button>
+          </div>
+        </header>
+        <div class="modal-backdrop hidden" id="duet-result-modal">
+          <div class="duet-result-card glass-panel">
+            <h2 id="duet-res-title" style="color:#ffe298;margin:0 0 8px;">双人同屏合奏 · 谢幕</h2>
+            <div id="duet-res-sub" style="color:#fff9ef;font-size:17px;"></div>
+            <div id="duet-res-stars" style="font-size:32px;color:#ffe298;margin:8px 0;"></div>
+            <div class="duet-result-players" id="duet-res-players"></div>
+            <div id="duet-res-coins" style="color:#8af2ff;font-weight:700;margin-bottom:16px;"></div>
+            <div style="display:flex;gap:12px;justify-content:center;">
+              <button type="button" class="game-btn subtle" id="btn-duet-res-back">返回舞台</button>
+              <button type="button" class="game-btn primary" id="btn-duet-res-retry">再演一局</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           11. CONCERT TOUR MEDLEY SCREEN
+           ================================================================ -->
+      <section id="screen-tour" class="screen" data-screen="tour">
+        <div class="scene-bg bg-hall-stage dimmed"></div>
+        <div class="theatre-vignette"></div>
+        <header class="top-bar">
+          <div class="top-bar-left">
+            <button type="button" class="glass-pill back-pill" data-nav="start">‹ 返回大厅</button>
+            <span class="top-title">音乐会巡演</span>
+          </div>
+          <div class="top-bar-right">
+            <div class="coin-pill glass-pill"><span class="coin-glyph">♪</span><span class="coin-val" data-coin-value>0</span></div>
+            <button type="button" class="icon-pill glass-pill btn-mute-global" title="切换静音" aria-label="切换静音">♫</button>
+          </div>
+        </header>
+        <div class="tour-workspace" id="tour-cards-grid"></div>
+        <div class="modal-backdrop hidden" id="tour-stage-modal">
+          <div class="tour-modal-card glass-panel">
+            <h2 id="tour-modal-title" style="color:#ffe298;margin:0 0 12px;"></h2>
+            <p id="tour-modal-body" style="color:#fff9ef;font-size:18px;line-height:1.6;white-space:pre-line;"></p>
+            <button type="button" class="game-btn primary" id="btn-tour-modal-go">继续</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           12. FREE JAM STUDIO SCREEN
+           ================================================================ -->
+      <section id="screen-studio" class="screen" data-screen="studio">
+        <div class="scene-bg bg-hall-stage dimmed"></div>
+        <div class="theatre-vignette"></div>
+        <header class="top-bar">
+          <div class="top-bar-left">
+            <button type="button" class="glass-pill back-pill" data-nav="start">‹ 返回大厅</button>
+            <span class="top-title">自由弹奏琴房</span>
+          </div>
+          <div class="top-bar-right">
+            <div class="coin-pill glass-pill"><span class="coin-glyph">♪</span><span class="coin-val" data-coin-value>0</span></div>
+            <button type="button" class="icon-pill glass-pill btn-mute-global" title="切换静音" aria-label="切换静音">♫</button>
+          </div>
+        </header>
+        <div class="studio-workspace">
+          <div class="studio-stage">
+            <div id="studio-penguin-mount"></div>
+            <div id="studio-last-note">按 A–L / W–O 或点击琴键演奏</div>
+          </div>
+          <div class="studio-inst-strip" id="studio-inst-strip"></div>
+          <div class="studio-controls">
+            <button type="button" class="studio-ctrl-pill" id="btn-studio-octave">八度：C4</button>
+            <button type="button" class="studio-ctrl-pill active" id="btn-studio-sustain">延音：开</button>
+            <button type="button" class="studio-ctrl-pill" id="btn-studio-motif">示范乐句 ♪</button>
+            <span id="studio-metro-lamp"></span>
+            <button type="button" class="studio-ctrl-pill" id="btn-studio-metro">节拍器：关</button>
+            <button type="button" class="studio-ctrl-pill" id="btn-studio-bpm-down">−</button>
+            <span id="studio-bpm-val" style="color:#ffe298;font:700 18px Rajdhani,sans-serif;min-width:72px;text-align:center;">100 BPM</span>
+            <button type="button" class="studio-ctrl-pill" id="btn-studio-bpm-up">+</button>
+          </div>
+          <div class="studio-keyboard" id="studio-keyboard"></div>
         </div>
       </section>
 

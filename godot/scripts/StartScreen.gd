@@ -6,6 +6,8 @@ signal open_tasks()
 signal open_costumes()
 signal open_friends()
 signal open_login()
+signal open_tour()
+signal open_studio()
 
 const CENTER_X := 988.0
 const TITLE_RECT := Rect2(719, 117, 538, 178)
@@ -64,6 +66,12 @@ func _ready() -> void:
 		var texture := ConcertUI.get_tex("res://assets/art/%s.webp" % item[0])
 		button.draw.connect(_draw_icon.bind(button, texture, item[1], i))
 		_menu.append(button)
+	var tour_btn := _hotspot(Rect2(28, 636, 152, 52), open_tour)
+	tour_btn.tooltip_text = "音乐会巡演连演 (T)"
+	tour_btn.draw.connect(_draw_side_pill.bind(tour_btn, "巡演连演", "T", ConcertUI.GOLD))
+	var studio_btn := _hotspot(Rect2(192, 636, 152, 52), open_studio)
+	studio_btn.tooltip_text = "自由弹奏琴房 (J)"
+	studio_btn.draw.connect(_draw_side_pill.bind(studio_btn, "自由琴房", "J", ConcertUI.ICE))
 	var cleared := GameData.get_cleared_parts(_programme["id"])
 	var instruments := cleared if not cleared.is_empty() else [GameData.selected_instrument]
 	AudioSynth.start_ensemble_preview(_programme["id"], _programme["bpm"], instruments, 0.29)
@@ -88,14 +96,26 @@ func _go(destination: Signal) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		var vp := get_viewport()
 		match event.keycode:
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+				if vp:
+					vp.set_input_as_handled()
 				_go(quick_play_requested)
 			KEY_L:
+				if vp:
+					vp.set_input_as_handled()
 				_go(open_levels)
+			KEY_T:
+				if vp:
+					vp.set_input_as_handled()
+				_go(open_tour)
+			KEY_J:
+				if vp:
+					vp.set_input_as_handled()
+				_go(open_studio)
 			_:
 				return
-		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	_t += minf(0.05, delta)
@@ -211,3 +231,11 @@ func _draw_icon(button: Button, texture: Texture2D, caption: String, idx: int) -
 		var dot := center + Vector2(29, -31)
 		button.draw_circle(dot, 7.3, Color("#fff1c3"), true, -1, true)
 		button.draw_circle(dot, 6.0, Color("#ff315f"), true, -1, true)
+
+func _draw_side_pill(button: Button, caption: String, hotkey: String, accent: Color) -> void:
+	var hover := button.is_hovered() or button.has_focus()
+	var bg := Color("#122a54f2") if hover else Color("#081736e6")
+	button.draw_style_box(ConcertUI.make_glass_stylebox(bg, Color(accent, 0.95 if hover else 0.56), 12, 1, 0), Rect2(Vector2.ZERO, button.size))
+	ConcertUI.draw_twinkle(button, Vector2(24, 26), 8.0 if hover else 6.0, accent)
+	button.draw_string(ConcertUI.font_bold(), Vector2(40, 33), caption, HORIZONTAL_ALIGNMENT_LEFT, 90, 17, accent if hover else ConcertUI.PAPER)
+	ConcertUI.draw_centered(button, Vector2(132, 26), hotkey, ConcertUI.font_score(), 14, Color(accent, 0.8))

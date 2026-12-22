@@ -10,7 +10,7 @@ export class PlaySound {
     this.cursor = 0;
   }
 
-  prepare(piece, solo, firstTime, leadIn, demo, tempoScale = 1) {
+  prepare(piece, solo, firstTime, leadIn, demo, tempoScale = 1, relayPartner = null) {
     this.solo = solo;
     this.support = null;
     const beat = 60 / piece.bpm / tempoScale;
@@ -19,6 +19,22 @@ export class PlaySound {
     }));
     this.events = [];
     if (demo) this.events.push(...score(this.solo, 0.80));
+    else if (relayPartner && relayPartner.instrumentId && relayPartner.instrumentId !== solo) {
+      const pInst = relayPartner.instrumentId;
+      const mask = String(relayPartner.mask || '');
+      const pTrack = piece.tracks[pInst] || [];
+      pTrack.forEach((note, idx) => {
+        if (idx < mask.length && mask[idx] === 'M') return;
+        this.events.push({
+          instrument: pInst,
+          level: 0.58,
+          time: leadIn + note.beat * beat,
+          duration: note.dur * beat,
+          note,
+          partner: true,
+        });
+      });
+    }
     // Dry woodblock count-in clicks only before the first note arrives.
     for (let i = -3; i < 0; i++) {
       this.events.push({ time: firstTime + i * beat, beat: i });
